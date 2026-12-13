@@ -87,9 +87,15 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # The fetch entry ships as TypeScript source, so run it once on an empty database to prove the
-      # image holds everything it imports.
+      # image holds everything it imports. CI holds no WeatherAPI key, so the entry must load, migrate
+      # and then stop at the missing key.
       - name: Run the fetch entry in the image
-        run: docker run --rm --tmpfs /data:uid=1000,gid=1000 "$IMAGE:$TAG" node src/lib/server/fetch/main.ts
+        run: |
+          if output=$(docker run --rm --tmpfs /data:uid=1000,gid=1000 "$IMAGE:$TAG" node src/lib/server/fetch/main.ts 2>&1); then
+            echo "::error::the fetch entry ran without a WeatherAPI key"
+            exit 1
+          fi
+          grep -q 'WEATHERAPI_KEY is not set' <<<"$output" || { echo "$output"; exit 1; }
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # Only a push to main hands its image on, so publish pushes the image this job built.

@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
-import { E2E_DATABASE_PATH } from './tests/e2e/database.ts';
+import {
+	E2E_DATABASE_PATH,
+	FETCHED_DATABASE_PATH,
+	FETCHED_PORT,
+	FETCHED_URL
+} from './tests/e2e/database.ts';
 
 const PORT = 4173;
 const CI = Boolean(process.env.CI);
@@ -20,13 +25,26 @@ export default defineConfig({
 		{ name: 'firefox', use: { ...devices['Desktop Firefox'] } },
 		{ name: 'webkit-iphone', use: { ...devices['iPhone 15'] } }
 	],
-	// The built server starts on an empty database, as on its first deploy.
-	webServer: {
-		command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
-		url: `http://127.0.0.1:${PORT}/`,
-		env: { HOST: '127.0.0.1', PORT: String(PORT), DATABASE_PATH: E2E_DATABASE_PATH },
-		timeout: 300_000,
-		stdout: 'ignore',
-		stderr: 'pipe'
-	}
+	globalSetup: './tests/e2e/global-setup.ts',
+	// Playwright starts these in order, before the global setup. The first builds the app and serves
+	// an empty database, as on its first deploy; the second serves the database the global setup
+	// fills with the fetch entry.
+	webServer: [
+		{
+			command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
+			url: `http://127.0.0.1:${PORT}/`,
+			env: { HOST: '127.0.0.1', PORT: String(PORT), DATABASE_PATH: E2E_DATABASE_PATH },
+			timeout: 300_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		},
+		{
+			command: 'node build',
+			url: `${FETCHED_URL}/`,
+			env: { HOST: '127.0.0.1', PORT: String(FETCHED_PORT), DATABASE_PATH: FETCHED_DATABASE_PATH },
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		}
+	]
 });

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "95d97fba-2f20-4646-993e-fe6eacddc524",
+  "id": "8506bcf5-50e7-4082-a2c2-4e747bd3905e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "fetch_run": {
@@ -77,7 +77,12 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "fetch_run_status": {
+          "name": "fetch_run_status",
+          "value": "\"fetch_run\".\"status\" IS NULL OR \"fetch_run\".\"status\" IN ('ok', 'partial', 'failed')"
+        }
+      }
     },
     "forecast_hour": {
       "name": "forecast_hour",

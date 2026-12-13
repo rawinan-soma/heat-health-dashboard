@@ -1,4 +1,13 @@
-import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import {
+	check,
+	index,
+	integer,
+	primaryKey,
+	real,
+	sqliteTable,
+	text
+} from 'drizzle-orm/sqlite-core';
 
 /** Forecast hours of one scheduled slot. Rows expire 24 hours after `fetchedAt` (WeatherAPI terms). */
 export const forecastHour = sqliteTable(
@@ -37,14 +46,28 @@ export const historyHour = sqliteTable(
 	]
 );
 
-export const fetchRun = sqliteTable('fetch_run', {
-	id: integer('id').primaryKey({ autoIncrement: true }),
-	scheduledSlot: integer('scheduled_slot', { mode: 'timestamp' }).notNull(),
-	attempt: integer('attempt').notNull(),
-	startedAt: integer('started_at', { mode: 'timestamp' }).notNull(),
-	finishedAt: integer('finished_at', { mode: 'timestamp' }),
-	status: text('status', { enum: ['ok', 'partial', 'failed'] }),
-	forecastPoints: integer('forecast_points').notNull().default(0),
-	historyPoints: integer('history_points').notNull().default(0),
-	error: text('error')
-});
+/**
+ * One attempt of the fetch job for a scheduled slot. The job writes the row when the attempt starts
+ * and sets `status` when it ends, so a null status means the attempt is still running or died
+ * before it could record its result.
+ */
+export const fetchRun = sqliteTable(
+	'fetch_run',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		scheduledSlot: integer('scheduled_slot', { mode: 'timestamp' }).notNull(),
+		attempt: integer('attempt').notNull(),
+		startedAt: integer('started_at', { mode: 'timestamp' }).notNull(),
+		finishedAt: integer('finished_at', { mode: 'timestamp' }),
+		status: text('status', { enum: ['ok', 'partial', 'failed'] }),
+		forecastPoints: integer('forecast_points').notNull().default(0),
+		historyPoints: integer('history_points').notNull().default(0),
+		error: text('error')
+	},
+	(t) => [
+		check(
+			'fetch_run_status',
+			sql`${t.status} IS NULL OR ${t.status} IN ('ok', 'partial', 'failed')`
+		)
+	]
+);

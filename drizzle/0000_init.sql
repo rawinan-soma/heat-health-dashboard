@@ -7,7 +7,8 @@ CREATE TABLE `fetch_run` (
 	`status` text,
 	`forecast_points` integer DEFAULT 0 NOT NULL,
 	`history_points` integer DEFAULT 0 NOT NULL,
-	`error` text
+	`error` text,
+	CONSTRAINT "fetch_run_status" CHECK("fetch_run"."status" IS NULL OR "fetch_run"."status" IN ('ok', 'partial', 'failed'))
 );
 --> statement-breakpoint
 CREATE TABLE `forecast_hour` (

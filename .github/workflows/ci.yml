@@ -86,8 +86,8 @@ jobs:
           --tag "$IMAGE:$TAG" .
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-      # The fetch entry ships as TypeScript source with a hand-kept file list in the Dockerfile, so
-      # run it once on an empty database to prove the list is complete.
+      # The fetch entry ships as TypeScript source, so run it once on an empty database to prove the
+      # image holds everything it imports.
       - name: Run the fetch entry in the image
         run: docker run --rm --tmpfs /data:uid=1000,gid=1000 "$IMAGE:$TAG" node src/lib/server/fetch/main.ts
         env:

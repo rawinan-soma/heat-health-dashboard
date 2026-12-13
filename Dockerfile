@@ -25,10 +25,9 @@ COPY package.json ./
 COPY --from=deps /app/node_modules node_modules
 COPY --from=build /app/build build
 COPY drizzle drizzle
-# The fetch entry runs as TypeScript through Node's type stripping, so it ships as source with the
-# files it imports.
-COPY src/lib/server/fetch/main.ts src/lib/server/fetch/
-COPY src/lib/server/db/client.ts src/lib/server/db/schema.ts src/lib/server/db/
+# The fetch entry runs as TypeScript through Node's type stripping, so it ships as source. It may
+# import anything under src/lib; .dockerignore keeps the tests out.
+COPY src/lib src/lib
 USER node
 VOLUME /data
 EXPOSE 3000

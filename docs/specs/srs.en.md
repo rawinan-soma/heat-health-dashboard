@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **SRS version** | 0.1 |
+| **SRS version** | 0.2 |
 | **Date** | 2026-12-13 |
 | **Status** | Draft. This SRS adds no requirement that the PRD, the glossary, ADR 0001 or a GitHub issue of the repository does not support. |
-| **Derived from** | [PRD](prd.en.md) v0.1 (Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft); [`GLOSSARY.md`](../../GLOSSARY.md) and [ADR 0001](../adr/0001-compute-heat-index-with-nws.md) on `main` at 61116f8; issues [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) to [#13](https://github.com/rawinan-soma/heat-health-dashboard/issues/13) with all comments; the research notes in [`docs/research/`](../research/) |
+| **Derived from** | [PRD](prd.en.md) v0.1 (Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft); [`GLOSSARY.md`](../../GLOSSARY.md) and [ADR 0001](../adr/0001-compute-heat-index-with-nws.md) on `main` at 61116f8; issues [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) to [#13](https://github.com/rawinan-soma/heat-health-dashboard/issues/13) with all comments; the first-version spec [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) and its tickets #15 to #24 (created 2026-12-13); the Point file `data/thai_mueang_and_bkk_khet_coordinates.csv` on `main` at 471251c; the research notes in [`docs/research/`](../research/) |
 | **Feeds** | TRD v0.1, Backend Schema v0.1, App Flow v0.1 (all not yet written) |
-| **Authority** | The issues hold the decisions; a later comment overrides an earlier one where it says so (for example #9 overrides the staleness rule of #13). [`GLOSSARY.md`](../../GLOSSARY.md) is the canonical glossary and ADR 0001 is the recorded architecture decision. **Where this SRS and either of them disagree, they win and the disagreement is a bug in this document: report it.** Where two sources disagree with each other, this SRS opens an OQ and does not pick one. |
+| **Authority** | The issues hold the decisions; a later comment overrides an earlier one where it says so (for example #9 overrides the staleness rule of #13). #14 is the owner's synthesis of #1 to #13 for the first version, and its tickets #15 to #24 add details (for example #19 decides how Provinces with no data enter the National Heat Index). [`GLOSSARY.md`](../../GLOSSARY.md) is the canonical glossary and ADR 0001 is the recorded architecture decision. **Where this SRS and either of them disagree, they win and the disagreement is a bug in this document: report it.** Where two sources disagree with each other, this SRS opens an OQ and does not pick one. |
 
 > **This document invents nothing.** Every requirement below traces to a PRD user story (US-nn), a PRD scope item (S-n), a GitHub issue (#n), the glossary or ADR 0001, and the trace is printed on the requirement. Where something is genuinely undecided, it is listed in §6.4 Open questions rather than guessed at.
 
@@ -19,7 +19,7 @@
 
 ### 1.1 Purpose of the software
 
-The sources state the product's purpose but not the business problem, its evidence or its success metrics (PRD §2 item 1, §3; OQ-01, OQ-02). What they do record is a measurement problem: the weather provider's own heat index uses an undocumented formula and cannot be matched to the Department of Health criteria, which rest on the NOAA/NWS Heat Index used by the Thai Meteorological Department (กรมอุตุนิยมวิทยา) (PRD §2 item 2; #3, #6). They also record a source problem: the original mockup names the Thai Meteorological Department as the data source, which is not true (PRD §2 item 3; #12).
+PRD v0.1 records no problem statement (PRD §2 item 1). The spec #14, written after the PRD, states one: during hot weather, the public and public health staff have no single place to see each Province's heat-health Risk Level by the Department of Health criteria; the common "feels like" numbers use a different formula, so they do not match the advice; and no source lists the dangerous Provinces with the advice on one page (#14, Problem Statement). Evidence, impact, why now and success metrics are still missing (OQ-01, OQ-02). What they do record is a measurement problem: the weather provider's own heat index uses an undocumented formula and cannot be matched to the Department of Health criteria, which rest on the NOAA/NWS Heat Index used by the Thai Meteorological Department (กรมอุตุนิยมวิทยา) (PRD §2 item 2; #3, #6). They also record a source problem: the original mockup names the Thai Meteorological Department as the data source, which is not true (PRD §2 item 3; #12).
 
 **The purpose of this software is to show the general public, each day, the Risk Level of every Province of Thailand by the Department of Health criteria, computed from WeatherAPI.com forecasts with the same Heat Index method the Thai Meteorological Department uses**, in which:
 
@@ -81,7 +81,7 @@ The software does not measure or show observed weather, does not replace officia
 | Ref-1 | [PRD](prd.en.md) **v0.1, 2026-12-13** (Draft): scope, user stories, goals |
 | Ref-2 | [`GLOSSARY.md`](../../GLOSSARY.md) on `main` at 61116f8: canonical domain terms |
 | Ref-3 | [ADR 0001: Compute the Heat Index ourselves with the NWS algorithm](../adr/0001-compute-heat-index-with-nws.md) |
-| Ref-4 | Issues #1 (map and planning decisions), #2 to #13 of `rawinan-soma/heat-health-dashboard`, with all comments |
+| Ref-4 | Issues #1 (map and planning decisions), #2 to #13 of `rawinan-soma/heat-health-dashboard`, with all comments; #14 (spec: first version) and its tickets #15 to #24 |
 | Ref-5 | [`docs/research/weatherapi-free-plan.md`](../research/weatherapi-free-plan.md): WeatherAPI.com Free plan limits, terms and live check (#2) |
 | Ref-6 | [`docs/research/doh-heat-index-formula.md`](../research/doh-heat-index-formula.md): the NWS algorithm and the Department of Health sources (#3) |
 | Ref-7 | [`docs/research/thai-province-geojson.md`](../research/thai-province-geojson.md): province boundary source (#4) |
@@ -137,6 +137,7 @@ Four properties of that position are load-bearing:
 | Class | Count | Authenticated | Characteristics | Frequency |
 |---|---|---|---|---|
 | **General public** | Unknown (OQ-24) | No. Anyone with the address can open the page (S1; X3) | Reads Thai. Uses a computer or a phone, possibly a screen reader or only a keyboard (#13). Sees today's Risk Levels, the national values, the forecast, the trend, the advice, 1669 and the footer. Never sees the provider's heat index (X9), the fetch log or the health detail beyond what the page shows. People in at-risk groups and outdoor workers are part of this class; whether the page gives them separate advice is OQ-07. | Unknown (OQ-24) |
+| **Public health staff** (เจ้าหน้าที่สาธารณสุข) | Unknown (OQ-24) | No. They use the same public page; there are no staff tools (X3) | Need to explain where a Risk Level comes from: Bangkok as the highest of 50 khet, the NWS method, Daily Max, the National mean, the trend from history (#14, stories 27–31). Not in PRD v0.1 §4 (OQ-01). | Unknown (OQ-24) |
 | **System operator** | Unknown (OQ-06) | Not through the application. Works on the host by shell and receives alert emails from the uptime service (#1, #13) | Deploys by hand and follows the runbook (#1). Sets the number of forecast days (#5). Reads the fetch log and the journal. Runs the release checklist (#13). | When alerted, and at each release (#13) |
 
 The page tells the public what the data is in the footer: who made it, where the criteria, the weather data and the boundaries come from, and that the values are forecasts that must not be the only basis for safety decisions (#12). Needs and motivations are in PRD §4.
@@ -201,7 +202,7 @@ The uptime service (UptimeRobot) and the scheduler that starts the fetch job are
 | A3 | The differences between Bangkok weather cells are small (Daily Max Heat Index 37.6–38.2 °C, one Risk Level). | Measured 2026-12-13, one winter day only; to be measured again in March–May. Not relied on: all 50 Points are fetched. | #10 |
 | A4 | The provider's `heatindex_c` is a Rothfusz-family value close to the NWS value (mean difference 0.54 °C, maximum 2.01 °C over 65 hours). | Measured 2026-12-13, Phitsanulok only. Not relied on (P1). | #6 |
 | A5 | The HDX `tha_admin1` boundaries join to every Province by `adm1_srcid` (77 of 77). | Measured 2026-12-13 on the downloaded file. Enforced by a test (NFR-20). | #4, #9 |
-| A6 | A file of the 126 Points with the columns `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon` exists. | ⚠️ Unverified: the file is not in the repository. | #1, OQ-13 |
+| A6 | A file of the 126 Points with the columns `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon` exists. | Verified 2026-12-13: `data/thai_mueang_and_bkk_khet_coordinates.csv` on `main` at 471251c has 126 rows, 77 `prov_code` values, 50 rows for Bangkok and 126 distinct `dist_code` values. Each point is the centroid of the district boundary, or an inner point (polylabel) where the centroid falls outside (its `point` column). | #1, #16, OQ-13 |
 
 **Dependencies:**
 
@@ -283,7 +284,7 @@ It shows the two user classes of §2.3, the two system actors (the scheduler and
 | **WeatherAPI.com History API** | Outbound, at each fetch slot, for Points whose yesterday is incomplete | `GET history.json?q=<lat>,<lon>&dt=<yesterday, YYYY-MM-DD>`. One date per call; Free plan: yesterday only (C2). Same hourly fields as forecast, without `wetbulb_c` (Ref-5). ⚠️ Availability at 06:00 Asia/Bangkok is unverified (A1; OQ-14). ⚠️ `dt=<today>` also returns data (measured 2026-12-13), so a 200 response alone does not prove the day is archived. |
 | **UptimeRobot (Free plan)** | Inbound, every 5 minutes | `GET /health`. HTTP 503 means unhealthy, 200 healthy (FR-24). UptimeRobot emails the operator when the check fails (#13). |
 | **OCHA HDX COD-AB Thailand `tha_admin1`** | Build time, not at run time | Province boundaries, simplified to about 0.5% as TopoJSON (about 78 KB, about 28 KB gzip). Join key: `adm1_srcid` (`TH10` … `TH96`), whose last two digits are the `prov_code`. ⚠️ Never join by `adm1_pcode`: it is a sequence number (`THA.001`), not a Province code (#4; Ref-7). |
-| **Point reference file** | Build time | 126 rows with `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon` (#1), kept as a JSON or TS file in the repository (#9). Its source and current location are unknown (OQ-13). |
+| **Point reference file** | Build time | 126 rows with `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon` (#1), kept as a JSON or TS file in the repository (#9). Source: `data/thai_mueang_and_bkk_khet_coordinates.csv` on `main` (#16; A6). |
 
 How each interface is implemented (mechanism, retries, error handling) is in TRD §7.
 
@@ -320,7 +321,8 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 - **Some Points fail** → the failed Points are retried (FR-02). The set counts as partial if they still fail.
 - **Every Point fails** → the attempt is recorded as failed and retried (FR-02). The page keeps showing the previous set while it is under 24 hours old (FR-12).
-- **HTTP 403 / 2007 (quota)** → no further data is available until the 1st of the next month (C6). The attempt is recorded with the error.
+- **HTTP 403 / 2007 (quota)** → the attempt stops and is recorded as failed (#14, #18); no further data is available until the 1st of the next month (C6).
+- **A response does not have the expected shape** → that Point counts as failed (#18).
 
 **Alternate conditions:**
 
@@ -328,14 +330,14 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Workflow:**
 
-1. Request today plus the configured number of days for each of the 126 Points, at no more than 10 requests a second (C6).
+1. Request today plus the configured number of days (`days` = 1 + the setting) for each of the 126 Points, at no more than 10 requests a second (C6; #14).
 2. Store the hours of each Point that answered (FR-04).
 3. Retry failed Points (FR-02).
 4. Remove expired forecast data (FR-05).
 
 > ⚠️ **All 50 Bangkok Points are requested, even though they share 7 weather cells. Do not "fix" this.** The cell with the highest value changes every hour, and the provider's cell assignment is undocumented (#10).
 
-**Source:** US-04, US-19, S6, S8 · glossary (Point) · #1, #2, #5, #9, #10
+**Source:** US-04, US-19, S6, S8 · glossary (Point) · #1, #2, #5, #9, #10, #14, #17, #18
 
 ### 4.2 FR-02: Retry failed Points within the same hour
 
@@ -357,7 +359,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **HTTP 429 / 2012 (rate)** → the request is not counted against quota (C6); it is retried as a failed Point.
+- **HTTP 429 / 2012 (rate)** → the job waits as the `Retry-After` header says (#14, #18); the request is not counted against quota (C6).
 
 **Alternate conditions:**
 
@@ -368,7 +370,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. Retry only the Points that failed, up to 3 times within the same hour, so one slot makes at most 4 attempts.
 2. Record each attempt (FR-06).
 
-**Source:** US-18, S12 · #1 ("ลองใหม่ 3 ครั้งภายในชั่วโมงเดียวกัน"), #9 (attempt 1–4, retry only failed Points)
+**Source:** US-18, S12 · #1 ("ลองใหม่ 3 ครั้งภายในชั่วโมงเดียวกัน"), #9 (attempt 1–4, retry only failed Points), #14, #18
 
 ### 4.3 FR-03: Fill yesterday's history
 
@@ -402,7 +404,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **History is append-only and is never replaced by a later response.** Whether it is ready at 06:00 is still being checked (#8); this design works either way (#9).
 
-**Source:** US-05, S7 · #2, #8, #9
+**Source:** US-05, S7 · #2, #8, #9, #20
 
 ### 4.4 FR-04: Store only the three hourly weather values
 
@@ -637,7 +639,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **One or more Provinces have no Province Heat Index for the day** → Unknown: the glossary says "the mean of all 77"; no source says whether the mean of the available Provinces is shown or no value (OQ-15).
+- **One or more Provinces have no Province Heat Index for the day** → they are left out of the mean, which is taken over the Provinces that have a value (#19). The glossary says "the mean of all 77"; #19 refines it for missing data (OQ-15).
 
 **Alternate conditions:**
 
@@ -650,7 +652,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **It is a mean, not a maximum. Do not "fix" this.** The glossary rules out "National max". The prototype's label "ดัชนีความร้อนสูงสุด (เฉลี่ยทั้งประเทศ)" follows the mockup (#7).
 
-**Source:** US-03, US-04, US-05, S2 · glossary (National Heat Index) · #1, #6
+**Source:** US-03, US-04, US-05, S2 · glossary (National Heat Index) · #1, #6, #19
 
 ### 4.12 FR-12: Choose the current forecast set
 
@@ -760,7 +762,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- One card shows today's National Heat Index (FR-11); another shows today's maximum temperature for the country (#1, #7).
+- One card shows today's National Heat Index with a Risk Level badge (FR-11; #19); another shows today's maximum temperature for the country (#1, #7).
 
 **Exception conditions:**
 
@@ -775,9 +777,11 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. Compute today's National Heat Index and the country's maximum temperature.
 2. Show both cards.
 
-> ⚠️ **Not decided:** how the country's maximum temperature is defined (the prototype uses the mean of the Province maximum temperatures) (OQ-08), and whether the cards, the forecast and the trend show a Risk Level or colour for the National Heat Index, which the glossary defines for a Province Heat Index only (OQ-20).
+> ⚠️ **Not decided:** how the country's maximum temperature is defined (the prototype uses the mean of the Province maximum temperatures) (OQ-08).
 
-**Source:** US-03, S2 · glossary (National Heat Index) · #1, #7
+> ⚠️ **A Risk Level for the National Heat Index is decided in #14 and #19, but the glossary defines Risk Level for a Province Heat Index only** (OQ-20).
+
+**Source:** US-03, S2 · glossary (National Heat Index) · #1, #7, #14, #19
 
 ### 4.16 FR-16: Show the forecast cards
 
@@ -791,7 +795,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- One card per configured forecast day after today shows that day's National Heat Index (FR-11, FR-25). The default is 2 days (#5).
+- One card per configured forecast day after today shows that day's National Heat Index and its Risk Level (FR-11, FR-25; #14, #19). The default is 2 days (#5).
 
 **Exception conditions:**
 
@@ -808,7 +812,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **Which days are shown is not settled**: #5 says "2 วันข้างหน้า (พรุ่งนี้และอีก 2 วัน)" and #1 Notes still say "คาดการณ์ 3 วัน", while #1 Decisions, #7 and the prototype show tomorrow and the day after (OQ-10).
 
-**Source:** US-04, US-19, S6 · #1, #5, #7 · X7, X8
+**Source:** US-04, US-19, S6 · #1, #5, #7, #14, #19 · X7, X8
 
 ### 4.17 FR-17: Show the 5-day trend
 
@@ -822,7 +826,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- A line chart shows the National Heat Index of each of 5 days, computed from history only (#1, #9).
+- A line chart shows the National Heat Index of each of the past 5 days, computed from history only (#1, #9, #20).
 - A day with no history has no point on the chart (#9).
 
 **Exception conditions:**
@@ -838,9 +842,9 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. For each of the 5 days, compute the National Heat Index from history.
 2. Plot the days that have a value.
 
-> ⚠️ **Not decided:** whether today is one of the 5 days. The prototype ends the 5 days with today, but today has no history (OQ-09). How a day counts as "having history" when some Provinces lack it is OQ-15.
+> ⚠️ **The 5 days are the past 5 days; today is not one of them** (#20, "5 วันที่ผ่านมา"; OQ-09). #14 says a day without complete history has no point; how many Provinces may lack history before a day has no point is not decided (OQ-15).
 
-**Source:** US-05, S7 · #1, #9 · X14
+**Source:** US-05, S7 · #1, #9, #14, #20 · X14
 
 ### 4.18 FR-18: Show the list of the most dangerous Provinces and locate them
 
@@ -854,7 +858,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- A list names the Provinces whose Risk Level today is อันตรายมาก and those whose Risk Level is อันตราย (#1, #7).
+- A list names the Provinces whose Risk Level today is อันตรายมาก and those whose Risk Level is อันตราย, grouped by Risk Level (#1, #7, #21).
 - Tapping a name in the list highlights that Province on the map (#7).
 
 **Exception conditions:**
@@ -870,9 +874,9 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. Select today's Provinces at อันตรายมาก and อันตราย.
 2. Show them; highlight a Province on the map when its name is tapped.
 
-> ⚠️ **The order of the list and what each entry shows besides the name are not decided** (OQ-21).
+> ⚠️ **The order within each group and what each entry shows besides the name are not decided** (OQ-21). The list and the map work by touch, mouse and keyboard (#21).
 
-**Source:** US-06, US-07, S2, S11 · #1, #7
+**Source:** US-06, US-07, S2, S11 · #1, #7, #21
 
 ### 4.19 FR-19: Show the Department of Health criteria and advice
 
@@ -962,7 +966,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **Not decided:** which time is shown (slot, start or end of the successful attempt) and its format and era (OQ-18).
 
-**Source:** US-11 · #7, #9
+**Source:** US-11 · #7, #9, #19
 
 ### 4.22 FR-22: Warn when no current forecast is left
 
@@ -1043,7 +1047,8 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions (healthy):**
 
-- Otherwise it answers HTTP 200, with the number of Provinces with no data in the body (#9, #13).
+- Otherwise it answers HTTP 200 with a JSON body that holds at least the time of the latest set and the number of Provinces with no data (#9, #13, #14, #18).
+- Before any forecast set exists, it answers HTTP 503 (#15).
 
 **Exception conditions:**
 
@@ -1060,7 +1065,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **The 13-hour limit replaces the rules in #13** (#9, and #13's own later comment).
 
-**Source:** US-18, S13 · #9, #13
+**Source:** US-18, S13 · #9, #13, #14, #15, #18
 
 ### 4.25 FR-25: Set the number of forecast days without changing code
 
@@ -1102,7 +1107,8 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- The same Risk Level information the map shows can be read from the Province list; the SVG map may be hidden from assistive technology (#13).
+- The Risk Level of every Province can be read without the map, from the Province list or from a text alternative to the map; the SVG map may be hidden from assistive technology (#13, #14, #21).
+- Every interactive part works with the keyboard only (#14, #21).
 - Every badge names its Risk Level in words (#13).
 
 **Exception conditions:**
@@ -1117,9 +1123,9 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 1. Expose the Province list's information to assistive technology.
 
-> ⚠️ **Conflict to resolve:** #13 says the list must carry the same information as the map, but the decided list (#1, #7; FR-18) names only the Provinces at อันตรายมาก and อันตราย, while the map shows all 77 (OQ-22).
+> ⚠️ **The list of FR-18 names only the Provinces at อันตรายมาก and อันตราย, so the other Provinces need the text alternative.** #21 settles the requirement (all 77 readable, checked through the accessibility tree); App Flow settles its form (OQ-22).
 
-**Source:** US-14, S14 · #13
+**Source:** US-14, S14 · #13, #14, #21
 
 ### 4.27 FR-27: Compute on read and cache per fetch run
 
@@ -1159,19 +1165,19 @@ Each carries a **Measure** (how you would know it holds) and a **Source**. How t
 
 #### NFR-01: Page weight
 
-**Requirement.** The page's JavaScript must be at most **150 KB gzip**, and the whole page at most **400 KB gzip**.
+**Requirement.** The page's JavaScript must be at most **150 KB gzip**, and the whole page, including the boundary file and the fonts, at most **400 KB gzip**.
 
 **Measure.** A CI check sums the gzip size of the built page's JavaScript and of all its resources and fails above either limit.
 
-**Source:** US-13, S9, S14 · #13
+**Source:** US-13, S9, S14 · #13, #24
 
 #### NFR-02: Server render time
 
-**Requirement.** The server must render the page in at most **500 ms**.
+**Requirement.** The server must render the page in at most **500 ms** with data for all 126 Points.
 
-**Measure.** A CI check renders the page against seeded data and fails above 500 ms.
+**Measure.** A CI check renders the page against seeded data for all 126 Points and fails above 500 ms; the image is not pushed.
 
-**Source:** US-13 · #13
+**Source:** US-13 · #13, #24
 
 #### NFR-03: Largest Contentful Paint
 
@@ -1197,11 +1203,11 @@ Capacity for visitors (expected users, peak load) has no source (OQ-24).
 
 #### NFR-05: The API key stays out of the repository and CI
 
-**Requirement.** The WeatherAPI.com key must never be written to any file in the repository, to CI or to research samples. CI holds no key and makes no real API call.
+**Requirement.** The WeatherAPI.com key must be read from the environment only. It must never be written to any file in the repository, to CI, to research samples or to a log. CI holds no key and makes no real API call. No key, email address or token of any kind is in the repository.
 
 **Measure.** A secret scan of the repository finds no key; the CI configuration has no WeatherAPI.com secret; fetch tests use recorded fixtures and a fake server (NFR-18).
 
-**Source:** S8 · #8, #10, #13
+**Source:** S8 · #8, #10, #13, #14, #17, #23
 
 #### NFR-06: The alert recipient stays out of the repository
 
@@ -1245,9 +1251,9 @@ No source sets a privacy requirement. The system has no login and no user accoun
 
 **Requirement.** The database must be copied every night with `sqlite3 .backup` into a volume inside the LXC, which the vzdump snapshot then includes.
 
-**Measure.** The backup file's date is from the last night; the latest vzdump of the LXC contains it. How long backups are kept and how restore is tested: Unknown (OQ-27).
+**Measure.** The backup file's date is from the last night and it opens with `sqlite3` even when taken while the web server writes; the latest vzdump of the LXC contains it; the runbook describes the restore (#23). How many backups are kept and how often a restore is tested: Unknown (OQ-27).
 
-**Source:** S13 · #1
+**Source:** S13 · #1, #23
 
 #### NFR-11: History is kept and reviewed at 1 GB
 
@@ -1343,9 +1349,9 @@ No source sets a privacy requirement. The system has no login and no user accoun
 
 **Requirement.** The page must meet **WCAG 2.2 AA**.
 
-**Measure.** axe-core runs in the Playwright tests with no violations; before each release that changes the UI, a manual check with keyboard only and with VoiceOver or TalkBack passes (NFR-13).
+**Measure.** axe-core runs in the Playwright tests on a large screen and at 360 px, both with data and with the warning bar, with no AA violation; before each release that changes the UI, a manual check with keyboard only and with VoiceOver or TalkBack passes (NFR-13).
 
-**Source:** US-14, S14 · #13
+**Source:** US-14, S14 · #13, #24
 
 #### NFR-22: Phones and browsers
 
@@ -1493,6 +1499,17 @@ Screens and flows: App Flow is not yet written. Tables: the names decided in #9;
 | #10 | Bangkok Points and weather cells | §1.3, C9, FR-01, NFR-04 |
 | #11 | Chart, SQLite, design system | §3.1, NFR-23; stack in TRD (OQ-12) |
 | #12 | Attribution and disclaimer | §3.1, FR-23 |
+| #14 | Spec: first version (synthesis of #1 to #13) | §1.1, §2.3, FR-01, FR-02, FR-15, FR-16, FR-17, FR-24, FR-26, NFR-05 |
+| #15 | Walking skeleton | FR-24 |
+| #16 | Heat Index, Risk Level, reference data | A6, §3.3, NFR-17, NFR-20 |
+| #17 | Tracer bullet: fetch and map | FR-01, FR-13, FR-14, NFR-05 |
+| #18 | Fetch resilience, data states, `/health` | FR-01, FR-02, FR-12, FR-22, FR-24 |
+| #19 | National cards and forecast | FR-11, FR-15, FR-16, FR-21 |
+| #20 | History and 5-day trend | FR-03, FR-17 |
+| #21 | Dangerous Provinces list and map interaction | FR-14, FR-18, FR-26 |
+| #22 | Design system, layout, advice table, footer | §3.1, FR-19, FR-20, FR-23 (OQ-12) |
+| #23 | Deploy and operations | NFR-05, NFR-09, NFR-10, NFR-13 |
+| #24 | CI quality gates | NFR-01, NFR-02, NFR-21 |
 | #13 | Tests and quality targets | FR-24, FR-26, NFR-01 to NFR-03, NFR-05, NFR-06, NFR-08, NFR-09, NFR-13, NFR-15 to NFR-18, NFR-21 to NFR-23 |
 
 *(No gaps in numbering: FR-01 to FR-27, NFR-01 to NFR-23, OQ-01 to OQ-27.)*
@@ -1511,11 +1528,11 @@ Every item here was **put explicitly, weighed, and adopted. None is an oversight
 
 ### 6.4 Open questions
 
-As of 2026-12-13. **OQ-07 and OQ-13 block building the advice table and the reference data; OQ-22 blocks the accessibility design; the others can be decided while building.** **This is the single open-question register for the PRD, SRS, TRD, Backend Schema and App Flow.** Other documents cite OQ-nn at the point it affects them.
+As of 2026-12-13. **OQ-07 blocks the advice content; the others can be decided while building.** Five questions (OQ-09, OQ-13, OQ-15, OQ-20, OQ-22) have an answer in a source and wait for the owner to close them. **This is the single open-question register for the PRD, SRS, TRD, Backend Schema and App Flow.** Other documents cite OQ-nn at the point it affects them.
 
 | ID | Question | Raised in | Owner | Consequence of the answer | Source |
 |---|---|---|---|---|---|
-| **OQ-01** | What problem does the dashboard solve, for whom, with what evidence? What is the impact if not solved, and why now? (provisional OQ-PRD-1) | PRD §1, §2 | unnamed (product owner) | Fills PRD §2 and SRS §1.1; may change priorities. | `GLOSSARY.md` gives only the purpose |
+| **OQ-01** | What problem does the dashboard solve, for whom, with what evidence? What is the impact if not solved, and why now? (provisional OQ-PRD-1) | PRD §1, §2 | unnamed (product owner) | Fills PRD §2 and SRS §1.1; may change priorities. **Narrowed 2026-12-13 by #14, not closed:** #14 states the problem and adds public health staff as users; evidence, impact and why now are still missing, and PRD v0.1 does not yet reflect #14. | `GLOSSARY.md`; #14 |
 | **OQ-02** | What measurable goals and success metrics (current value, target, measurement date) does the product have? (OQ-PRD-2) | PRD §1, §3 | unnamed (product owner) | Could add NFRs (for example usage or reach targets). | none |
 | **OQ-03** | What is the MoSCoW priority of each user story US-01 to US-19? (OQ-PRD-3) | PRD §5 | unnamed (product owner) | Orders the build and the tickets; no FR changes. | none |
 | **OQ-04** | What milestones and target dates apply (first release; when infographic export X1 is picked up)? (OQ-PRD-4) | PRD §6.3, §7 | unnamed (product owner) | Plans releases; no FR changes. | #1 (X1 "after the first version") |
@@ -1523,25 +1540,25 @@ As of 2026-12-13. **OQ-07 and OQ-13 block building the advice table and the refe
 | **OQ-06** | Who is the system operator who deploys the system and receives the `/health` alerts, and how many are there? (OQ-PRD-6) | PRD §4; SRS §2.3 | unnamed | Fills §2.3; sets the UptimeRobot contact (NFR-09). | #1, #13 |
 | **OQ-07** | Where is the mockup image (source of the 7 sections, the criteria and the advice wording)? What is the exact advice wording, and is advice given for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", as the prototype shows? (OQ-PRD-7) | PRD §4, US-08, US-09, S4; SRS FR-19, C11 | unnamed (product owner) | Blocks the advice content of FR-19; decides whether US-09 is real. | #1, #3; prototype |
 | **OQ-08** | How is the country's maximum temperature on the card defined? The glossary has no term; the prototype uses the mean of the Province maximum temperatures. (OQ-PRD-8) | PRD US-03, S2; SRS FR-15 | unnamed | Defines the second card of FR-15; may need a glossary term. | #1, #7; prototype |
-| **OQ-09** | Is today one of the 5 days of the trend? The prototype ends the 5 days with today, but #9 says the trend uses history only, and today has no history. (OQ-PRD-9) | PRD US-05, S7; SRS FR-17 | unnamed | Decides whether the trend has 5 history days or 4 plus a forecast point; a forecast point must still expire within 24 hours (P3). | #1, #9; prototype |
+| **OQ-09** | Is today one of the 5 days of the trend? The prototype ends the 5 days with today, but #9 says the trend uses history only, and today has no history. (OQ-PRD-9) | PRD US-05, S7; SRS FR-17 | unnamed | Decides whether the trend has 5 history days or 4 plus a forecast point. **Answered 2026-12-13 by #20 ("5 วันที่ผ่านมา", history only): the past 5 days, today not included. The owner closes it.** | #1, #9, #20; prototype |
 | **OQ-10** | Which days does the forecast section show? #5 says "2 วันข้างหน้า (พรุ่งนี้และอีก 2 วัน)", which can read as 2 or 3 days; #1 Notes still say "คาดการณ์ 3 วัน"; #1 Decisions, #7 and the prototype show tomorrow and the day after. (OQ-PRD-10) | PRD US-04, S6; SRS FR-16 | unnamed | Sets the default of FR-25 and the content of FR-16; 3 days is impossible on the Free plan (C1). | #1, #5, #7 |
 | **OQ-11** | What is the Thai page title? The prototype variants use different titles. (OQ-PRD-11) | PRD S1 | unnamed | Copy only. | prototype |
-| **OQ-12** | What are the actual colour values of the Risk Levels, grey and the navy primary colour, and who writes `DESIGN.md`? (setup report, OQ-setup-1) | SRS §3.1, §2.7 | unnamed | Needed for the UI and the contrast check (NFR-23). | #11 |
-| **OQ-13** | Where is the 126-Point file (columns `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon`), and what is its source? It is not in the repository. (setup report, OQ-setup-2) | SRS §3.3, A6, NFR-20 | unnamed | Blocks the reference data (P7) and NFR-20. | #1, #9, #10 |
+| **OQ-12** | What are the actual colour values of the Risk Levels, grey and the navy primary colour, and who writes `DESIGN.md`? (setup report, OQ-setup-1) | SRS §3.1, §2.7 | unnamed | Needed for the UI and the contrast check (NFR-23). **Narrowed 2026-12-13, not closed:** #14 and ticket #22 make `DESIGN.md` with the actual colour values a deliverable of the build. | #11, #14, #22 |
+| **OQ-13** | Where is the 126-Point file (columns `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon`), and what is its source? It is not in the repository. (setup report, OQ-setup-2) | SRS §3.3, A6, NFR-20 | unnamed | Blocks the reference data (P7) and NFR-20. **Answered 2026-12-13: the file is on `main` at 471251c as `data/thai_mueang_and_bkk_khet_coordinates.csv` (#16; A6). The owner closes it.** | #1, #9, #10, #16 |
 | **OQ-14** | Issue #8 is still open: does `history.json` return all of yesterday at 06:00 Asia/Bangkok, and once the trial ends does the key behave as the Free plan documents (3 forecast days; what `days` > 3 returns; past-day history; errors when asking beyond the plan)? | SRS A1, A2, §3.3, FR-25 | repository owner (#8) | FR-03 works either way (#9). The answer decides whether history is usually filled at 06:00 or 18:00, and how FR-25 handles a value above the plan. **Narrowed 2026-12-13 by #9, not closed.** | #2, #8, #9 |
-| **OQ-15** | When some Provinces have no Province Heat Index for a day, is the National Heat Index the mean of the available Provinces, or is there no value? The glossary says "the mean of all 77". This affects the card, the forecast and the trend. | SRS FR-11, FR-15, FR-16, FR-17 | unnamed | Without an answer a partial set (allowed by #9) has no defined national value. | glossary; #9 |
+| **OQ-15** | When some Provinces have no Province Heat Index for a day, is the National Heat Index the mean of the available Provinces, or is there no value? The glossary says "the mean of all 77". This affects the card, the forecast and the trend. | SRS FR-11, FR-15, FR-16, FR-17 | unnamed | Without an answer a partial set (allowed by #9) has no defined national value. **Answered 2026-12-13 by #19: Provinces with no data are not counted in the mean. Still open: whether the glossary entry is updated, and how many missing Provinces leave a trend day with no point. The owner closes or narrows it.** | glossary; #9, #19 |
 | **OQ-16** | When some but not all of Bangkok's 50 Points have no data, is Bangkok's Province Heat Index the highest of the available Points, or "ไม่มีข้อมูล"? | SRS FR-09 | unnamed | Using available Points can understate Bangkok (#10: the highest cell changes hourly); "no data" can grey Bangkok for one failed khet. | glossary; #9, #10 |
 | **OQ-17** | What is the Thai wording of the warning bar (and of any note on Provinces with no data)? The prototype's text is not a decision. | SRS FR-22, §3.1 | unnamed | Copy only. | #9; prototype |
 | **OQ-18** | Which time is shown as "last updated" (scheduled slot, start or end of the successful attempt), and how are dates and times shown (Buddhist or Gregorian era, format) on the update line, the forecast cards and the trend axis? | SRS FR-21, §1.2 | unnamed | Copy and formatting; affects tests. | #7, #9; prototype |
 | **OQ-19** | How is a Province's maximum temperature in the map tooltip defined: the highest hourly `temp_c` of the day, and for Bangkok the highest of its 50 Points? | SRS FR-14 | unnamed | Defines a value the tooltip must show; may need a glossary term. Only hourly `temp_c` is stored (#9), so `day.maxtemp_c` is not available. | #7, #9 |
-| **OQ-20** | Do the National Heat Index card, the forecast cards and the trend show a Risk Level or colour for the National Heat Index? The glossary defines Risk Level for a Province Heat Index only. | SRS FR-15, FR-16, FR-17 | unnamed | If yes, the glossary needs to extend Risk Level to the National Heat Index. | glossary; prototype |
-| **OQ-21** | In the list of the most dangerous Provinces: what order, what each entry shows besides the name, and what the section shows when no Province is at อันตราย or อันตรายมาก? | SRS FR-18 | unnamed | Content and empty state of FR-18 (App Flow). | #1, #7 |
-| **OQ-22** | #13 says the same information as the map must be readable from the Province list, but the decided list (#1, #7) holds only Provinces at อันตรายมาก and อันตราย. Is there a full 77-Province text list or table for assistive technology, or is the map made accessible in another way? | SRS FR-26 | unnamed | Blocks meeting US-14 and WCAG 2.2 AA (NFR-21) for Provinces below อันตราย. | #1, #7, #13 |
+| **OQ-20** | Do the National Heat Index card, the forecast cards and the trend show a Risk Level or colour for the National Heat Index? The glossary defines Risk Level for a Province Heat Index only. | SRS FR-15, FR-16, FR-17 | unnamed | If yes, the glossary needs to extend Risk Level to the National Heat Index. **Answered 2026-12-13 by #14 (story 6) and #19: the national card and the forecast cards carry a Risk Level badge. Still open: the glossary entry, and whether the trend shows Risk Levels. The owner closes or narrows it.** | glossary; #14, #19; prototype |
+| **OQ-21** | In the list of the most dangerous Provinces: what order, what each entry shows besides the name, and what the section shows when no Province is at อันตราย or อันตรายมาก? | SRS FR-18 | unnamed | Content and empty state of FR-18 (App Flow). **Narrowed 2026-12-13 by #21, not closed:** the list is grouped by Risk Level and a level may have no Province; the order within a group, the entry content and the empty-state text are still open. | #1, #7, #21 |
+| **OQ-22** | #13 says the same information as the map must be readable from the Province list, but the decided list (#1, #7) holds only Provinces at อันตรายมาก and อันตราย. Is there a full 77-Province text list or table for assistive technology, or is the map made accessible in another way? | SRS FR-26 | unnamed | Blocks meeting US-14 and WCAG 2.2 AA (NFR-21) for Provinces below อันตราย. **Answered 2026-12-13 by #14 (story 22) and #21: every Province's Risk Level must be readable from the list or from a text alternative to the map, checked through the accessibility tree. Its form is left to App Flow. The owner closes it.** | #1, #7, #13, #14, #21 |
 | **OQ-23** | May the page use analytics, cookies or other visitor tracking? No source says. | SRS §5.3 | unnamed | If yes, privacy requirements (consent, PDPA) must be added. | none |
 | **OQ-24** | How many visitors are expected, how often, and what peak load (for example during a heat wave) must the page handle? | SRS §2.3, §5.1 | unnamed | Could add a capacity NFR. | none |
 | **OQ-25** | Between 00:00 and the 06:00 run, the current set is the 18:00 set of the previous day, which holds that day plus 2 days. Today then has only 1 day ahead in it. What does the last forecast card show in that window? | SRS FR-16 | unnamed | Defines a state every night; may change the fetch request or the card. | #5, #9 (C1) |
 | **OQ-26** | What happens when some hours of a day are missing for a Point (a missing hour, or `temp_c` or `humidity` missing in an hour): is the Daily Max taken over the available hours, or does the Point have no data for that day? | SRS FR-07, FR-08 | unnamed | Defines Daily Max for incomplete forecast days; history is already discarded unless complete (#9). | glossary; #9 |
-| **OQ-27** | How many nightly backups are kept, and how is a restore tested? | SRS NFR-10 | unnamed (system operator) | Completes NFR-10's measure; runbook content. | #1 |
+| **OQ-27** | How many nightly backups are kept, and how is a restore tested? | SRS NFR-10 | unnamed (system operator) | Completes NFR-10's measure. **Narrowed 2026-12-13 by #23, not closed:** the runbook covers restoring a backup; the number kept and the restore-test schedule are still open. | #1, #23 |
 
 **Provisional ID mapping** (for updating the PRD later): OQ-PRD-1 → OQ-01, OQ-PRD-2 → OQ-02, OQ-PRD-3 → OQ-03, OQ-PRD-4 → OQ-04, OQ-PRD-5 → OQ-05, OQ-PRD-6 → OQ-06, OQ-PRD-7 → OQ-07, OQ-PRD-8 → OQ-08, OQ-PRD-9 → OQ-09, OQ-PRD-10 → OQ-10, OQ-PRD-11 → OQ-11, OQ-setup-1 → OQ-12, OQ-setup-2 → OQ-13.
 
@@ -1549,10 +1566,9 @@ As of 2026-12-13. **OQ-07 and OQ-13 block building the advice table and the refe
 
 - [ ] Run the live checks of #8 after the trial ends (OQ-14).
 - [ ] Put the mockup image or its exact advice wording in the repository (OQ-07).
-- [ ] Put the 126-Point file in the repository (OQ-13).
+- [x] ~~Put the 126-Point file in the repository~~ **on `main` 2026-12-13** at 471251c (OQ-13, awaiting close).
 - [ ] Set the colour values and write `DESIGN.md` (OQ-12).
-- [ ] Decide the partial-data rules for the National Heat Index, Bangkok and incomplete days (OQ-15, OQ-16, OQ-26).
-- [ ] Decide the accessible alternative to the map (OQ-22).
+- [ ] Decide the partial-data rules for Bangkok and incomplete days (OQ-16, OQ-26), and update the glossary for OQ-15 and OQ-20.
 - [ ] Decide the forecast days and the night-time card (OQ-10, OQ-25).
 - [ ] Measure the Bangkok weather cells again in March–May (#10; A3).
 - [x] ~~Decide the provider plan~~ **closed 2026-12-13**: Free plan, 2 forecast days, configurable (#5).
@@ -1568,11 +1584,12 @@ And, at deployment:
 
 - **It does not define colour values, fonts or layout.** Colour rules that are requirements are in §3.1; values are OQ-12; layout is in App Flow.
 - **It does not define the Department of Health advice text.** It comes from the mockup unchanged (S4; OQ-07).
-- **It does not choose between conflicting sources.** Each conflict is an OQ (OQ-09, OQ-10, OQ-22).
+- **It does not choose between conflicting sources.** Each conflict is an OQ (OQ-10, OQ-20).
 - **It does not restate scope, architecture, the data model or screen flows.** Each has one owner (see `00-overview.md`).
 
 ### 6.7 Document history
 
 | Version | Date | Change |
 |---|---|---|
+| 0.2 | 2026-12-13 | **Folded in #14 to #24 and the Point file.** *Why:* the owner wrote the first-version spec #14 and tickets #15 to #24, and added the Point file to `main`, while v0.1 was being written. *Added:* public health staff as a user class (#14); 429 and 403 handling (#18); `/health` JSON body and 503 before any data (#15, #18); Risk Level badges on national values (#19); budget and accessibility test details (#24); restore in the runbook (#23). *Corrected:* National Heat Index leaves out Provinces with no data (#19); trend is the past 5 days (#20); list grouped by Risk Level (#21); the accessible alternative may be a text alternative (#21); A6 verified. *Answered by a source, awaiting the owner's close:* OQ-09, OQ-13, OQ-15, OQ-20, OQ-22. *Narrowed:* OQ-01, OQ-12, OQ-21, OQ-27. **27 functional requirements, 23 non-functional requirements, 27 open questions (22 open, 5 answered and awaiting close), 0 accepted risks, 1 ADR.** |
 | 0.1 | 2026-12-13 | **First draft.** *Why:* the repository owner's command `complete-document heat-health-dashboard`. *Added:* user classes, constraints C1–C11, assumptions A1–A6, premises P1–P7, interfaces, FR-01 to FR-27, NFR-01 to NFR-23, traceability, the open-question register with the PRD's and the setup report's questions moved in (mapping in §6.4). *Declined:* recording any risk as accepted, because no source names a person who accepted one. **27 functional requirements, 23 non-functional requirements, 27 open questions (OQ-01 to OQ-27), 0 accepted risks, 1 ADR.** |

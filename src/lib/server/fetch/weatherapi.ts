@@ -1,0 +1,112 @@
+/**
+ * The WeatherAPI.com boundary. Responses are parsed here into plain hours, so the fetch job never
+ * sees the provider's JSON. The key travels only in the request URL: no error or log line built
+ * here contains that URL.
+ */
+
+export type ForecastHour = {
+	timeEpoch: number;
+	tempC: number;
+	humidity: number;
+	/** The provider's own heat index: stored for comparison only, never shown or classified. */
+	heatindexC: number;
+};
+
+export type Coordinates = { lat: number; lon: number };
+
+export interface WeatherApi {
+	/** The hourly forecast for `days` days starting today, as the provider counts days. */
+	forecast(at: Coordinates, days: number): Promise<ForecastHour[]>;
+}
+
+export class WeatherApiError extends Error {
+	readonly status: number | null;
+	readonly code: number | null;
+
+	constructor(message: string, status: number | null = null, code: number | null = null) {
+		super(message);
+		this.name = 'WeatherApiError';
+		this.status = status;
+		this.code = code;
+	}
+}
+
+export const WEATHERAPI_BASE_URL = 'https://api.weatherapi.com/v1';
+
+export function createWeatherApi(options: {
+	key: string;
+	baseUrl?: string;
+	fetch?: typeof globalThis.fetch;
+}): WeatherApi {
+	const { key, baseUrl = WEATHERAPI_BASE_URL, fetch = globalThis.fetch } = options;
+	return {
+		async forecast(at, days) {
+			const url = new URL(`${baseUrl}/forecast.json`);
+			url.search = new URLSearchParams({
+				key,
+				q: `${at.lat},${at.lon}`,
+				days: String(days),
+				aqi: 'no',
+				alerts: 'no'
+			}).toString();
+			let response: Response;
+			try {
+				response = await fetch(url);
+			} catch (error) {
+				throw new WeatherApiError(`request failed: ${networkReason(error)}`);
+			}
+			const body: unknown = await response.json().catch(() => undefined);
+			if (!response.ok) {
+				const { code, message } = providerError(body);
+				throw new WeatherApiError(
+					`HTTP ${response.status}${code === null ? '' : ` code ${code}`}${message ? `: ${message}` : ''}`,
+					response.status,
+					code
+				);
+			}
+			return parseForecastHours(body);
+		}
+	};
+}
+
+function networkReason(error: unknown): string {
+	const cause =
+		error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+	if (typeof cause?.code === 'string') return cause.code;
+	return error instanceof Error ? error.name : 'unknown error';
+}
+
+function providerError(body: unknown): { code: number | null; message: string | null } {
+	const error = (body as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+	return {
+		code: typeof error?.code === 'number' ? error.code : null,
+		message: typeof error?.message === 'string' ? error.message : null
+	};
+}
+
+function parseForecastHours(body: unknown): ForecastHour[] {
+	const days = (body as { forecast?: { forecastday?: unknown } } | undefined)?.forecast
+		?.forecastday;
+	if (!Array.isArray(days)) throw new WeatherApiError('malformed response: no forecast days');
+	const hours = days.flatMap((day: { hour?: unknown }) =>
+		Array.isArray(day?.hour) ? day.hour.map(parseHour) : []
+	);
+	if (hours.length === 0) throw new WeatherApiError('malformed response: no forecast hours');
+	return hours;
+}
+
+function parseHour(hour: Record<string, unknown>): ForecastHour {
+	const field = (name: string) => {
+		const value = hour?.[name];
+		if (typeof value !== 'number' || !Number.isFinite(value)) {
+			throw new WeatherApiError(`malformed response: hour has no numeric ${name}`);
+		}
+		return value;
+	};
+	return {
+		timeEpoch: field('time_epoch'),
+		tempC: field('temp_c'),
+		humidity: field('humidity'),
+		heatindexC: field('heatindex_c')
+	};
+}

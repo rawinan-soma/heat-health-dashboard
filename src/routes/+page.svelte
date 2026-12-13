@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ProvinceMap from '../lib/components/ProvinceMap.svelte';
+
 	let { data } = $props();
 </script>
 
@@ -12,4 +14,5 @@
 
 <main>
 	<h1>ดัชนีความร้อนรายจังหวัด</h1>
+	<ProvinceMap provinces={data.provinces} />
 </main>

@@ -1,7 +1,4 @@
-import { latestForecastSet } from '../lib/server/forecast-set.ts';
+import { loadDashboard } from '../lib/server/dashboard.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-	const forecastSet = latestForecastSet(locals.db, () => new Date());
-	return { fetchedAt: forecastSet?.fetchedAt.toISOString() ?? null };
-};
+export const load: PageServerLoad = ({ locals }) => loadDashboard(locals.db, () => new Date());

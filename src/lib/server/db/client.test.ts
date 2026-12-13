@@ -39,8 +39,8 @@ describe('openDb', () => {
 
 		const results = await Promise.all(opening);
 		expect(results).toEqual([
-			{ status: 0, stderr: '' },
-			{ status: 0, stderr: '' }
+			{ status: 0, stdout: '', stderr: '' },
+			{ status: 0, stdout: '', stderr: '' }
 		]);
 		expect(appTablesIn(path)).toEqual(APP_TABLES);
 	});

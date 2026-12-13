@@ -1,7 +1,7 @@
 import { scheduledSlotAt } from '../bangkok-time.ts';
-import { databasePath, openDb } from '../db/client.ts';
-import { runFetch } from './run-fetch.ts';
 import { clockFromEnv } from '../clock.ts';
+import { databasePath, openDb } from '../db/client.ts';
+import { runFetchJob } from './run-fetch.ts';
 import { createWeatherApi } from './weatherapi.ts';
 
 const DEFAULT_FORECAST_DAYS = 2;
@@ -11,21 +11,24 @@ const db = openDb(databasePath());
 const key = process.env.WEATHERAPI_KEY;
 if (!key) throw new Error('WEATHERAPI_KEY is not set');
 
-const now = clockFromEnv();
-const result = await runFetch({
-	db,
-	weatherApi: createWeatherApi({
-		key,
-		baseUrl: process.env.WEATHERAPI_BASE_URL || WEATHERAPI_BASE_URL
-	}),
-	now,
-	slot: scheduledSlotAt(now()),
-	forecastDays: forecastDays(process.env.FORECAST_DAYS)
-});
-console.log(
-	`fetch: run ${result.id} attempt ${result.attempt} ${result.status}, ${result.forecastPoints} points`
+const clock = clockFromEnv();
+const results = await runFetchJob(
+	{
+		db,
+		weatherApi: createWeatherApi({
+			key,
+			baseUrl: process.env.WEATHERAPI_BASE_URL || WEATHERAPI_BASE_URL
+		}),
+		clock,
+		slot: scheduledSlotAt(clock.now()),
+		forecastDays: forecastDays(process.env.FORECAST_DAYS)
+	},
+	(result) =>
+		console.log(
+			`fetch: run ${result.id} attempt ${result.attempt} ${result.status}, ${result.forecastPoints} points`
+		)
 );
-if (result.status === 'failed') process.exitCode = 1;
+if (results.at(-1)?.status === 'failed') process.exitCode = 1;
 
 function forecastDays(value: string | undefined): number {
 	if (!value) return DEFAULT_FORECAST_DAYS;

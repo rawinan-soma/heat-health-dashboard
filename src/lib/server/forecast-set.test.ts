@@ -36,11 +36,12 @@ describe('latestForecastSet', () => {
 			.run();
 		expect(latestForecastSet(db, () => now)).toEqual({
 			scheduledSlot: morning,
-			fetchedAt: hoursAgo(4.5)
+			fetchedAt: hoursAgo(4.5),
+			expiresAt: hoursAgo(4.5 - 24)
 		});
 	});
 
-	it('counts a retry in the same slot as the same set', () => {
+	it('counts a retry in the same slot as the same set, dated and expiring by its oldest hours', () => {
 		const db = openDb(tempDbPath());
 		const slot = hoursAgo(5);
 		db.insert(forecastHour)
@@ -48,7 +49,8 @@ describe('latestForecastSet', () => {
 			.run();
 		expect(latestForecastSet(db, () => now)).toEqual({
 			scheduledSlot: slot,
-			fetchedAt: hoursAgo(4.5)
+			fetchedAt: hoursAgo(5),
+			expiresAt: hoursAgo(5 - 24)
 		});
 	});
 
@@ -59,7 +61,8 @@ describe('latestForecastSet', () => {
 			.run();
 		expect(latestForecastSet(db, () => now)).toEqual({
 			scheduledSlot: hoursAgo(24),
-			fetchedAt: hoursAgo(24)
+			fetchedAt: hoursAgo(24),
+			expiresAt: now
 		});
 	});
 

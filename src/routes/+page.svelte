@@ -8,8 +8,8 @@
 	<title>ดัชนีความร้อนรายจังหวัด</title>
 </svelte:head>
 
-{#if data.fetchedAt === null}
-	<p role="alert">ไม่มีข้อมูลดัชนีความร้อนในขณะนี้</p>
+{#if data.fetchFailedBanner}
+	<p role="alert">ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้</p>
 {/if}
 
 <main>

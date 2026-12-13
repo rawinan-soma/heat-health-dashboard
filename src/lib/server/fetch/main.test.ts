@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
-import { FAKE_WEATHERAPI_KEY } from '../testing/fake-weatherapi.ts';
+import { points } from '../../reference/index.ts';
+import { FAKE_WEATHERAPI_KEY, QUOTA_EXCEEDED } from '../testing/fake-weatherapi.ts';
 import { runFetchEntry } from '../testing/fetch-entry.ts';
 import { runNode } from '../testing/spawn.ts';
 import { APP_TABLES, appTablesIn } from '../testing/tables.ts';
@@ -15,10 +16,15 @@ const fetchRuns = (path: string) => {
 	}
 };
 
+const NARATHIWAT = points.find((p) => p.dist_code === '9601')!;
+// A stopped clock one minute after the 06:00 Asia/Bangkok slot, so the request pacing and the
+// retries within the hour take no real time.
+const now = new Date('2026-12-12T23:01:00Z');
+
 describe('fetch entry', () => {
 	it('migrates an empty database and stores a forecast for every Point', async () => {
 		const path = tempDbPath();
-		const result = await runFetchEntry({ databasePath: path });
+		const result = await runFetchEntry({ databasePath: path, now });
 		expect(result.status).toBe(0);
 		expect(result.stderr).toBe('');
 		expect(result.requests).toBe(126);
@@ -29,14 +35,31 @@ describe('fetch entry', () => {
 
 	it('exits with an error when no Point answers, and never prints the key', async () => {
 		const path = tempDbPath();
-		const result = await runFetchEntry({
-			databasePath: path,
-			respond: () => ({ kind: 'error', status: 403, code: 2007, message: 'quota exceeded' })
-		});
+		const result = await runFetchEntry({ databasePath: path, now, respond: () => QUOTA_EXCEEDED });
 		expect(result.status).toBe(1);
 		expect(result.stdout).toContain('fetch: run 1 attempt 1 failed, 0 points');
 		expect(result.stdout + result.stderr).not.toContain(FAKE_WEATHERAPI_KEY);
 		expect(fetchRuns(path)).toEqual([{ attempt: 1, status: 'failed', forecast_points: 0 }]);
+	});
+
+	it('prints each attempt and exits 0 when retries leave a partial set', async () => {
+		const path = tempDbPath();
+		const result = await runFetchEntry({
+			databasePath: path,
+			now,
+			respond: (at) =>
+				at.lat === NARATHIWAT.lat && at.lon === NARATHIWAT.lon
+					? { kind: 'error', status: 500, code: 0, message: 'boom' }
+					: { kind: 'sample' }
+		});
+		expect(result.status).toBe(0);
+		expect(result.requests).toBe(126 + 3);
+		expect(result.stdout.split('\n').filter((line) => line.startsWith('fetch: run'))).toEqual([
+			'fetch: run 1 attempt 1 partial, 125 points',
+			'fetch: run 2 attempt 2 partial, 125 points',
+			'fetch: run 3 attempt 3 partial, 125 points',
+			'fetch: run 4 attempt 4 partial, 125 points'
+		]);
 	});
 
 	it('fails without WEATHERAPI_KEY', async () => {

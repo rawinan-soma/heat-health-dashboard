@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 import {
 	E2E_DATABASE_PATH,
+	EXPIRED_DATABASE_PATH,
+	EXPIRED_PORT,
+	EXPIRED_URL,
 	FETCHED_DATABASE_PATH,
 	FETCHED_NOW,
 	FETCHED_PORT,
@@ -29,7 +32,7 @@ export default defineConfig({
 	globalSetup: './tests/e2e/global-setup.ts',
 	// Playwright starts these in order, before the global setup. The first builds the app and serves
 	// an empty database, as on its first deploy; the second serves the database the global setup
-	// fills with the fetch entry.
+	// fills with the fetch entry; the third serves a database whose only fetch has expired.
 	webServer: [
 		{
 			command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
@@ -46,6 +49,19 @@ export default defineConfig({
 				HOST: '127.0.0.1',
 				PORT: String(FETCHED_PORT),
 				DATABASE_PATH: FETCHED_DATABASE_PATH,
+				FIXED_NOW: FETCHED_NOW.toISOString()
+			},
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		},
+		{
+			command: 'node build',
+			url: `${EXPIRED_URL}/`,
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(EXPIRED_PORT),
+				DATABASE_PATH: EXPIRED_DATABASE_PATH,
 				FIXED_NOW: FETCHED_NOW.toISOString()
 			},
 			timeout: 60_000,

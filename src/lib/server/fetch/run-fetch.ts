@@ -1,58 +1,164 @@
-import { count, eq, sql } from 'drizzle-orm';
+import { count, countDistinct, eq, lt } from 'drizzle-orm';
 import { points, type Point } from '../../reference/index.ts';
 import { dateBkk } from '../bangkok-time.ts';
+import type { Clock } from '../clock.ts';
 import type { Db } from '../db/client.ts';
 import { fetchRun, forecastHour, type FetchRunStatus } from '../db/schema.ts';
+import { forecastCutoff } from '../forecast-set.ts';
+import {
+	attemptStatus,
+	nextAttemptAt,
+	nextPointStep,
+	requestDelayMs,
+	type AttemptStop,
+	type PointAnswer
+} from './policy.ts';
 import type { ForecastHour, WeatherApi } from './weatherapi.ts';
 
 export type FetchRunResult = {
 	id: number;
 	attempt: number;
 	status: FetchRunStatus;
+	/** The Points in the slot's Forecast Set after this attempt. */
 	forecastPoints: number;
+	/** The Points this attempt fetched. */
+	fetchedPoints: number;
+	stoppedBy: AttemptStop | null;
+	finishedAt: Date;
+};
+
+export type FetchDeps = {
+	db: Db;
+	weatherApi: WeatherApi;
+	clock: Clock;
+	slot: Date;
+	forecastDays: number;
 };
 
 /**
- * One attempt of the fetch job for a Scheduled Slot: fetches the forecast of every Point (today
- * plus `forecastDays` days), stores its hours in the slot's Forecast Set and records the attempt
- * as a Fetch Run. A Point that fails is logged and left out; the others are still stored.
+ * The fetch job for a Scheduled Slot: attempts until the slot's Forecast Set is complete, the
+ * quota stops it, or the retries run out (see nextAttemptAt), waiting on the clock in between.
+ * `onAttempt` sees each attempt as it ends.
  */
-export async function runFetch(deps: {
-	db: Db;
-	weatherApi: WeatherApi;
-	now: () => Date;
-	slot: Date;
-	forecastDays: number;
-}): Promise<FetchRunResult> {
-	const { db, weatherApi, now, slot, forecastDays } = deps;
-	const run = startRun(db, slot, now());
+export async function runFetchJob(
+	deps: FetchDeps,
+	onAttempt: (result: FetchRunResult) => void = () => {}
+): Promise<FetchRunResult[]> {
+	const results: FetchRunResult[] = [];
+	for (;;) {
+		const result = await runFetch(deps);
+		results.push(result);
+		onAttempt(result);
+		const next = nextAttemptAt({ slot: deps.slot, ...result });
+		if (next === null) return results;
+		await deps.clock.sleep(next.getTime() - deps.clock.now().getTime());
+	}
+}
 
-	let forecastPoints = 0;
+/**
+ * One attempt of the fetch job for a Scheduled Slot. It requests the forecast (today plus
+ * `forecastDays` days) of each Point that is not yet in the slot's Forecast Set, at most 10
+ * requests a second. Then, in one transaction, it deletes expired forecast hours, adds the hours
+ * it got to the set, and records the attempt as a Fetch Run. A Point that fails is logged to
+ * stdout and left for the next attempt.
+ */
+export async function runFetch(deps: FetchDeps): Promise<FetchRunResult> {
+	const { db, weatherApi, clock, slot, forecastDays } = deps;
+	const run = startRun(db, slot, clock.now());
+	const inSet = pointsInSet(db, slot);
+	const pending = points.filter((point) => !inSet.has(point.dist_code));
+
+	const fetched: { point: Point; hours: ForecastHour[] }[] = [];
 	const errors: string[] = [];
-	for (const point of points) {
-		try {
-			const hours = await weatherApi.forecast(point, 1 + forecastDays);
-			storeForecast(db, point, slot, now(), hours);
-			forecastPoints++;
-		} catch (error) {
-			const message = `point ${point.dist_code}: ${error instanceof Error ? error.message : String(error)}`;
-			console.log(`fetch: ${message}`);
-			errors.push(message);
+	let stoppedBy: AttemptStop | null = null;
+	let rateLimitWaits = 0;
+	let lastRequestAt: Date | null = null;
+	const ask = async (point: Point): Promise<PointAnswer> => {
+		await clock.sleep(requestDelayMs(lastRequestAt, clock.now()));
+		lastRequestAt = clock.now();
+		return weatherApi.forecast(point, 1 + forecastDays);
+	};
+
+	for (const point of pending) {
+		let answer = await ask(point);
+		let step = nextPointStep(answer, rateLimitWaits);
+		while (step.kind === 'wait-and-ask-again') {
+			await clock.sleep(step.ms);
+			rateLimitWaits++;
+			answer = await ask(point);
+			step = nextPointStep(answer, rateLimitWaits);
+		}
+		if (answer.kind === 'forecast') {
+			fetched.push({ point, hours: answer.hours });
+			continue;
+		}
+		const message = `point ${point.dist_code}: ${answer.message}`;
+		console.log(`fetch: ${message}`);
+		errors.push(message);
+		if (step.kind === 'stop-attempt') {
+			stoppedBy = step.stop;
+			break;
 		}
 	}
 
-	const status: FetchRunStatus =
-		forecastPoints === points.length ? 'ok' : forecastPoints === 0 ? 'failed' : 'partial';
-	db.update(fetchRun)
-		.set({
-			status,
-			finishedAt: now(),
-			forecastPoints,
-			error: errors.length ? `${errors.length} points failed; first: ${errors[0]}` : null
-		})
-		.where(eq(fetchRun.id, run.id))
-		.run();
-	return { ...run, status, forecastPoints };
+	const finishedAt = clock.now();
+	const outcome = db.transaction(
+		(tx) => {
+			tx.delete(forecastHour)
+				.where(lt(forecastHour.fetchedAt, forecastCutoff(finishedAt)))
+				.run();
+			for (const { point, hours } of fetched) {
+				tx.insert(forecastHour)
+					.values(hours.map((hour) => forecastRow(point, slot, run.startedAt, hour)))
+					.onConflictDoNothing()
+					.run();
+			}
+			const [{ setPoints }] = tx
+				.select({ setPoints: countDistinct(forecastHour.pointId) })
+				.from(forecastHour)
+				.where(eq(forecastHour.scheduledSlot, slot))
+				.all();
+			const status = attemptStatus({ setPoints, totalPoints: points.length, stoppedBy });
+			tx.update(fetchRun)
+				.set({
+					status,
+					finishedAt,
+					forecastPoints: setPoints,
+					fetchedPoints: fetched.length,
+					error: errorSummary(errors, stoppedBy)
+				})
+				.where(eq(fetchRun.id, run.id))
+				.run();
+			return { setPoints, status };
+		},
+		{ behavior: 'immediate' }
+	);
+	return {
+		id: run.id,
+		attempt: run.attempt,
+		status: outcome.status,
+		forecastPoints: outcome.setPoints,
+		fetchedPoints: fetched.length,
+		stoppedBy,
+		finishedAt
+	};
+}
+
+function errorSummary(errors: string[], stoppedBy: AttemptStop | null): string | null {
+	if (stoppedBy === 'quota') return `quota exceeded, attempt stopped; ${errors.at(-1)}`;
+	if (stoppedBy === 'rate-limit') return `rate limited, attempt stopped; ${errors.at(-1)}`;
+	return errors.length ? `${errors.length} points failed; first: ${errors[0]}` : null;
+}
+
+function pointsInSet(db: Db, slot: Date): Set<string> {
+	return new Set(
+		db
+			.selectDistinct({ pointId: forecastHour.pointId })
+			.from(forecastHour)
+			.where(eq(forecastHour.scheduledSlot, slot))
+			.all()
+			.map((row) => row.pointId)
+	);
 }
 
 function startRun(db: Db, slot: Date, startedAt: Date) {
@@ -69,35 +175,25 @@ function startRun(db: Db, slot: Date, startedAt: Date) {
 				.values({ scheduledSlot: slot, attempt, startedAt })
 				.returning({ id: fetchRun.id })
 				.all();
-			return { id, attempt };
+			return { id, attempt, startedAt };
 		},
 		{ behavior: 'immediate' }
 	);
 }
 
-function storeForecast(db: Db, point: Point, slot: Date, fetchedAt: Date, hours: ForecastHour[]) {
-	db.insert(forecastHour)
-		.values(
-			hours.map((hour) => ({
-				pointId: point.dist_code,
-				timeEpoch: hour.timeEpoch,
-				dateBkk: dateBkk(new Date(hour.timeEpoch * 1000)),
-				fetchedAt,
-				scheduledSlot: slot,
-				tempC: hour.tempC,
-				humidity: hour.humidity,
-				heatindexC: hour.heatindexC
-			}))
-		)
-		.onConflictDoUpdate({
-			target: [forecastHour.scheduledSlot, forecastHour.pointId, forecastHour.timeEpoch],
-			set: {
-				dateBkk: sql`excluded.date_bkk`,
-				fetchedAt: sql`excluded.fetched_at`,
-				tempC: sql`excluded.temp_c`,
-				humidity: sql`excluded.humidity`,
-				heatindexC: sql`excluded.heatindex_c`
-			}
-		})
-		.run();
+/**
+ * An hour's `fetchedAt` is the start of the attempt that fetched it: never later than the real
+ * fetch, so the hour expires no later than the terms allow.
+ */
+function forecastRow(point: Point, slot: Date, fetchedAt: Date, hour: ForecastHour) {
+	return {
+		pointId: point.dist_code,
+		timeEpoch: hour.timeEpoch,
+		dateBkk: dateBkk(new Date(hour.timeEpoch * 1000)),
+		fetchedAt,
+		scheduledSlot: slot,
+		tempC: hour.tempC,
+		humidity: hour.humidity,
+		heatindexC: hour.heatindexC
+	};
 }

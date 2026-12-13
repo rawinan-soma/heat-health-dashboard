@@ -35,3 +35,17 @@ _Avoid_: National max, country heat index
 **Risk Level** (ระดับความเสี่ยง):
 The Department of Health category a Province Heat Index falls into: เฝ้าระวัง (27.0–32.9), เตือนภัย (33.0–41.9), อันตราย (42.0–51.9), อันตรายมาก (≥ 52.0). Below 27.0 has no Risk Level. Classified on the Province Heat Index rounded to one decimal place.
 _Avoid_: Alert level, severity, danger level
+
+### Fetching
+
+**Scheduled Slot** (รอบดึงข้อมูล):
+The scheduled time of a fetch, 06:00 or 18:00 Asia/Bangkok. The retries within the same hour belong to the same slot.
+_Avoid_: Run time, batch
+
+**Fetch Run**:
+One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok, partial or failed. A Fetch Run with no status is still running or stopped before it could record its result.
+_Avoid_: Job, sync
+
+**Forecast Set** (ชุด forecast):
+The forecast hours fetched for one Scheduled Slot, from all its Fetch Runs. A Forecast Set may be shown for 24 hours after it was fetched; the page shows the set of the latest Scheduled Slot within that time.
+_Avoid_: Batch, snapshot

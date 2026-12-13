@@ -1,0 +1,32 @@
+import { defineConfig, devices } from '@playwright/test';
+import { E2E_DATABASE_PATH } from './tests/e2e/database.ts';
+
+const PORT = 4173;
+const CI = Boolean(process.env.CI);
+
+export default defineConfig({
+	testDir: 'tests/e2e',
+	forbidOnly: CI,
+	retries: 0,
+	reporter: CI ? [['list'], ['github']] : 'list',
+	use: {
+		baseURL: `http://127.0.0.1:${PORT}`,
+		locale: 'th-TH',
+		timezoneId: 'Asia/Bangkok',
+		trace: 'retain-on-failure'
+	},
+	projects: [
+		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+		{ name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+		{ name: 'webkit-iphone', use: { ...devices['iPhone 15'] } }
+	],
+	// The built server starts on an empty database, as on its first deploy.
+	webServer: {
+		command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
+		url: `http://127.0.0.1:${PORT}/`,
+		env: { HOST: '127.0.0.1', PORT: String(PORT), DATABASE_PATH: E2E_DATABASE_PATH },
+		timeout: 300_000,
+		stdout: 'ignore',
+		stderr: 'pipe'
+	}
+});

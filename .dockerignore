@@ -1,0 +1,12 @@
+# Allow-list: only what the image is built from, so no .env, database or local state reaches a layer.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!vite.config.ts
+!src
+!static
+!drizzle
+src/**/*.test.ts
+src/lib/server/testing

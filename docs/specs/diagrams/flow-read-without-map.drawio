@@ -16,7 +16,7 @@
         <mxCell id="a1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="The map SVG may be hidden from&lt;br&gt;assistive technology (FR-26, #21)" vertex="1">
           <mxGeometry height="70" width="376" x="260.83" y="250" as="geometry" />
         </mxCell>
-        <mxCell id="a2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Every Province&#39;s Risk Level is readable from the list&lt;br&gt;or a text alternative to the map (FR-26)&lt;br&gt;Form of the text alternative: OQ-APP-5" vertex="1">
+        <mxCell id="a2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Every Province&#39;s Risk Level is readable from the list&lt;br&gt;or a text alternative to the map (FR-26)&lt;br&gt;Form of the text alternative: OQ-49" vertex="1">
           <mxGeometry height="80" width="701" x="98.33" y="350" as="geometry" />
         </mxCell>
         <mxCell id="a3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="Every badge names its Risk Level in words&lt;br&gt;(FR-26, NFR-23)" vertex="1">
@@ -31,7 +31,7 @@
         <mxCell id="a4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Province highlighted on the map (FR-18)" vertex="1">
           <mxGeometry height="70" width="240" x="360.5" y="901" as="geometry" />
         </mxCell>
-        <mxCell id="u3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" value="Pin or unpin the details with the&lt;br&gt;keyboard only (FR-14, FR-26, #21)&lt;br&gt;Focus and keys: OQ-APP-4" vertex="1">
+        <mxCell id="u3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" value="Pin or unpin the details with the&lt;br&gt;keyboard only (FR-14, FR-26, #21)&lt;br&gt;Focus and keys: OQ-48" vertex="1">
           <mxGeometry height="90" width="513" x="224" y="1001" as="geometry" />
         </mxCell>
         <mxCell id="a5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Information read without the map" vertex="1">

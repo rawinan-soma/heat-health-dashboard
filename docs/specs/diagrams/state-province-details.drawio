@@ -72,7 +72,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e5" edge="1" parent="1" source="p" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=0;entryX=0.3334;entryY=1;" target="s" value="tap another Province · General public · FR-14 (rule: OQ-APP-3)">
+        <mxCell id="e5" edge="1" parent="1" source="p" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=0;entryX=0.3334;entryY=1;" target="s" value="tap another Province · General public · FR-14 (rule: OQ-47)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint as="offset" />
             <Array as="points">
@@ -91,7 +91,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e7" edge="1" parent="1" source="g" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.3334;exitY=0;entryX=0.1666;entryY=1;" target="h" value="highlight clears (how: OQ-APP-3) · General public · FR-18">
+        <mxCell id="e7" edge="1" parent="1" source="g" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.3334;exitY=0;entryX=0.1666;entryY=1;" target="h" value="highlight clears (how: OQ-47) · General public · FR-18">
           <mxGeometry relative="1" as="geometry">
             <mxPoint y="15" as="offset" />
             <Array as="points">

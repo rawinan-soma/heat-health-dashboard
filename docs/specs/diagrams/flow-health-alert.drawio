@@ -19,13 +19,13 @@
         <mxCell id="d1" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Any forecast&lt;br&gt;set exists?" vertex="1">
           <mxGeometry height="110" width="190" x="496.57" y="441" as="geometry" />
         </mxCell>
-        <mxCell id="d2" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Latest set older&lt;br&gt;than 13 hours?&lt;br&gt;(from when: OQ-TRD-4)" vertex="1">
+        <mxCell id="d2" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Latest set older&lt;br&gt;than 13 hours?&lt;br&gt;(from when: OQ-31)" vertex="1">
           <mxGeometry height="120" width="303" x="408.4" y="642" as="geometry" />
         </mxCell>
         <mxCell id="d3" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="More than 10&lt;br&gt;Provinces with&lt;br&gt;no data?" vertex="1">
           <mxGeometry height="120" width="207" x="405.9" y="853" as="geometry" />
         </mxCell>
-        <mxCell id="x0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="HTTP 503 with an error (TD-20, proposed)" vertex="1">
+        <mxCell id="x0" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="HTTP 503 with an error (TD-20, Proposed)" vertex="1">
           <mxGeometry height="70" width="240" x="15.4" y="461" as="geometry" />
         </mxCell>
         <mxCell id="x1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="HTTP 503 (#15)" vertex="1">
@@ -37,7 +37,7 @@
         <mxCell id="x3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="HTTP 503 (FR-24, #9)" vertex="1">
           <mxGeometry height="60" width="180" x="833.4" y="1074" as="geometry" />
         </mxCell>
-        <mxCell id="ok" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="HTTP 200, JSON with the time of the latest set and&lt;br&gt;the number of Provinces with no data (FR-24)&lt;br&gt;Field names: OQ-TRD-8" vertex="1">
+        <mxCell id="ok" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="HTTP 200, JSON with the time of the latest set and&lt;br&gt;the number of Provinces with no data (FR-24)&lt;br&gt;Field names: OQ-35" vertex="1">
           <mxGeometry height="80" width="657" x="146.4" y="1064" as="geometry" />
         </mxCell>
         <mxCell id="a1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="UptimeRobot emails the system operator&lt;br&gt;(CI4; recipient set in UptimeRobot, NFR-06)" vertex="1">

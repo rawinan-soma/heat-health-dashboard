@@ -25,7 +25,7 @@
         <mxCell id="d" parent="1" style="ellipse;html=1;shape=doubleEllipse;fillColor=#000000;strokeColor=#000000;" value="" vertex="1">
           <mxGeometry height="30" width="30" x="552" y="491" as="geometry" />
         </mxCell>
-        <mxCell id="e0" edge="1" parent="1" source="i" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="r" value="attempt 1 to 4 starts · fetch job · FR-06&lt;br&gt;(stored as failed with no end time: TD-19, proposed)">
+        <mxCell id="e0" edge="1" parent="1" source="i" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="r" value="attempt 1 to 4 starts · fetch job · FR-06&lt;br&gt;(stored value open: failed per TD-19 or NULL per PR #25; OQ-42)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint as="offset" />
             <Array as="points">

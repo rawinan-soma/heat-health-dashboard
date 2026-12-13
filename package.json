@@ -28,7 +28,10 @@
 		"@sveltejs/kit": "^3.5.2",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@types/better-sqlite3": "^9.6.0",
+		"@types/d3-geo": "^3.1.1",
 		"@types/node": "^24.19.5",
+		"@types/topojson-client": "^3.1.5",
+		"@types/topojson-specification": "^1.0.5",
 		"drizzle-kit": "^0.31.11",
 		"eslint": "^10.17.0",
 		"eslint-config-prettier": "^10.2.0",
@@ -45,6 +48,8 @@
 	},
 	"dependencies": {
 		"better-sqlite3": "^13.2.0",
-		"drizzle-orm": "^0.45.4"
+		"d3-geo": "^3.1.2",
+		"drizzle-orm": "^0.45.4",
+		"topojson-client": "^3.1.0"
 	}
 }

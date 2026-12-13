@@ -4,6 +4,42 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#28](https://github.com/rawinan-soma/heat-health-dashboard/pull/28) · ปิด / closes #17 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- งานดึงข้อมูลเรียก WeatherAPI จริงแล้ว: ดึง forecast รายชั่วโมงของทั้ง 126 จุด สำหรับวันนี้และอีก `FORECAST_DAYS` วัน (ค่าเริ่มต้น 2 ซึ่งเป็นค่าที่แพ็กเกจฟรีให้) แล้วเก็บลงฐานข้อมูล
+- ทุกครั้งที่ดึงจะบันทึกผลไว้: สำเร็จครบทุกจุด, สำเร็จบางจุด หรือล้มเหลว เมื่อไม่ได้ข้อมูลเลยงานจะจบด้วยรหัสผิดพลาด
+- ต้องตั้ง `WEATHERAPI_KEY` ใน environment ก่อนรันงานดึงข้อมูล ถ้าไม่ได้ตั้ง งานจะหยุดพร้อมข้อความ "WEATHERAPI_KEY is not set" key ไม่ถูกพิมพ์ลง log
+- หน้าแรกแสดงแผนที่ประเทศไทย ระบายสีแต่ละจังหวัดตามระดับความเสี่ยงของวันนี้ พร้อมคำอธิบายสี 6 แบบ: 4 ระดับความเสี่ยง, "ปกติ" (ต่ำกว่า 27.0 °C) และ "ไม่มีข้อมูล"
+- ชี้หรือแตะจังหวัดเพื่อดูดัชนีความร้อน ระดับความเสี่ยง และอุณหภูมิสูงสุดของวันนี้
+- กรุงเทพฯ ใช้ค่าของเขตที่ดัชนีความร้อนสูงสุดของวันนี้ และแสดงอุณหภูมิสูงสุดของเขตเดียวกันนั้น
+- หลังดึงข้อมูลสำเร็จ `/health` ตอบ 200
+- สีบนแผนที่ยังเป็นสีชั่วคราว จะเปลี่ยนเมื่อมีระบบดีไซน์ ยังไม่มีการลองใหม่เมื่อดึงไม่สำเร็จ ส่วนนั้นอยู่ใน #18
+
+Changed
+
+- CI ตรวจว่า image ที่ build แล้วหยุดที่ key ที่หายไป เพราะ CI ไม่มี key และเทสต์ทั้งหมดใช้ WeatherAPI ปลอม จึงไม่เรียก API จริง
+
+**English**
+
+Added
+
+- The fetch job now calls WeatherAPI. It pulls the hourly forecast of all 126 Points for today plus `FORECAST_DAYS` days (default 2, which the free plan allows) and stores it in the database.
+- Each fetch is recorded as ok (all Points), partial (some Points) or failed. When it gets no data at all, the job exits with an error code.
+- Set `WEATHERAPI_KEY` in the environment before you run the fetch job. Without it the job stops with "WEATHERAPI_KEY is not set". The key is never written to the log.
+- The home page shows a map of Thailand with each Province coloured by today's Risk Level, and a legend of 6 entries: the 4 Risk Levels, "ปกติ" (normal, below 27.0 °C) and "ไม่มีข้อมูล" (no data).
+- Point at or tap a Province to see its Heat Index, Risk Level and today's highest temperature.
+- Bangkok takes the khet with the highest Heat Index today, and shows the highest temperature of that same khet.
+- `/health` returns 200 after a successful fetch.
+- The map colours are placeholders until the design system comes. A failed fetch is not retried yet; that is in #18.
+
+Changed
+
+- CI checks that the built image stops at the missing key, because CI holds no key. All tests use a fake WeatherAPI, so they never call the real API.
+
 ### 2026-12-14 · [#27](https://github.com/rawinan-soma/heat-health-dashboard/pull/27) · ปิด / closes #16 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

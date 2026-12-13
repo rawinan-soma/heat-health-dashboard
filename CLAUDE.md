@@ -14,6 +14,6 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
-### Build runbook
+### Deploy
 
-Agents implementing tickets of spec #14 (#15–#24) follow `docs/agents/build-runbook.md`.
+An agent that helps deploy or operate the dashboard follows `docs/runbook.md`.

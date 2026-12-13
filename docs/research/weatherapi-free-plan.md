@@ -1,6 +1,6 @@
-# WeatherAPI.com Free vs Starter plan for a 126-point daily heat-index job
+# WeatherAPI.com Free plan: what it gives a 126-point daily heat-index job
 
-Research for issue #2. **The design target is now the Starter plan; see [Starter plan](#starter-plan-design-target).** The Free-plan findings are kept for comparison. Sources were read on 2026-12-13. The claims come from weatherapi.com's own pricing page, docs, terms and changelog. Claims marked **unverified** need one live call to confirm. A live check came later and is reported in [Live check (2026-12-13)](#live-check-2026-12-13). That key was still on the Business trial, so the Free limits are still untested.
+Research for issue #2. **The design target is the Free plan.** The user has confirmed the account is on Free. [Starter differences](#starter-differences-upgrade-option) covers the upgrade option. Sources were read on 2026-12-13. The claims come from weatherapi.com's own pricing page, docs, terms and changelog. Claims marked **unverified** need one live call to confirm. A live check came later and is reported in [Live check (2026-12-13)](#live-check-2026-12-13). The user says the account is on Free, but on 2026-12-13 the key still returned Business-level data. So the Free limits are still untested; see that section.
 
 Workload assumed: one run a day at 06:00 Asia/Bangkok, 126 lat/lon points (76 provincial Mueang districts and 50 Bangkok khet). Each run needs the daily max heat index for today plus the next 3 days, and yesterday's value for a 5-day trend.
 
@@ -67,9 +67,9 @@ All from the [Terms and Conditions](https://www.weatherapi.com/terms.aspx) unles
 - The terms now include the end-user disclaimer obligation, the caching limits, and a 12-month no-breaking-change versioning commitment, all marked "New".
 - The documented rate limit is 10 rps on Free, with 429/2012 responses that are not counted against quota.
 
-## Starter plan (design target)
+## Starter differences (upgrade option)
 
-On 2026-12-13 the user changed the plan: **design for Starter, not Free.** Starter costs $7/month, or $75.6/year with 10% off. Sources are the [pricing page](https://www.weatherapi.com/pricing.aspx) (plan cards, feature table, FAQ), [request-parameters](https://www.weatherapi.com/docs/request-parameters/), [bulk-request](https://www.weatherapi.com/docs/bulk-request/), [forecast-api](https://www.weatherapi.com/docs/forecast-api/) and the [terms](https://www.weatherapi.com/terms.aspx).
+This section is kept as an upgrade option; the design target is Free. Starter costs $7/month, or $75.6/year with 10% off. Sources are the [pricing page](https://www.weatherapi.com/pricing.aspx) (plan cards, feature table, FAQ), [request-parameters](https://www.weatherapi.com/docs/request-parameters/), [bulk-request](https://www.weatherapi.com/docs/bulk-request/), [forecast-api](https://www.weatherapi.com/docs/forecast-api/) and the [terms](https://www.weatherapi.com/terms.aspx).
 
 | Item | Free | **Starter** | Effect on this project |
 |---|---|---|---|
@@ -135,13 +135,16 @@ Other observations:
 - **Location snapping:** both requests resolved to a nearby grid point, not the exact coordinates. 16.82481,100.26139 became "Ban Wat Tha Maprang" at 16.817,100.25. 13.7563,100.5018 became "Bangkok" at 13.75,100.517. Points closer together than about 0.01–0.02° may return identical data. Check this for the 50 Bangkok khet points.
 - **History for today** (`dt=2026-12-13`) also returned a full 24-hour day. Its max `heatindex_c` was 37.5, while the forecast for the same day said 37.9. This fits the docs' description of history as archived forecast data and not observations.
 
-How these results would differ on Starter, the design target. The live key was on the Business trial.
+How these results should differ on **Free**, the design target, once the key gets Free-level access:
 
-- `days=4`: the same 4 days. Starter allows 7. `days=10` would return at most 7 entries. **Unverified**: whether that is a silent cap or an error.
-- History 2 days ago: should still work on Starter (7-day depth). Dates more than 7 days back should fail, probably with 403 / 2009 "does not have access to the resource". **Unverified.**
-- `x-ratelimit-limit` should read 20 instead of 100.
-- `short_rad` / `dni` / `gti` stay, because they are paid-plan fields.
+- `days=4` should return only 3 days (today + 2), or an error. **Unverified**: which of the two.
+- History 2 days ago (and 8 or 400 days ago) should fail, probably with 403 / 2009 "does not have access to the resource". Only yesterday should work. **Unverified.**
+- `x-ratelimit-limit` should read 10 instead of 100.
+- `short_rad` / `dni` / `gti` should disappear, because they are paid-plan fields.
+- On Starter, for comparison: 7 forecast days, 7 days of history, 20 rps.
 - Hourly heat fields, `wetbulb_c`, location snapping and history behaviour should be the same.
+
+**Re-check at 15:21 UTC, after the user said the account is on Free.** `days=10` still returned 10 days. `history.json` for 8 days ago (2026-12-05) and 400 days ago (2025-11-08) both returned 200 with data. 400 days back is beyond even Pro+ (365 days); only Business and up have history back to 2010. `x-ratelimit-limit` was still 100. **The key behaves like a Business-level account, not Free.** The likely cause is that the 7-day Business trial is still running, with the account set to drop to Free when it ends. That is an inference: the API does not report the plan. Check the plan and trial end date in the dashboard. Until the trial ends, a pipeline tested with this key will not hit Free limits, so cap `days` and history depth in code.
 
 What the history timing result does and doesn't prove:
 
@@ -149,11 +152,11 @@ What the history timing result does and doesn't prove:
 - It does **not** settle the 06:00 Bangkok question. 06:00 ICT on day D+1 is 23:00 UTC on day D. Those calls were not made. Also, `dt=today` returned data, so history.json may serve the current forecast for dates that are not archived yet. In that case a request at 06:00 ICT could succeed, but return a forecast instead of the post-midnight archive.
 - To settle it, call `history.json?dt=<yesterday>` at 06:00 ICT and again at 08:00 ICT on the same day, and compare the hourly values.
 
-## Implications for the design (for #5 / #6), Starter plan
+## Implications for the design (for #5 / #6), Free plan
 
-1. Call `forecast.json?days=4` to get today + 3 days. Starter allows 7. (On Free the dashboard would only get today + 2.)
-2. Compute daily max heat index as `max(hour[].heatindex_c)` for each `forecastday`. There is no daily field for it. `day.maxwetbulb_c` exists if wet-bulb is wanted later.
-3. Call `history.json?dt=<yesterday ICT>` and store the result. Building the 5-day trend from stored history plus the forecast is allowed, because historical data has no caching limit. Starter's 7-day history lets a missed run be backfilled. Check when the archive becomes available before fixing 06:00 as the history fetch time.
-4. Make 252 single calls a day and throttle to 20 rps or slower, backing off on 429. Bulk is not available on Starter, and would not save quota anyway.
-5. The UI must show the safety disclaimer, which the terms require on all plans. The "Powered by WeatherAPI.com" credit is optional on Starter but recommended.
+1. On Free the dashboard can show **today + 2 days**, not today + 3. Call `forecast.json?days=3`. The options are: accept 3 forecast days, upgrade to Starter ($7/mo, 7 days), or get D+3 from another source. Don't trust the live key's output here: until the trial ends it returns more days than Free allows.
+2. Compute daily max heat index as `max(hour[].heatindex_c)` for each `forecastday`. There is no daily field for it.
+3. Call `history.json?dt=<yesterday ICT>` once a day and store the result. Only yesterday is available on Free, so a missed day cannot be backfilled. Store history yourself to build the 5-day trend; historical data has no caching limit. Check when the archive becomes available before fixing 06:00 as the history fetch time.
+4. Make 252 single calls a day (about 8% of the 100K monthly quota). Throttle to 10 rps or slower and back off on 429. Bulk is not available on Free.
+5. The UI must show the "Powered by WeatherAPI.com" credit (required on Free by the terms) and the safety disclaimer (required on all plans).
 6. Check whether neighbouring Bangkok khet points snap to the same WeatherAPI grid point.

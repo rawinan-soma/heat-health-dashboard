@@ -1,6 +1,6 @@
 # WeatherAPI.com Free plan: what it gives a 126-point daily heat-index job
 
-Research for issue #2. Sources were read on 2026-12-13. No API key was available, so nothing here was tested against the live API. The claims come from weatherapi.com's own pricing page, docs, terms and changelog. Claims marked **unverified** need one live call to confirm.
+Research for issue #2. Sources were read on 2026-12-13. The claims come from weatherapi.com's own pricing page, docs, terms and changelog. Claims marked **unverified** need one live call to confirm. A live check came later and is reported in [Live check (2026-12-13)](#live-check-2026-12-13). That key was still on the Business trial, so the Free limits are still untested.
 
 Workload assumed: one run a day at 06:00 Asia/Bangkok, 126 lat/lon points (76 provincial Mueang districts and 50 Bangkok khet). Each run needs the daily max heat index for today plus the next 3 days, and yesterday's value for a 5-day trend.
 
@@ -66,6 +66,54 @@ All from the [Terms and Conditions](https://www.weatherapi.com/terms.aspx) unles
 - `wetbulb_c` was added to Realtime and Forecast (Jul 2026).
 - The terms now include the end-user disclaimer obligation, the caching limits, and a 12-month no-breaking-change versioning commitment, all marked "New".
 - The documented rate limit is 10 rps on Free, with 429/2012 responses that are not counted against quota.
+
+## Live check (2026-12-13)
+
+On 2026-12-13 at 15:19 UTC (22:19 Asia/Bangkok), seven GET calls were made with the project key against a Phitsanulok Mueang point (16.82481,100.26139) and a Bangkok point (13.7563,100.5018). Trimmed, key-free samples are in [`weatherapi-samples/`](weatherapi-samples/).
+
+**Main caveat: this key is not on the Free plan yet. It is still in the 7-day Business trial.** The evidence:
+
+- `days=10` returned 10 `forecastday` entries. Free allows 3.
+- `history.json` for 2 days ago (2026-12-11) returned 200 with data. Free allows the past day only.
+- Hourly forecast data includes `short_rad`, `dni` and `gti` with real values (e.g. `short_rad` 774.76 W/m² at 13:00). The docs mark these "paid plan users only".
+- The header `x-ratelimit-limit: 100` matches the Business limit of 100 req/s. Free is 10.
+
+The response body does not name the plan. So these calls **cannot confirm or refute the Free limits** on forecast days, history depth or rate. Re-run the same calls (each sample file's `request` field lists one) after the trial ends (the docs say 7 days after signup) to see real Free behaviour, including what `days=4` returns.
+
+Each documented claim against what the live calls showed:
+
+| Claim | Live result | Status |
+|---|---|---|
+| Day 1 of forecast is today | `days=4` returned 2026-12-13 … 2026-12-16; local date at call time was 2026-12-13 | **Confirmed** |
+| Free = 3 forecast days | Got 4 (`days=4`) and 10 (`days=10`), because of the trial | **Not testable yet** |
+| Hourly `temp_c`, `humidity`, `feelslike_c`, `heatindex_c` exist | Present in every forecast hour and every history hour. 24 hours per day. | **Confirmed** |
+| No daily heat-index field | `day` has `maxtemp_c`, `avghumidity`, `maxwetbulb_c`, `avgwetbulb_c`, but no heat index or feels-like | **Confirmed**: compute max from hours |
+| `wetbulb_c` in Forecast (Jul 2026 changelog) | Present in forecast hours. `day` also has `maxwetbulb_c` / `avgwetbulb_c`, which the field docs don't list. **Absent from history hours.** | **Confirmed, with detail added** |
+| History works for yesterday | `dt=2026-12-12` → 200, 24 hours, both points | **Confirmed** (on trial) |
+| Free history = past day only | `dt=2026-12-11` also returned 200 | **Not testable yet** |
+| Rate limit headers | `x-ratelimit-limit: 100`, `x-ratelimit-remaining: 99`, plus an undocumented `x-weatherapi-qpm-left: 9999999`. Also `cache-control: public, max-age=180` (BunnyCDN edge). | **Confirmed** (headers exist; value is Business) |
+
+Sample values for Phitsanulok on 2026-12-13 at 13:00: `temp_c` 32.8, `humidity` 56, `feelslike_c` 37.6, `heatindex_c` 37.9, `wetbulb_c` 25.5.
+
+Daily max of the 24 hourly `heatindex_c` values:
+
+| Point | 12-12 (history) | 12-13 (today) | 12-14 | 12-15 | 12-16 |
+|---|---|---|---|---|---|
+| Phitsanulok | 37.4 | 37.9 | 38.3 | 36.8 | 36.6 |
+| Bangkok | 38.5 | 38.6 | 38.8 | 39.0 | 38.4 |
+
+Daily max heat index runs about 4–5 °C above `maxtemp_c`. The peak hour is 13:00–16:00.
+
+Other observations:
+
+- **Location snapping:** both requests resolved to a nearby grid point, not the exact coordinates. 16.82481,100.26139 became "Ban Wat Tha Maprang" at 16.817,100.25. 13.7563,100.5018 became "Bangkok" at 13.75,100.517. Points closer together than about 0.01–0.02° may return identical data. Check this for the 50 Bangkok khet points.
+- **History for today** (`dt=2026-12-13`) also returned a full 24-hour day. Its max `heatindex_c` was 37.5, while the forecast for the same day said 37.9. This fits the docs' description of history as archived forecast data and not observations.
+
+What the history timing result does and doesn't prove:
+
+- It proves that yesterday's (2026-12-12) history was available at 15:19 UTC on 2026-12-13. That is about 15 h after UTC midnight and 22 h after Bangkok midnight.
+- It does **not** settle the 06:00 Bangkok question. 06:00 ICT on day D+1 is 23:00 UTC on day D. Those calls were not made. Also, `dt=today` returned data, so history.json may serve the current forecast for dates that are not archived yet. In that case a request at 06:00 ICT could succeed, but return a forecast instead of the post-midnight archive.
+- To settle it, call `history.json?dt=<yesterday>` at 06:00 ICT and again at 08:00 ICT on the same day, and compare the hourly values.
 
 ## Implications for the design (for #5 / #6)
 

@@ -4,6 +4,30 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#29](https://github.com/rawinan-soma/heat-health-dashboard/pull/29) · ส่วนหนึ่งของ / part of #14 (ไม่ได้ปิด ticket / closes no ticket)
+
+**ภาษาไทย**
+
+Added
+
+- เครื่องมือตรวจแอปแบบที่ผู้ใช้เห็นจริง สำหรับนักพัฒนาและ agent: build แอป เปิดบนฐานข้อมูล SQLite ชั่วคราว เติมข้อมูลด้วยงานดึงข้อมูลตัวจริงที่ชี้ไปยัง WeatherAPI ปลอม แล้วเปิดหน้าเว็บใน Chromium หรือ Firefox
+- ตรวจแผนที่ระดับความเสี่ยง กล่องข้อมูลจังหวัด แถบแจ้งเมื่อไม่มีข้อมูล และ `/health` แล้วเก็บภาพหน้าจอและผลไว้เป็นหลักฐาน
+- เลือกชุดข้อมูลทดสอบได้: ชุดเดียวกับเทสต์ e2e, ครบทั้ง 126 จุด, ดึงไม่สำเร็จทุกจุด หรือไม่ดึงเลยเหมือนตอน deploy ครั้งแรก และตรึงนาฬิกาไว้ที่เวลาที่กำหนดได้
+- ไม่เรียก WeatherAPI จริงและไม่ใช้ key จริง แม้ใน shell จะตั้ง `WEATHERAPI_KEY` ไว้ก็ตาม
+- มีคำแนะนำวิธีต่อยอดเครื่องมือนี้สำหรับงาน #18 ถึง #24
+- ผู้ใช้หน้าเว็บไม่เห็นอะไรเปลี่ยน
+
+**English**
+
+Added
+
+- A tool for developers and agents that checks the app the way a user sees it. It builds the app, serves it on a throwaway SQLite database filled by the real fetch job against a fake WeatherAPI, and opens the page in Chromium or Firefox.
+- It checks the Risk Level map, the Province tooltip, the no-data banner and `/health`, and keeps screenshots and results as proof.
+- You can choose the test data: the same set as the e2e tests, all 126 Points, every Point failing, or no fetch at all as on a first deploy. You can also stop the clock at a chosen time.
+- It never calls the real WeatherAPI or uses a real key, even when `WEATHERAPI_KEY` is set in your shell.
+- It explains how to extend the tool for #18 to #24.
+- Users of the web page see no change.
+
 ### 2026-12-14 · [#28](https://github.com/rawinan-soma/heat-health-dashboard/pull/28) · ปิด / closes #17 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

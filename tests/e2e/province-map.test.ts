@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FETCHED_URL } from './database.ts';
 import { pointInsideProvince } from './province-point.ts';
-import { expectedProvinces } from './scenario.ts';
+import { expectedProvinces, expectedTooltip, legendColour } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
@@ -21,9 +21,7 @@ test('colours each Province by its Risk Level, with the legend colour of that le
 	for (const [provCode, expected] of Object.entries(expectedProvinces)) {
 		const path = page.locator(`path[data-prov-code="${provCode}"]`);
 		await expect(path, expected.name).toHaveAttribute('data-level', expected.level);
-		const swatch = page.locator(`.legend li[data-level="${expected.level}"] .swatch`);
-		const legendColour = await swatch.evaluate((node) => getComputedStyle(node).backgroundColor);
-		await expect(path, expected.name).toHaveCSS('fill', legendColour);
+		await expect(path, expected.name).toHaveCSS('fill', await legendColour(page, expected.level));
 	}
 });
 
@@ -46,17 +44,9 @@ test('shows a Province’s name, Heat Index, level and highest temperature in th
 	for (const [provCode, expected] of Object.entries(expectedProvinces)) {
 		const { x, y } = await pointInside(page, provCode);
 		await page.mouse.click(x, y);
-		const tooltip = page.getByRole('tooltip');
-		if (expected.heatIndex) {
-			await expect(tooltip, expected.name).toHaveText(
-				`${expected.name} ดัชนีความร้อน ${expected.heatIndex} °C ระดับ ${expected.label} อุณหภูมิสูงสุด ${expected.maxTemp} °C`,
-				{ useInnerText: true }
-			);
-		} else {
-			await expect(tooltip, expected.name).toHaveText(`${expected.name} ไม่มีข้อมูล`, {
-				useInnerText: true
-			});
-		}
+		await expect(page.getByRole('tooltip'), expected.name).toHaveText(expectedTooltip(provCode), {
+			useInnerText: true
+		});
 	}
 });
 

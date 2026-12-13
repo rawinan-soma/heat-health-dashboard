@@ -20,7 +20,12 @@ import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts
 import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
 import { FETCHED_NOW } from '../../../../tests/e2e/database.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
-import { expectedProvinces, respond as e2eRespond } from '../../../../tests/e2e/scenario.ts';
+import {
+	expectedProvinces,
+	expectedTooltip,
+	legendColour,
+	respond as e2eRespond
+} from '../../../../tests/e2e/scenario.ts';
 
 const usage =
 	() => `control.ts: drive heat-health-dashboard for verification (see .claude/skills/verify/SKILL.md)
@@ -40,22 +45,44 @@ const ROOT = resolve(import.meta.dirname, '../../../..');
 const RUNS = join(ROOT, '.verify');
 const TITLE = 'ดัชนีความร้อนรายจังหวัด';
 
-/** What the fake WeatherAPI answers in a run. `respond: null` means no fetch runs at launch. */
-type Scenario = { description: string; respond: ((at: Coordinates) => FakeForecast) | null };
+type Scenario = {
+	description: string;
+	/** What the fake WeatherAPI answers for each Point. null means no fetch runs at launch. */
+	respond: ((at: Coordinates) => FakeForecast) | null;
+	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
+	expectFailure?: boolean;
+	/** Values the page must show, which the map and tooltip recipes check. */
+	pinned?: { levels: Record<string, string>; tooltip(provCode: string): string };
+};
 
-const scenarios = {
+const scenarios: Record<string, Scenario> = {
 	e2e: {
 		description:
-			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data',
-		respond: e2eRespond
+			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data (125 of 126 Points)',
+		respond: e2eRespond,
+		pinned: {
+			levels: Object.fromEntries(
+				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
+			),
+			tooltip: expectedTooltip
+		}
+	},
+	full: {
+		description: 'every Point answers the recorded sample, so all 126 Points are stored',
+		respond: () => ({ kind: 'sample' })
 	},
 	'all-fail': {
 		description: 'every Point answers HTTP 500, so the Fetch Run is failed and stores nothing',
-		respond: () => ({ kind: 'error', status: 500, code: 0, message: 'Internal application error.' })
+		respond: () => ({
+			kind: 'error',
+			status: 500,
+			code: 0,
+			message: 'Internal application error.'
+		}),
+		expectFailure: true
 	},
 	empty: { description: 'no fetch at all, as on a first deploy', respond: null }
-} satisfies Record<string, Scenario>;
-type ScenarioName = keyof typeof scenarios;
+};
 
 type Run = {
 	id: string;
@@ -65,7 +92,7 @@ type Run = {
 	pid: number | null;
 	/** The server's stopped clock (FIXED_NOW), or null when it runs on the real clock. */
 	now: string | null;
-	scenario: ScenarioName;
+	scenario: string;
 	revision: { commit: string; dirty: boolean };
 	fetches: number;
 };
@@ -93,10 +120,10 @@ function writeRun(run: Run) {
 	writeFileSync(paths(run.dir).run, JSON.stringify(run, null, '\t') + '\n');
 }
 
-function scenarioOf(name: string | undefined, fallback: ScenarioName): ScenarioName {
+function scenarioOf(name: string | undefined, fallback: string): string {
 	const chosen = name ?? fallback;
 	if (!(chosen in scenarios)) fail(`unknown scenario ${chosen}`);
-	return chosen as ScenarioName;
+	return chosen;
 }
 
 function instant(value: string | undefined, flag: string): Date | undefined {
@@ -150,7 +177,7 @@ async function waitReady(run: Run, timeoutMs = 60_000) {
 	fail(`server did not become ready; last log lines:\n${readFileSync(log, 'utf8').slice(-2000)}`);
 }
 
-async function runFetch(run: Run, scenario: ScenarioName, at: Date | undefined) {
+async function runFetch(run: Run, scenario: string, at: Date | undefined) {
 	const { respond } = scenarios[scenario];
 	if (!respond) return null;
 	const result = await runFetchEntry({ databasePath: paths(run.dir).db, respond, now: at });
@@ -230,7 +257,9 @@ async function launch(args: string[]) {
 	await waitReady(run);
 	const fetched = await runFetch(run, scenario, fetchAt);
 	console.log(JSON.stringify({ ...run, fetched, evidence: p.evidence }, null, '\t'));
-	if (fetched && fetched.exit !== 0 && scenario !== 'all-fail') fail('the fetch entry failed');
+	if (fetched && (fetched.exit !== 0) !== Boolean(scenarios[scenario].expectFailure)) {
+		fail(`the fetch entry exited ${fetched.exit}, not as scenario ${scenario} expects`);
+	}
 }
 
 async function fetchAgain(args: string[]) {
@@ -322,10 +351,10 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 
 	async map({ page, run, out }) {
 		await page.goto('/');
-		const paths = page.locator('svg path[data-prov-code]');
-		const count = await paths.count();
+		const provinces = page.locator('svg path[data-prov-code]');
+		const count = await provinces.count();
 		const levels: Record<string, string> = Object.fromEntries(
-			await paths.evaluateAll((nodes) =>
+			await provinces.evaluateAll((nodes) =>
 				nodes.map((n) => [n.getAttribute('data-prov-code'), n.getAttribute('data-level')])
 			)
 		);
@@ -339,19 +368,12 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			const fill = await page
 				.locator(`path[data-prov-code="${code}"]`)
 				.evaluate((n) => getComputedStyle(n).fill);
-			const swatch = await page
-				.locator(`.legend li[data-level="${level}"] .swatch`)
-				.evaluate((n) => getComputedStyle(n).backgroundColor);
+			const swatch = await legendColour(page, level);
 			if (fill !== swatch) mismatches.push(`${code} fill ${fill} is not legend ${level} ${swatch}`);
 		}
-		if (run.scenario === 'e2e') {
-			for (const [code, expected] of Object.entries(expectedProvinces)) {
-				if (levels[code] !== expected.level) {
-					mismatches.push(
-						`${code} ${expected.name} is ${levels[code]}, expected ${expected.level}`
-					);
-				}
-			}
+		const pinned = scenarios[run.scenario].pinned;
+		for (const [code, level] of Object.entries(pinned?.levels ?? {})) {
+			if (levels[code] !== level) mismatches.push(`${code} is ${levels[code]}, expected ${level}`);
 		}
 		await page.locator('figure.map').screenshot({ path: join(out, 'map.png') });
 		const tally: Record<string, number> = {};
@@ -361,11 +383,8 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 
 	async tooltip({ page, run, out, codes }) {
 		await page.goto('/');
-		const chosen = codes.length
-			? codes
-			: run.scenario === 'e2e'
-				? Object.keys(expectedProvinces)
-				: ['10'];
+		const pinned = scenarios[run.scenario].pinned;
+		const chosen = codes.length ? codes : pinned ? Object.keys(pinned.levels) : ['10'];
 		const tooltips: { code: string; text: string; expected?: string; ok: boolean }[] = [];
 		for (const code of chosen) {
 			const point = await pointInsideProvince(page, code);
@@ -377,12 +396,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			const tooltip = page.getByRole('tooltip');
 			await tooltip.waitFor();
 			const text = (await tooltip.innerText()).replace(/\s+/g, ' ').trim();
-			const e = run.scenario === 'e2e' ? expectedProvinces[code] : undefined;
-			const expected = e
-				? e.heatIndex
-					? `${e.name} ดัชนีความร้อน ${e.heatIndex} °C ระดับ ${e.label} อุณหภูมิสูงสุด ${e.maxTemp} °C`
-					: `${e.name} ไม่มีข้อมูล`
-				: undefined;
+			const expected = pinned && code in pinned.levels ? pinned.tooltip(code) : undefined;
 			await page.locator('figure.map').screenshot({ path: join(out, `tooltip-${code}.png`) });
 			tooltips.push({ code, text, expected, ok: expected === undefined || text === expected });
 		}

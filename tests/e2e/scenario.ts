@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import type { FakeForecast } from '../../src/lib/server/testing/fake-weatherapi.ts';
 import { points } from '../../src/lib/reference/index.ts';
 import type { Coordinates } from '../../src/lib/server/fetch/weatherapi.ts';
@@ -40,4 +41,19 @@ const byDistCode: Record<string, FakeForecast> = {
 export function respond(at: Coordinates): FakeForecast {
 	const point = points.find((p) => p.lat === at.lat && p.lon === at.lon);
 	return (point && byDistCode[point.dist_code]) ?? { kind: 'sample' };
+}
+
+/** The tooltip text a Province of `expectedProvinces` must show, whitespace collapsed. */
+export function expectedTooltip(provCode: string): string {
+	const { name, heatIndex, label, maxTemp } = expectedProvinces[provCode];
+	return heatIndex
+		? `${name} ดัชนีความร้อน ${heatIndex} °C ระดับ ${label} อุณหภูมิสูงสุด ${maxTemp} °C`
+		: `${name} ไม่มีข้อมูล`;
+}
+
+/** The colour of the legend swatch for `level`, which every Province at that level must fill with. */
+export function legendColour(page: Page, level: string): Promise<string> {
+	return page
+		.locator(`.legend li[data-level="${level}"] .swatch`)
+		.evaluate((node) => getComputedStyle(node).backgroundColor);
 }

@@ -1,32 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FETCHED_URL } from './database.ts';
+import { pointInsideProvince } from './province-point.ts';
 import { expectedProvinces } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
-/** A point inside the Province's shape, in page coordinates: the centre of its box may miss it. */
 async function pointInside(page: Page, provCode: string) {
-	const province = page.locator(`path[data-prov-code="${provCode}"]`);
-	await province.scrollIntoViewIfNeeded();
-	const point = await province.evaluate((node) => {
-		const path = node as SVGPathElement;
-		const svg = path.ownerSVGElement!;
-		const box = path.getBBox();
-		const matrix = path.getScreenCTM()!;
-		const hits: { x: number; y: number }[] = [];
-		for (let y = 0.5; y < 20; y++) {
-			for (let x = 0.5; x < 20; x++) {
-				const local = svg.createSVGPoint();
-				local.x = box.x + (box.width * x) / 20;
-				local.y = box.y + (box.height * y) / 20;
-				const screen = local.matrixTransform(matrix);
-				// Some browsers round mouse coordinates to whole pixels.
-				const hit = { x: Math.round(screen.x), y: Math.round(screen.y) };
-				if (document.elementFromPoint(hit.x, hit.y) === path) hits.push(hit);
-			}
-		}
-		return hits[Math.floor(hits.length / 2)] ?? null;
-	});
+	const point = await pointInsideProvince(page, provCode);
 	expect(point, `a point inside province ${provCode}`).not.toBeNull();
 	return point!;
 }

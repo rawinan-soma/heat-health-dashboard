@@ -1,0 +1,479 @@
+#!/usr/bin/env node
+import { chromium, firefox, type Page } from '@playwright/test';
+import Database from 'better-sqlite3';
+import { spawn, spawnSync } from 'node:child_process';
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
+import { createServer } from 'node:net';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import type { FakeForecast } from '../../../../src/lib/server/testing/fake-weatherapi.ts';
+import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
+import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
+import { FETCHED_NOW } from '../../../../tests/e2e/database.ts';
+import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
+import { expectedProvinces, respond as e2eRespond } from '../../../../tests/e2e/scenario.ts';
+
+const usage =
+	() => `control.ts: drive heat-health-dashboard for verification (see .claude/skills/verify/SKILL.md)
+
+  launch  [--run <id>] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--port <n>] [--no-build]
+  fetch   --run <id> [--scenario <name>] [--at <iso>]
+  doctor  --run <id>
+  drive   <page|map|tooltip|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  stop    --run <id>
+  list
+
+Scenarios: ${Object.entries(scenarios)
+		.map(([name, s]) => `\n  ${name}: ${s.description}`)
+		.join('')}`;
+
+const ROOT = resolve(import.meta.dirname, '../../../..');
+const RUNS = join(ROOT, '.verify');
+const TITLE = 'ดัชนีความร้อนรายจังหวัด';
+
+/** What the fake WeatherAPI answers in a run. `respond: null` means no fetch runs at launch. */
+type Scenario = { description: string; respond: ((at: Coordinates) => FakeForecast) | null };
+
+const scenarios = {
+	e2e: {
+		description:
+			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data',
+		respond: e2eRespond
+	},
+	'all-fail': {
+		description: 'every Point answers HTTP 500, so the Fetch Run is failed and stores nothing',
+		respond: () => ({ kind: 'error', status: 500, code: 0, message: 'Internal application error.' })
+	},
+	empty: { description: 'no fetch at all, as on a first deploy', respond: null }
+} satisfies Record<string, Scenario>;
+type ScenarioName = keyof typeof scenarios;
+
+type Run = {
+	id: string;
+	dir: string;
+	url: string;
+	port: number;
+	pid: number | null;
+	/** The server's stopped clock (FIXED_NOW), or null when it runs on the real clock. */
+	now: string | null;
+	scenario: ScenarioName;
+	revision: { commit: string; dirty: boolean };
+	fetches: number;
+};
+
+const paths = (dir: string) => ({
+	run: join(dir, 'run.json'),
+	build: join(dir, 'build'),
+	db: join(dir, 'heat-health.db'),
+	evidence: join(dir, 'evidence')
+});
+
+function fail(message: string): never {
+	console.error(`control: ${message}`);
+	process.exit(1);
+}
+
+function readRun(id: string | undefined): Run {
+	if (!id) fail('--run <id> is required');
+	const file = paths(join(RUNS, id)).run;
+	if (!existsSync(file)) fail(`no run ${id} under ${RUNS}`);
+	return JSON.parse(readFileSync(file, 'utf8')) as Run;
+}
+
+function writeRun(run: Run) {
+	writeFileSync(paths(run.dir).run, JSON.stringify(run, null, '\t') + '\n');
+}
+
+function scenarioOf(name: string | undefined, fallback: ScenarioName): ScenarioName {
+	const chosen = name ?? fallback;
+	if (!(chosen in scenarios)) fail(`unknown scenario ${chosen}`);
+	return chosen as ScenarioName;
+}
+
+function instant(value: string | undefined, flag: string): Date | undefined {
+	if (value === undefined) return undefined;
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) fail(`${flag} is not an ISO time: ${value}`);
+	return date;
+}
+
+/** True only if `pid` is alive and is the `node <run>/build` server this run started. */
+function ownsServer(run: Run): boolean {
+	if (run.pid === null) return false;
+	try {
+		const cmdline = readFileSync(`/proc/${run.pid}/cmdline`, 'utf8').split('\0');
+		return cmdline.includes(paths(run.dir).build);
+	} catch {
+		return false;
+	}
+}
+
+function revision() {
+	const git = (...args: string[]) =>
+		spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+	return { commit: git('rev-parse', 'HEAD'), dirty: git('status', '--porcelain') !== '' };
+}
+
+function freePort(): Promise<number> {
+	return new Promise((done, reject) => {
+		const server = createServer();
+		server.on('error', reject);
+		server.listen(0, '127.0.0.1', () => {
+			const { port } = server.address() as { port: number };
+			server.close(() => done(port));
+		});
+	});
+}
+
+async function waitReady(run: Run, timeoutMs = 60_000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (!ownsServer(run)) break;
+		try {
+			const response = await fetch(`${run.url}/`);
+			if (response.status === 200 && (await response.text()).includes(`<h1>${TITLE}</h1>`)) return;
+		} catch {
+			// Not listening yet.
+		}
+		await new Promise((done) => setTimeout(done, 250));
+	}
+	const log = join(paths(run.dir).evidence, 'server.log');
+	fail(`server did not become ready; last log lines:\n${readFileSync(log, 'utf8').slice(-2000)}`);
+}
+
+async function runFetch(run: Run, scenario: ScenarioName, at: Date | undefined) {
+	const { respond } = scenarios[scenario];
+	if (!respond) return null;
+	const result = await runFetchEntry({ databasePath: paths(run.dir).db, respond, now: at });
+	run.fetches += 1;
+	writeRun(run);
+	const log = join(paths(run.dir).evidence, `fetch-${run.fetches}.log`);
+	writeFileSync(
+		log,
+		`scenario ${scenario}, at ${at?.toISOString() ?? 'real clock'}, exit ${result.status}, ` +
+			`${result.requests} requests to the fake WeatherAPI\n${result.stdout}${result.stderr}`
+	);
+	const lines = result.stdout.trim().split('\n');
+	return { exit: result.status, requests: result.requests, log, lastLines: lines.slice(-2) };
+}
+
+async function launch(args: string[]) {
+	const { values } = parseArgs({
+		args,
+		options: {
+			run: { type: 'string' },
+			scenario: { type: 'string' },
+			now: { type: 'string' },
+			'live-clock': { type: 'boolean' },
+			'fetch-at': { type: 'string' },
+			port: { type: 'string' },
+			'no-build': { type: 'boolean' }
+		}
+	});
+	if (values.now && values['live-clock']) fail('--now and --live-clock exclude each other');
+	const id = values.run ?? `run-${new Date().toISOString().replace(/[-:.TZ]/g, '')}`;
+	const dir = join(RUNS, id);
+	if (existsSync(dir)) fail(`run ${id} exists; stop it or pick another --run`);
+	const scenario = scenarioOf(values.scenario, 'e2e');
+	const now = values['live-clock'] ? null : (instant(values.now, '--now') ?? FETCHED_NOW);
+	const fetchAt = instant(values['fetch-at'], '--fetch-at') ?? now ?? undefined;
+
+	if (!values['no-build']) {
+		const build = spawnSync('pnpm', ['build'], {
+			cwd: ROOT,
+			stdio: ['ignore', 'ignore', 'inherit']
+		});
+		if (build.status !== 0) fail('pnpm build failed');
+	}
+	if (!existsSync(join(ROOT, 'build/index.js'))) fail('no build/ yet; drop --no-build');
+
+	const p = paths(dir);
+	mkdirSync(p.evidence, { recursive: true });
+	cpSync(join(ROOT, 'build'), p.build, { recursive: true });
+	const port = values.port ? Number(values.port) : await freePort();
+	const log = openSync(join(p.evidence, 'server.log'), 'a');
+	// A clean environment: the server never needs, and must never see, the WeatherAPI key.
+	const server = spawn(process.execPath, [p.build], {
+		cwd: ROOT,
+		detached: true,
+		stdio: ['ignore', log, log],
+		env: {
+			PATH: process.env.PATH,
+			HOST: '127.0.0.1',
+			PORT: String(port),
+			DATABASE_PATH: p.db,
+			...(now ? { FIXED_NOW: now.toISOString() } : {})
+		}
+	});
+	server.unref();
+	const run: Run = {
+		id,
+		dir,
+		url: `http://127.0.0.1:${port}`,
+		port,
+		pid: server.pid ?? null,
+		now: now?.toISOString() ?? null,
+		scenario,
+		revision: revision(),
+		fetches: 0
+	};
+	writeRun(run);
+	await waitReady(run);
+	const fetched = await runFetch(run, scenario, fetchAt);
+	console.log(JSON.stringify({ ...run, fetched, evidence: p.evidence }, null, '\t'));
+	if (fetched && fetched.exit !== 0 && scenario !== 'all-fail') fail('the fetch entry failed');
+}
+
+async function fetchAgain(args: string[]) {
+	const { values } = parseArgs({
+		args,
+		options: { run: { type: 'string' }, scenario: { type: 'string' }, at: { type: 'string' } }
+	});
+	const run = readRun(values.run);
+	const scenario = scenarioOf(values.scenario, run.scenario);
+	if (!scenarios[scenario].respond) fail(`scenario ${scenario} has no fetch`);
+	const at = instant(values.at, '--at') ?? (run.now ? new Date(run.now) : undefined);
+	console.log(JSON.stringify(await runFetch(run, scenario, at), null, '\t'));
+}
+
+async function doctor(args: string[]) {
+	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const run = readRun(values.run);
+	let healthy = true;
+	const report = (ok: boolean, what: string) => {
+		healthy &&= ok;
+		console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+	};
+
+	report(ownsServer(run), `pid ${run.pid} is node ${paths(run.dir).build}`);
+	try {
+		const page = await fetch(`${run.url}/`);
+		const html = await page.text();
+		report(page.status === 200 && html.includes(`<title>${TITLE}</title>`), `GET / ${page.status}`);
+		const health = await fetch(`${run.url}/health`);
+		console.log(`info /health ${health.status} ${await health.text()}`);
+	} catch (error) {
+		report(false, `${run.url} answers: ${String(error)}`);
+	}
+	const current = revision();
+	const sameBuild = current.commit === run.revision.commit && !current.dirty && !run.revision.dirty;
+	console.log(
+		`${sameBuild ? 'ok  ' : 'warn'} built from ${run.revision.commit.slice(0, 7)}` +
+			`${run.revision.dirty ? ' (dirty)' : ''}; worktree is ${current.commit.slice(0, 7)}` +
+			`${current.dirty ? ' (dirty)' : ''}`
+	);
+	console.log(`info clock ${run.now ?? 'real'}; scenario ${run.scenario}; ${run.fetches} fetches`);
+	if (existsSync(paths(run.dir).db)) {
+		const sqlite = new Database(paths(run.dir).db, { readonly: true });
+		const rows = sqlite
+			.prepare(
+				'SELECT id, attempt, status, forecast_points, scheduled_slot FROM fetch_run ORDER BY id'
+			)
+			.all();
+		sqlite.close();
+		console.log(`info fetch_run ${JSON.stringify(rows)}`);
+	}
+	if (!healthy) process.exit(1);
+}
+
+type RecipeContext = { page: Page; run: Run; out: string; codes: string[] };
+/** `detail` goes to result.json only, to keep the printed summary short. */
+type RecipeResult = { ok: boolean; detail?: unknown; [key: string]: unknown };
+
+const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>> = {
+	async page({ page, run, out }) {
+		const transfers: { url: string; type: string; bytes: number }[] = [];
+		page.on('requestfinished', async (request) => {
+			const sizes = await request.sizes();
+			transfers.push({
+				url: request.url().replace(run.url, ''),
+				type: request.resourceType(),
+				bytes: sizes.responseBodySize
+			});
+		});
+		const response = await page.goto('/', { waitUntil: 'networkidle' });
+		await page.screenshot({ path: join(out, 'page.png'), fullPage: true });
+		writeFileSync(join(out, 'page.aria.yml'), await page.locator('body').ariaSnapshot());
+		const overflowX = await page.evaluate(
+			() => document.documentElement.scrollWidth > document.documentElement.clientWidth
+		);
+		const alerts = await page.getByRole('alert').allInnerTexts();
+		const bytesBy = (type: string) =>
+			transfers.filter((t) => type === 'all' || t.type === type).reduce((n, t) => n + t.bytes, 0);
+		return {
+			ok: response?.status() === 200,
+			status: response?.status(),
+			title: await page.title(),
+			alerts,
+			overflowX,
+			encodedBytes: { script: bytesBy('script'), all: bytesBy('all') },
+			detail: { transfers }
+		};
+	},
+
+	async map({ page, run, out }) {
+		await page.goto('/');
+		const paths = page.locator('svg path[data-prov-code]');
+		const count = await paths.count();
+		const levels: Record<string, string> = Object.fromEntries(
+			await paths.evaluateAll((nodes) =>
+				nodes.map((n) => [n.getAttribute('data-prov-code'), n.getAttribute('data-level')])
+			)
+		);
+		const legend = await page
+			.getByRole('list', { name: 'ระดับความเสี่ยง' })
+			.getByRole('listitem')
+			.allInnerTexts();
+		const mismatches: string[] = [];
+		if (count !== 77) mismatches.push(`${count} Province paths, expected 77`);
+		for (const [code, level] of Object.entries(levels)) {
+			const fill = await page
+				.locator(`path[data-prov-code="${code}"]`)
+				.evaluate((n) => getComputedStyle(n).fill);
+			const swatch = await page
+				.locator(`.legend li[data-level="${level}"] .swatch`)
+				.evaluate((n) => getComputedStyle(n).backgroundColor);
+			if (fill !== swatch) mismatches.push(`${code} fill ${fill} is not legend ${level} ${swatch}`);
+		}
+		if (run.scenario === 'e2e') {
+			for (const [code, expected] of Object.entries(expectedProvinces)) {
+				if (levels[code] !== expected.level) {
+					mismatches.push(
+						`${code} ${expected.name} is ${levels[code]}, expected ${expected.level}`
+					);
+				}
+			}
+		}
+		await page.locator('figure.map').screenshot({ path: join(out, 'map.png') });
+		const tally: Record<string, number> = {};
+		for (const level of Object.values(levels)) tally[level] = (tally[level] ?? 0) + 1;
+		return { ok: mismatches.length === 0, count, tally, legend, mismatches, detail: { levels } };
+	},
+
+	async tooltip({ page, run, out, codes }) {
+		await page.goto('/');
+		const chosen = codes.length
+			? codes
+			: run.scenario === 'e2e'
+				? Object.keys(expectedProvinces)
+				: ['10'];
+		const tooltips: { code: string; text: string; expected?: string; ok: boolean }[] = [];
+		for (const code of chosen) {
+			const point = await pointInsideProvince(page, code);
+			if (!point) {
+				tooltips.push({ code, text: '', expected: 'a clickable point', ok: false });
+				continue;
+			}
+			await page.mouse.click(point.x, point.y);
+			const tooltip = page.getByRole('tooltip');
+			await tooltip.waitFor();
+			const text = (await tooltip.innerText()).replace(/\s+/g, ' ').trim();
+			const e = run.scenario === 'e2e' ? expectedProvinces[code] : undefined;
+			const expected = e
+				? e.heatIndex
+					? `${e.name} ดัชนีความร้อน ${e.heatIndex} °C ระดับ ${e.label} อุณหภูมิสูงสุด ${e.maxTemp} °C`
+					: `${e.name} ไม่มีข้อมูล`
+				: undefined;
+			await page.locator('figure.map').screenshot({ path: join(out, `tooltip-${code}.png`) });
+			tooltips.push({ code, text, expected, ok: expected === undefined || text === expected });
+		}
+		return { ok: tooltips.every((t) => t.ok), tooltips };
+	},
+
+	async health({ page }) {
+		const response = await page.request.get('/health');
+		return { ok: true, status: response.status(), body: await response.json() };
+	}
+};
+
+async function drive(args: string[]) {
+	const { values, positionals } = parseArgs({
+		args,
+		allowPositionals: true,
+		options: {
+			run: { type: 'string' },
+			browser: { type: 'string', default: 'chromium' },
+			viewport: { type: 'string', default: '1280x900' }
+		}
+	});
+	const [name, ...codes] = positionals;
+	const recipe = recipes[name];
+	if (!recipe) fail(`unknown recipe ${name}; one of ${Object.keys(recipes).join(', ')}`);
+	const run = readRun(values.run);
+	if (!ownsServer(run)) fail(`run ${run.id} has no live server; run doctor`);
+	const engine = { chromium, firefox }[values.browser];
+	if (!engine) fail('--browser is chromium or firefox (WebKit cannot start on this machine)');
+	const [width, height] = values.viewport.split('x').map(Number);
+	const out = join(paths(run.dir).evidence, `${name}-${values.browser}-${values.viewport}`);
+	mkdirSync(out, { recursive: true });
+
+	const browser = await engine.launch();
+	try {
+		const context = await browser.newContext({
+			baseURL: run.url,
+			viewport: { width, height },
+			locale: 'th-TH',
+			timezoneId: 'Asia/Bangkok'
+		});
+		const page = await context.newPage();
+		const result = await recipe({ page, run, out, codes });
+		const summary = { recipe: name, run: run.id, browser: values.browser, out, ...result };
+		writeFileSync(join(out, 'result.json'), JSON.stringify(summary, null, '\t') + '\n');
+		console.log(
+			JSON.stringify(summary, (key, value) => (key === 'detail' ? undefined : value), '\t')
+		);
+		if (!result.ok) process.exitCode = 1;
+	} finally {
+		await browser.close();
+	}
+}
+
+async function stop(args: string[]) {
+	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const run = readRun(values.run);
+	if (ownsServer(run)) {
+		process.kill(-run.pid!, 'SIGTERM');
+		const deadline = Date.now() + 10_000;
+		while (ownsServer(run) && Date.now() < deadline) await new Promise((d) => setTimeout(d, 100));
+		if (ownsServer(run)) process.kill(-run.pid!, 'SIGKILL');
+	}
+	const p = paths(run.dir);
+	for (const file of [p.build, p.db, `${p.db}-wal`, `${p.db}-shm`]) {
+		rmSync(file, { recursive: true, force: true });
+	}
+	writeRun({ ...run, pid: null });
+	console.log(`stopped ${run.id}; evidence kept in ${p.evidence}`);
+}
+
+function list() {
+	if (!existsSync(RUNS)) return;
+	for (const id of readdirSync(RUNS)) {
+		if (!existsSync(paths(join(RUNS, id)).run)) continue;
+		const run = readRun(id);
+		console.log(`${id}\t${ownsServer(run) ? `live ${run.url}` : 'stopped'}\t${run.scenario}`);
+	}
+}
+
+const [command, ...rest] = process.argv.slice(2);
+const commands: Record<string, (args: string[]) => unknown> = {
+	launch,
+	fetch: fetchAgain,
+	doctor,
+	drive,
+	stop,
+	list
+};
+if (!command || !commands[command]) {
+	console.log(usage());
+	process.exit(command ? 1 : 0);
+}
+await commands[command](rest);

@@ -36,9 +36,41 @@ describe('heatIndexC', () => {
 		expect(cells).toHaveLength(135);
 	});
 
-	it.each(cells)('NWS chart $tempF °F, RH $humidity % → $chartF °F within ±0.6 °F', (cell) => {
-		const computedF = cToF(heatIndexC(fToC(cell.tempF), cell.humidity));
-		expect(Math.abs(computedF - cell.chartF)).toBeLessThanOrEqual(0.6);
+	// The NWS regression misses these chart cells by more than 0.6 °F: six from the high-humidity
+	// adjustment, 90 °F / 70 % from the polynomial itself. The owner chose (#16) to pin each one at
+	// its computed value instead of loosening the tolerance for the whole chart.
+	const knownDeviations = new Map([
+		['90/70', 105.92],
+		['82/90', 91.99],
+		['80/95', 87.8],
+		['82/95', 93.97],
+		['84/95', 100.88],
+		['80/100', 89.29],
+		['82/100', 96.04]
+	]);
+	const key = (cell: { tempF: number; humidity: number }) => `${cell.tempF}/${cell.humidity}`;
+
+	it.each(cells.filter((cell) => !knownDeviations.has(key(cell))))(
+		'NWS chart $tempF °F, RH $humidity % → $chartF °F within ±0.6 °F',
+		(cell) => {
+			const computedF = cToF(heatIndexC(fToC(cell.tempF), cell.humidity));
+			expect(Math.abs(computedF - cell.chartF)).toBeLessThanOrEqual(0.6);
+		}
+	);
+
+	it.each(cells.filter((cell) => knownDeviations.has(key(cell))))(
+		'NWS chart $tempF °F, RH $humidity % → $chartF °F: known deviation, pinned',
+		(cell) => {
+			const computedF = cToF(heatIndexC(fToC(cell.tempF), cell.humidity));
+			expect(computedF).toBeCloseTo(knownDeviations.get(key(cell))!, 2);
+			expect(Math.abs(computedF - cell.chartF)).toBeLessThanOrEqual(2.3);
+		}
+	);
+
+	it('finds every pinned deviation in the chart', () => {
+		expect(cells.filter((cell) => knownDeviations.has(key(cell)))).toHaveLength(
+			knownDeviations.size
+		);
 	});
 });
 

@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+// Breaks the covered code one way at a time, runs the check that guards it, and restores the file.
+// Each line must read KILLED: the check failed with the message of the rule that mutant breaks.
+// Tests run with --silent, so the paths that known-finding tests print never count as a failure.
+// Run from the repository root: node .claude/skills/forecast-lifecycle/scripts/mutants.mjs
+import { execFileSync, spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const SCHEDULES = 'src/lib/server/testing/schedules';
+const slot = `${SCHEDULES}/slot-attempts.schedules.test.ts`;
+const data = `${SCHEDULES}/data-state.schedules.test.ts`;
+const readerWriter = `${SCHEDULES}/reader-writer.schedules.test.ts`;
+const policy = 'src/lib/server/fetch/policy.ts';
+const runFetch = 'src/lib/server/fetch/run-fetch.ts';
+const forecastSet = 'src/lib/server/forecast-set.ts';
+const dashboard = 'src/lib/server/dashboard.ts';
+const health = 'src/lib/server/health.ts';
+
+const mutants = [
+	{
+		name: 'the cap lets a fifth attempt start',
+		file: policy,
+		find: 'next.attempt <= MAX_ATTEMPTS &&',
+		replace: 'next.attempt <= MAX_ATTEMPTS + 1 &&',
+		check: slot,
+		expect: /more than 4/
+	},
+	{
+		name: 'an attempt may start at exactly slot + 1 h',
+		file: policy,
+		find: 'sinceSlot < RETRY_WINDOW_MS',
+		replace: 'sinceSlot <= RETRY_WINDOW_MS',
+		check: slot,
+		expect: /outside its hour/
+	},
+	{
+		name: 'a quota stop leaves the slot to its retries',
+		file: policy,
+		find: "if (last.status === 'ok' || last.stoppedBy === 'quota') return null;",
+		replace: "if (last.status === 'ok') return null;",
+		check: slot,
+		expect: /attempts again after an attempt that was failed, stopped by quota/
+	},
+	{
+		name: 'a retry starts 14 min after the previous attempt',
+		file: policy,
+		find: 'RETRY_INTERVAL_MS = 15 * 60 * 1000',
+		replace: 'RETRY_INTERVAL_MS = 14 * 60 * 1000',
+		check: slot,
+		expect: /less than 15 min after its previous attempt/
+	},
+	{
+		name: 'an attempt waits on 429 a sixth time',
+		file: policy,
+		find: 'rateLimitWaits >= MAX_RATE_LIMIT_WAITS',
+		replace: 'rateLimitWaits > MAX_RATE_LIMIT_WAITS',
+		check: slot,
+		expect: /waits on 429 6 times, more than 5|Retry-After .*, 5 waits/
+	},
+	{
+		name: 'a Retry-After of exactly 60 s stops the attempt',
+		file: policy,
+		find: 'ms > MAX_RETRY_AFTER_MS',
+		replace: 'ms >= MAX_RETRY_AFTER_MS',
+		check: slot,
+		expect: /Retry-After 60000/
+	},
+	{
+		name: 'requests start 20 a second',
+		file: policy,
+		find: 'MIN_REQUEST_INTERVAL_MS = 100',
+		replace: 'MIN_REQUEST_INTERVAL_MS = 50',
+		check: slot,
+		expect: /faster than 10 a second/
+	},
+	{
+		name: 'an attempt keeps asking after 403 code 2007',
+		file: runFetch,
+		find: '\t\t\tstoppedBy = step.stop;\n\t\t\tbreak;',
+		replace: '\t\t\tstoppedBy ??= step.stop;',
+		check: slot,
+		expect: /keeps asking after 403 code 2007|moves on to the next Point after a 429/
+	},
+	{
+		name: 'an attempt keeps the sets that have expired',
+		file: runFetch,
+		find: '\t\t\ttx.delete(forecastHour)\n\t\t\t\t.where(inArray(forecastHour.scheduledSlot, expiredSets(tx, finishedAt)))\n\t\t\t\t.run();\n',
+		replace: '\t\t\tvoid inArray, expiredSets;\n',
+		check: slot,
+		expect: /left the set of .*, expired since/
+	},
+	{
+		name: 'a retry asks again for Points already in the set',
+		file: runFetch,
+		find: 'const pending = points.filter((point) => !inSet.has(point.dist_code));',
+		replace: 'const pending = points.filter(() => inSet.size >= 0);',
+		check: slot,
+		expect: /asks again for \d+, already in the set/
+	},
+	{
+		name: 'an attempt the quota stopped counts as partial',
+		file: policy,
+		find: "if (outcome.stoppedBy === 'quota') return 'failed';",
+		replace: '',
+		check: slot,
+		expect: /is (ok|partial), not failed/
+	},
+	{
+		name: 'a set expires at its fetch + 24 h instead of after it',
+		file: forecastSet,
+		find: 'min(${forecastHour.fetchedAt}) >= ${',
+		replace: 'min(${forecastHour.fetchedAt}) > ${',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'a retry makes the set as new as its newest fetch',
+		file: forecastSet,
+		find: 'fetchedAt: min(forecastHour.fetchedAt)',
+		replace: 'fetchedAt: max(forecastHour.fetchedAt)',
+		also: [
+			[
+				"import { desc, min, sql, type SQL } from 'drizzle-orm';",
+				"import { desc, max, min, sql, type SQL } from 'drizzle-orm';"
+			]
+		],
+		check: data,
+		expect: /completed by a retry 30 min later.*now/
+	},
+	{
+		name: 'the cache ignores finished Fetch Runs',
+		file: dashboard,
+		find: 'cached.finishedRuns === probe.finishedRuns &&',
+		replace: '',
+		check: data,
+		expect: /then (an attempt|a retry)/
+	},
+	{
+		name: 'the cache ignores the set expiring',
+		file: dashboard,
+		find: '(cached.expiresAt === null || probe.now.getTime() <= cached.expiresAt.getTime())',
+		replace: 'true',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'the cache counts the finished runs after computing',
+		file: dashboard,
+		find: '\t\tfinishedRuns: probe.finishedRuns,\n\t\ttoday',
+		replace: '\t\tfinishedRuns: finishedRunCount(db),\n\t\ttoday',
+		check: readerWriter,
+		expect: /FAIL .*retry completes a partial set[\s\S]*which no committed state gives/
+	},
+	{
+		name: '/health calls a set stale at exactly 13 h',
+		file: health,
+		find: 'now.getTime() - fetchedAt.getTime() > MAX_SET_AGE_MS',
+		replace: 'now.getTime() - fetchedAt.getTime() >= MAX_SET_AGE_MS',
+		check: data,
+		expect: /"stale"/
+	},
+	{
+		name: '/health fails with exactly 10 Provinces missing',
+		file: health,
+		find: 'missingProvinces > MAX_MISSING_PROVINCES',
+		replace: 'missingProvinces >= MAX_MISSING_PROVINCES',
+		check: data,
+		expect: /"missing-provinces"/
+	}
+];
+
+const covered = [...new Set(mutants.map((m) => m.file))];
+const dirty = execFileSync('git', ['status', '--porcelain', '--', ...covered], {
+	encoding: 'utf8'
+});
+if (dirty.trim()) {
+	console.error(`commit or drop the changes to the covered files first:\n${dirty}`);
+	process.exit(2);
+}
+
+// The check runs as a child process the script awaits, so the event loop stays free and the
+// SIGINT and SIGTERM handlers below can restore the file while a check runs.
+function vitest(file) {
+	return new Promise((resolve) => {
+		const child = spawn('pnpm', ['vitest', '--run', '--silent=true', file], {
+			env: { ...process.env, TZ: 'UTC' }
+		});
+		running = child;
+		let stdout = '';
+		let stderr = '';
+		child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
+		child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
+		child.on('close', (status) => {
+			running = null;
+			resolve({ status, stdout, stderr });
+		});
+	});
+}
+
+let current = null;
+let running = null;
+const restore = () => {
+	if (current) writeFileSync(current.file, current.original);
+	current = null;
+};
+for (const signal of ['SIGINT', 'SIGTERM']) {
+	process.on(signal, () => {
+		running?.kill('SIGTERM');
+		restore();
+		process.exit(130);
+	});
+}
+
+let bad = 0;
+for (const mutant of mutants) {
+	const original = readFileSync(mutant.file, 'utf8');
+	const edits = [[mutant.find, mutant.replace], ...(mutant.also ?? [])];
+	if (edits.some(([find]) => !original.includes(find))) {
+		console.log(`MISSING   ${mutant.name}`);
+		bad++;
+		continue;
+	}
+	current = { file: mutant.file, original };
+	writeFileSync(
+		mutant.file,
+		edits.reduce((text, [find, replace]) => text.replace(find, replace), original)
+	);
+	const run = await vitest(mutant.check);
+	restore();
+	const output = `${run.stdout}\n${run.stderr}`;
+	const verdict =
+		run.status === 0
+			? 'SURVIVED'
+			: mutant.expect.test(output)
+				? 'KILLED'
+				: /Test Files .*failed/.test(output)
+					? 'WRONG'
+					: 'ERROR';
+	if (verdict !== 'KILLED') bad++;
+	console.log(`${verdict.padEnd(9)} ${mutant.name}`);
+}
+
+const left = execFileSync('git', ['status', '--porcelain', '--', ...covered], { encoding: 'utf8' });
+if (left.trim()) {
+	console.error(`a covered file still differs from HEAD:\n${left}`);
+	process.exit(1);
+}
+process.exit(bad ? 1 : 0);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { FETCHED_NOW, FETCHED_URL } from './database.ts';
+import { FETCH_AT, FETCHED_URL } from './database.ts';
 import { pointInsideProvince } from './province-point.ts';
 import { expectedProvinces, expectedTooltip, legendColour } from './scenario.ts';
 
@@ -58,7 +58,7 @@ test('/health answers 200 after the fetch, with the set time and one Province wi
 	expect(await response.json()).toEqual({
 		status: 'ok',
 		problems: [],
-		fetchedAt: FETCHED_NOW.toISOString(),
+		fetchedAt: FETCH_AT.toISOString(),
 		missingProvinces: 1
 	});
 });

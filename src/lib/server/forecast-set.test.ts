@@ -66,6 +66,18 @@ describe('latestForecastSet', () => {
 		});
 	});
 
+	it('drops a set as a whole once its oldest fetch is over 24 hours old', () => {
+		const db = openDb(tempDbPath());
+		const slot = hoursAgo(24.5);
+		db.insert(forecastHour)
+			.values([
+				forecastRow(slot, new Date(hoursAgo(24).getTime() - 1000), '1001'),
+				forecastRow(slot, hoursAgo(23.75), '1002')
+			])
+			.run();
+		expect(latestForecastSet(db, () => now)).toBeNull();
+	});
+
 	it('has no forecast set once every set is older than 24 hours', () => {
 		const db = openDb(tempDbPath());
 		const expired = new Date(hoursAgo(24).getTime() - 1000);

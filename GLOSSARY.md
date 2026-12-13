@@ -47,5 +47,5 @@ One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok,
 _Avoid_: Job, sync
 
 **Forecast Set** (ชุด forecast):
-The forecast hours fetched for one Scheduled Slot, from all its Fetch Runs. Each hour may be shown for 24 hours after it was fetched; the page shows the set of the latest Scheduled Slot that still has hours within that time, and never falls back to an earlier set for the Points it lacks.
+The forecast hours fetched for one Scheduled Slot, from all its Fetch Runs. A set is as old as its oldest fetch and may be shown until that fetch is 24 hours old; then it expires as a whole. The page shows the set of the latest Scheduled Slot while it has not expired, and never falls back to an earlier set for the Points it lacks.
 _Avoid_: Batch, snapshot

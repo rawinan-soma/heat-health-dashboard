@@ -1,5 +1,5 @@
 import type { FetchRunStatus } from '../db/schema.ts';
-import type { ForecastHour } from './weatherapi.ts';
+import type { PointAnswer } from './weatherapi.ts';
 
 /**
  * The fetch job's decisions, as pure functions of small explicit state: which step follows an
@@ -16,23 +16,19 @@ export const RETRY_WINDOW_MS = 60 * 60 * 1000;
 /** WeatherAPI allows 10 requests a second per account. */
 export const MIN_REQUEST_INTERVAL_MS = 100;
 /**
- * The rate limit is per account, so 429 is about the attempt, not one Point: an attempt waits on
- * 429 at most this many times in all, then stops and leaves the rest to the next attempt.
+ * The ticket says to wait as Retry-After says; these bounds are ours. The rate limit is per
+ * account, so 429 is about the attempt, not one Point: an attempt waits on 429 at most this many
+ * times in all, then stops and leaves the rest to the next attempt. Without a bound, an attempt
+ * under a lasting limit could wait for hours, past the slot's hour.
  */
 export const MAX_RATE_LIMIT_WAITS = 5;
-/** A Retry-After longer than this stops the attempt instead of holding the job. */
+/** A Retry-After longer than this stops the attempt (for the next one) instead of holding the job. */
 export const MAX_RETRY_AFTER_MS = 60 * 1000;
-/** The wait after a 429 that has no usable Retry-After. */
+/**
+ * The wait after a 429 whose Retry-After is missing or is not whole seconds (an HTTP-date, say).
+ * Which form WeatherAPI sends is not verified against the real API: its docs only name the header.
+ */
 export const DEFAULT_RETRY_AFTER_MS = 1000;
-
-/** What WeatherAPI answered for one Point, parsed at the boundary. */
-export type PointAnswer =
-	| { kind: 'forecast'; hours: ForecastHour[] }
-	/** HTTP 429, code 2012. Not counted against the quota. */
-	| { kind: 'rate-limited'; retryAfterMs: number | null; message: string }
-	/** HTTP 403, code 2007: no more data until the quota resets. */
-	| { kind: 'quota-exceeded'; message: string }
-	| { kind: 'failed'; message: string };
 
 /**
  * Why an attempt stopped before it asked for every pending Point. A quota stop ends the slot: the
@@ -87,9 +83,19 @@ export function attemptStatus(outcome: {
 }
 
 /**
+ * Whether attempt number `attempt` of the slot may start at `at`: a slot has at most four
+ * attempts, and each starts within the hour after the slot. This holds for the first attempt of a
+ * job too, so a run started late or again (a manual run at 07:30 for the 06:00 slot, a restart)
+ * calls nothing.
+ */
+export function mayStartAttempt(next: { slot: Date; attempt: number; at: Date }): boolean {
+	const sinceSlot = next.at.getTime() - next.slot.getTime();
+	return next.attempt <= MAX_ATTEMPTS && sinceSlot >= 0 && sinceSlot < RETRY_WINDOW_MS;
+}
+
+/**
  * When the next attempt of the slot starts, or null when the slot is done: its set is complete,
- * the quota stopped it, it had four attempts, or the next one would start an hour or more after
- * the slot.
+ * the quota stopped it, or the next attempt may not start (see mayStartAttempt).
  */
 export function nextAttemptAt(last: {
 	slot: Date;
@@ -98,16 +104,7 @@ export function nextAttemptAt(last: {
 	stoppedBy: AttemptStop | null;
 	finishedAt: Date;
 }): Date | null {
-	if (last.status === 'ok' || last.stoppedBy === 'quota' || last.attempt >= MAX_ATTEMPTS) {
-		return null;
-	}
-	const next = last.finishedAt.getTime() + RETRY_INTERVAL_MS;
-	if (next >= last.slot.getTime() + RETRY_WINDOW_MS) return null;
-	return new Date(next);
-}
-
-/** Retry-After as a number of seconds, the form WeatherAPI sends, in milliseconds. */
-export function retryAfterMs(header: string | null): number | null {
-	if (header === null || !/^\d+$/.test(header.trim())) return null;
-	return Number(header.trim()) * 1000;
+	if (last.status === 'ok' || last.stoppedBy === 'quota') return null;
+	const at = new Date(last.finishedAt.getTime() + RETRY_INTERVAL_MS);
+	return mayStartAttempt({ slot: last.slot, attempt: last.attempt + 1, at }) ? at : null;
 }

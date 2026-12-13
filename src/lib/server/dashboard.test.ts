@@ -184,7 +184,7 @@ describe('loadDashboard', () => {
 		expect(dashboard.provinces.every((p) => p.reading === null)).toBe(true);
 	});
 
-	it('leaves out the hours of a set whose earlier attempt has expired', () => {
+	it('drops the whole set once its earliest attempt has expired, not Point by Point', () => {
 		const db = openDb(tempDbPath());
 		const firstAttempt = new Date(slot.getTime() + 2 * 60_000);
 		seed(db, [{ pointId: PHITSANULOK, day: '2026-12-14', hour: 14, tempC: 34, humidity: 70 }], {
@@ -194,9 +194,17 @@ describe('loadDashboard', () => {
 			fetchedAt: new Date(firstAttempt.getTime() + 15 * 60_000)
 		});
 		const later = new Date(firstAttempt.getTime() + 24 * HOUR + 60_000);
+		const justBefore = new Date(firstAttempt.getTime() + 24 * HOUR);
+		expect(
+			province(
+				loadDashboard(db, () => justBefore),
+				'65'
+			)?.reading
+		).not.toBeNull();
 		const dashboard = loadDashboard(db, () => later);
 		expect(province(dashboard, '65')?.reading).toBeNull();
-		expect(province(dashboard, '96')?.reading).not.toBeNull();
+		expect(province(dashboard, '96')?.reading).toBeNull();
+		expect(dashboard.fetchFailedBanner).toBe(true);
 	});
 
 	it('computes again after a new Fetch Run, at the same instant', () => {

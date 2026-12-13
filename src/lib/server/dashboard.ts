@@ -1,4 +1,4 @@
-import { and, count, eq, gte, isNotNull } from 'drizzle-orm';
+import { and, count, eq, isNotNull } from 'drizzle-orm';
 import {
 	heatIndexC,
 	riskLevel,
@@ -10,7 +10,7 @@ import { provinces } from '../reference/index.ts';
 import { dateBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
 import { fetchRun, forecastHour } from './db/schema.ts';
-import { forecastCutoff, latestForecastSet, type ForecastSet } from './forecast-set.ts';
+import { latestForecastSet, type ForecastSet } from './forecast-set.ts';
 
 /** Today's values of a Province. A Province with no forecast hour today has no reading. */
 export type ProvinceReading = {
@@ -31,7 +31,7 @@ export type Dashboard = {
 	/** The Asia/Bangkok day the page shows, YYYY-MM-DD. */
 	today: string;
 	/**
-	 * When the Forecast Set on show was fetched (its oldest hours that have not expired), or null
+	 * When the Forecast Set on show was fetched (its oldest fetch), or null
 	 * when there is none to show.
 	 */
 	fetchedAt: Date | null;
@@ -83,7 +83,7 @@ export function loadDashboard(db: Db, now: () => Date): Dashboard {
 	if (cacheHolds(cached, probe)) return cached.dashboard;
 
 	const forecastSet = latestForecastSet(db, now);
-	const dashboard = computeDashboard(db, probe.today, forecastSet, probe.now);
+	const dashboard = computeDashboard(db, probe.today, forecastSet);
 	cache.set(db, {
 		finishedRuns: probe.finishedRuns,
 		today: probe.today,
@@ -104,13 +104,8 @@ function finishedRunCount(db: Db): number {
 
 type PointDay = { dailyMaxHeatIndex: number; maxTempC: number };
 
-function computeDashboard(
-	db: Db,
-	today: string,
-	forecastSet: ForecastSet | null,
-	now: Date
-): Dashboard {
-	const pointDays = forecastSet ? dailyMaxByPoint(db, forecastSet, today, now) : new Map();
+function computeDashboard(db: Db, today: string, forecastSet: ForecastSet | null): Dashboard {
+	const pointDays = forecastSet ? dailyMaxByPoint(db, forecastSet, today) : new Map();
 	const provincesToday = provinces.map((province): ProvinceToday => {
 		const days = province.points
 			.map((point) => pointDays.get(point.dist_code))
@@ -145,12 +140,7 @@ function provinceReading(days: PointDay[]): ProvinceReading {
 	};
 }
 
-function dailyMaxByPoint(
-	db: Db,
-	forecastSet: ForecastSet,
-	day: string,
-	now: Date
-): Map<string, PointDay> {
+function dailyMaxByPoint(db: Db, forecastSet: ForecastSet, day: string): Map<string, PointDay> {
 	const hours = db
 		.select({
 			pointId: forecastHour.pointId,
@@ -159,11 +149,7 @@ function dailyMaxByPoint(
 		})
 		.from(forecastHour)
 		.where(
-			and(
-				eq(forecastHour.scheduledSlot, forecastSet.scheduledSlot),
-				eq(forecastHour.dateBkk, day),
-				gte(forecastHour.fetchedAt, forecastCutoff(now))
-			)
+			and(eq(forecastHour.scheduledSlot, forecastSet.scheduledSlot), eq(forecastHour.dateBkk, day))
 		)
 		.all();
 	const byPoint = new Map<string, PointDay>();

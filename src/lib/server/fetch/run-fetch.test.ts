@@ -268,7 +268,7 @@ describe('runFetch', () => {
 		);
 	});
 
-	it('deletes forecast hours older than 24 hours, even when the attempt fails', async () => {
+	it('deletes every Forecast Set whose oldest fetch is over 24 hours old, even when the attempt fails', async () => {
 		const db = openDb(tempDbPath());
 		const row = (fetchedAt: Date, pointId: string) => ({
 			pointId,
@@ -280,9 +280,14 @@ describe('runFetch', () => {
 			humidity: 60,
 			heatindexC: 33
 		});
+		const expired = new Date(start.getTime() - 24 * HOUR - 5 * MINUTE);
 		db.insert(forecastHour)
 			.values([
-				row(new Date(start.getTime() - 25 * HOUR), '1001'),
+				row(expired, '1001'),
+				{
+					...row(new Date(expired.getTime() + 15 * MINUTE), '1003'),
+					scheduledSlot: row(expired, '').scheduledSlot
+				},
 				row(new Date(start.getTime() - 23 * HOUR), '1002')
 			])
 			.run();
@@ -296,6 +301,30 @@ describe('runFetch', () => {
 });
 
 describe('runFetchJob', () => {
+	it('calls nothing when it starts an hour or more after the slot', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, fake } = await setUp(db);
+		const lateClock = steppedClock(new Date(slot.getTime() + 90 * MINUTE));
+		const results = await runFetchJob({ ...deps, clock: lateClock });
+		expect(results).toEqual([]);
+		expect(fake.requests).toHaveLength(0);
+		expect(runs(db)).toEqual([]);
+	});
+
+	it('calls nothing when the slot already had four attempts', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, fake } = await setUp(
+			db,
+			failing(() => SERVER_ERROR, PHITSANULOK)
+		);
+		await runFetchJob(deps);
+		const before = fake.requests.length;
+		const results = await runFetchJob({ ...deps, clock: steppedClock(start) });
+		expect(results).toEqual([]);
+		expect(fake.requests).toHaveLength(before);
+		expect(runs(db)).toHaveLength(4);
+	});
+
 	it('retries only the failed Points until the Forecast Set is complete', async () => {
 		const db = openDb(tempDbPath());
 		const { deps, fake } = await setUp(

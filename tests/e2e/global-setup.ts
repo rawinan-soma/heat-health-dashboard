@@ -2,15 +2,15 @@ import { runFetchEntry } from '../../src/lib/server/testing/fetch-entry.ts';
 import {
 	EXPIRED_DATABASE_PATH,
 	EXPIRED_FETCH_AT,
-	FETCHED_DATABASE_PATH,
-	FETCHED_NOW
+	FETCH_AT,
+	FETCHED_DATABASE_PATH
 } from './database.ts';
 import { respond } from './scenario.ts';
 
 /** Playwright starts the web servers first, so the fetches write into databases already served. */
 export default async function globalSetup() {
 	for (const [databasePath, now] of [
-		[FETCHED_DATABASE_PATH, FETCHED_NOW],
+		[FETCHED_DATABASE_PATH, FETCH_AT],
 		[EXPIRED_DATABASE_PATH, EXPIRED_FETCH_AT]
 	] as const) {
 		const result = await runFetchEntry({ databasePath, respond, now });

@@ -1,19 +1,19 @@
-import { count, countDistinct, eq, lt } from 'drizzle-orm';
+import { count, countDistinct, eq, inArray, not } from 'drizzle-orm';
 import { points, type Point } from '../../reference/index.ts';
 import { dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
 import type { Db } from '../db/client.ts';
 import { fetchRun, forecastHour, type FetchRunStatus } from '../db/schema.ts';
-import { forecastCutoff } from '../forecast-set.ts';
+import { forecastCutoff, setFetchedSince } from '../forecast-set.ts';
 import {
 	attemptStatus,
 	nextAttemptAt,
+	mayStartAttempt,
 	nextPointStep,
 	requestDelayMs,
-	type AttemptStop,
-	type PointAnswer
+	type AttemptStop
 } from './policy.ts';
-import type { ForecastHour, WeatherApi } from './weatherapi.ts';
+import type { ForecastHour, PointAnswer, WeatherApi } from './weatherapi.ts';
 
 export type FetchRunResult = {
 	id: number;
@@ -38,13 +38,18 @@ export type FetchDeps = {
 /**
  * The fetch job for a Scheduled Slot: attempts until the slot's Forecast Set is complete, the
  * quota stops it, or the retries run out (see nextAttemptAt), waiting on the clock in between.
- * `onAttempt` sees each attempt as it ends.
+ * It makes no attempt at all when the slot has no attempt left (see mayStartAttempt), and then
+ * returns an empty list. `onAttempt` sees each attempt as it ends.
  */
 export async function runFetchJob(
 	deps: FetchDeps,
 	onAttempt: (result: FetchRunResult) => void = () => {}
 ): Promise<FetchRunResult[]> {
+	const { db, slot, clock } = deps;
 	const results: FetchRunResult[] = [];
+	if (!mayStartAttempt({ slot, attempt: attemptsOf(db, slot) + 1, at: clock.now() })) {
+		return results;
+	}
 	for (;;) {
 		const result = await runFetch(deps);
 		results.push(result);
@@ -58,7 +63,7 @@ export async function runFetchJob(
 /**
  * One attempt of the fetch job for a Scheduled Slot. It requests the forecast (today plus
  * `forecastDays` days) of each Point that is not yet in the slot's Forecast Set, at most 10
- * requests a second. Then, in one transaction, it deletes expired forecast hours, adds the hours
+ * requests a second. Then, in one transaction, it deletes every expired Forecast Set, adds the hours
  * it got to the set, and records the attempt as a Fetch Run. A Point that fails is logged to
  * stdout and left for the next attempt.
  */
@@ -105,7 +110,7 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult> {
 	const outcome = db.transaction(
 		(tx) => {
 			tx.delete(forecastHour)
-				.where(lt(forecastHour.fetchedAt, forecastCutoff(finishedAt)))
+				.where(inArray(forecastHour.scheduledSlot, expiredSets(tx, finishedAt)))
 				.run();
 			for (const { point, hours } of fetched) {
 				tx.insert(forecastHour)
@@ -161,15 +166,28 @@ function pointsInSet(db: Db, slot: Date): Set<string> {
 	);
 }
 
+/** The slots whose Forecast Set has expired at `now`: its oldest fetch is over 24 hours old. */
+function expiredSets(db: Pick<Db, 'select'>, now: Date) {
+	return db
+		.select({ scheduledSlot: forecastHour.scheduledSlot })
+		.from(forecastHour)
+		.groupBy(forecastHour.scheduledSlot)
+		.having(not(setFetchedSince(forecastCutoff(now))));
+}
+
+function attemptsOf(db: Pick<Db, 'select'>, slot: Date): number {
+	const [{ attempts }] = db
+		.select({ attempts: count() })
+		.from(fetchRun)
+		.where(eq(fetchRun.scheduledSlot, slot))
+		.all();
+	return attempts;
+}
+
 function startRun(db: Db, slot: Date, startedAt: Date) {
 	return db.transaction(
 		(tx) => {
-			const [{ previous }] = tx
-				.select({ previous: count() })
-				.from(fetchRun)
-				.where(eq(fetchRun.scheduledSlot, slot))
-				.all();
-			const attempt = previous + 1;
+			const attempt = attemptsOf(tx, slot) + 1;
 			const [{ id }] = tx
 				.insert(fetchRun)
 				.values({ scheduledSlot: slot, attempt, startedAt })

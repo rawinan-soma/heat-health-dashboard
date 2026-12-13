@@ -23,7 +23,7 @@ import {
 } from '../../../../src/lib/server/testing/fake-weatherapi.ts';
 import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
 import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
-import { FETCHED_NOW } from '../../../../tests/e2e/database.ts';
+import { FETCH_AT, FETCHED_NOW } from '../../../../tests/e2e/database.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
 import {
 	expectedProvinces,
@@ -56,17 +56,9 @@ type Scenario = {
 	respond: Respond | null;
 	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
 	expectFailure?: boolean;
-	/**
-	 * The fetch's clock when neither --fetch-at nor --at is given. Retries happen only within the
-	 * hour after a Scheduled Slot, so scenarios about retries fetch one minute after 06:00.
-	 */
-	fetchAt?: Date;
 	/** Values the page must show, which the map and tooltip recipes check. */
 	pinned?: { levels: Record<string, string>; tooltip?(provCode: string): string };
 };
-
-/** One minute after the 06:00 Asia/Bangkok slot of 2026-12-13, inside its retry hour. */
-const IN_RETRY_HOUR = new Date('2026-12-12T23:01:00Z');
 
 const SERVER_ERROR: FakeForecast = {
 	kind: 'error',
@@ -121,14 +113,12 @@ const scenarios: Record<string, Scenario> = {
 		description:
 			'every Point answers HTTP 500 on every attempt, so the slot ends failed with nothing stored',
 		respond: () => SERVER_ERROR,
-		expectFailure: true,
-		fetchAt: IN_RETRY_HOUR
+		expectFailure: true
 	},
 	retry: {
 		description:
 			'Phitsanulok answers HTTP 500 twice, so attempts 1 and 2 are partial and attempt 3 completes the set',
-		respond: provincesAnswer(['65'], (nth) => (nth <= 2 ? SERVER_ERROR : null)),
-		fetchAt: IN_RETRY_HOUR
+		respond: provincesAnswer(['65'], (nth) => (nth <= 2 ? SERVER_ERROR : null))
 	},
 	'rate-limit': {
 		description:
@@ -143,21 +133,18 @@ const scenarios: Record<string, Scenario> = {
 		respond: (at, nth) =>
 			nth === 1 && FIRST_SIX_KHET.includes(pointAt(at)?.dist_code ?? '')
 				? { kind: 'rate-limited', retryAfterS: 1 }
-				: { kind: 'sample' },
-		fetchAt: IN_RETRY_HOUR
+				: { kind: 'sample' }
 	},
 	quota: {
 		description:
 			'every Point answers HTTP 403 code 2007, so the first request stops the attempt and no retry follows',
 		respond: () => QUOTA_EXCEEDED,
-		expectFailure: true,
-		fetchAt: IN_RETRY_HOUR
+		expectFailure: true
 	},
 	malformed: {
 		description:
 			'Yala and Narathiwat answer a malformed body on every attempt, so four partial attempts and two Provinces with no data',
 		respond: provincesAnswer(MALFORMED_PROVINCES, () => ({ kind: 'malformed' })),
-		fetchAt: IN_RETRY_HOUR,
 		pinned: pinnedNoData(MALFORMED_PROVINCES)
 	},
 	'many-missing': {
@@ -311,8 +298,7 @@ async function launch(args: string[]) {
 	if (existsSync(dir)) fail(`run ${id} exists; stop it or pick another --run`);
 	const scenario = scenarioOf(values.scenario, 'e2e');
 	const now = values['live-clock'] ? null : (instant(values.now, '--now') ?? FETCHED_NOW);
-	const fetchAt =
-		instant(values['fetch-at'], '--fetch-at') ?? scenarios[scenario].fetchAt ?? now ?? undefined;
+	const fetchAt = instant(values['fetch-at'], '--fetch-at') ?? (now ? FETCH_AT : undefined);
 
 	if (!values['no-build']) {
 		const build = spawnSync('pnpm', ['build'], {
@@ -370,10 +356,7 @@ async function fetchAgain(args: string[]) {
 	const run = readRun(values.run);
 	const scenario = scenarioOf(values.scenario, run.scenario);
 	if (!scenarios[scenario].respond) fail(`scenario ${scenario} has no fetch`);
-	const at =
-		instant(values.at, '--at') ??
-		scenarios[scenario].fetchAt ??
-		(run.now ? new Date(run.now) : undefined);
+	const at = instant(values.at, '--at') ?? (run.now ? FETCH_AT : undefined);
 	console.log(JSON.stringify(await runFetch(run, scenario, at), null, '\t'));
 }
 

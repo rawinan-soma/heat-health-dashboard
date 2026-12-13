@@ -1,5 +1,3 @@
-import { retryAfterMs, type PointAnswer } from './policy.ts';
-
 /**
  * The WeatherAPI.com boundary. Responses are parsed here into a PointAnswer, so the fetch job never
  * sees the provider's JSON or HTTP. The key travels only in the request URL: no message built here
@@ -15,6 +13,15 @@ export type ForecastHour = {
 };
 
 export type Coordinates = { lat: number; lon: number };
+
+/** What WeatherAPI answered for one Point. */
+export type PointAnswer =
+	| { kind: 'forecast'; hours: ForecastHour[] }
+	/** HTTP 429, code 2012. Not counted against the quota. */
+	| { kind: 'rate-limited'; retryAfterMs: number | null; message: string }
+	/** HTTP 403, code 2007: no more data until the quota resets. */
+	| { kind: 'quota-exceeded'; message: string }
+	| { kind: 'failed'; message: string };
 
 export interface WeatherApi {
 	/** The hourly forecast for `days` days starting today, as the provider counts days. */
@@ -113,4 +120,14 @@ function parseHour(hour: Record<string, unknown>): ForecastHour {
 		humidity: field('humidity'),
 		heatindexC: field('heatindex_c')
 	};
+}
+
+/**
+ * Retry-After in milliseconds when it is whole seconds, else null (the job then waits
+ * DEFAULT_RETRY_AFTER_MS). The header may also be an HTTP-date; which form WeatherAPI sends is not
+ * verified against the real API.
+ */
+export function retryAfterMs(header: string | null): number | null {
+	if (header === null || !/^\d+$/.test(header.trim())) return null;
+	return Number(header.trim()) * 1000;
 }

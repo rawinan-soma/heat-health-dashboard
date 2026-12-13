@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
 	attemptStatus,
+	mayStartAttempt,
 	nextAttemptAt,
 	nextPointStep,
-	requestDelayMs,
-	retryAfterMs,
-	type PointAnswer
+	requestDelayMs
 } from './policy.ts';
+import type { PointAnswer } from './weatherapi.ts';
 
 const MINUTE = 60 * 1000;
 const slot = new Date('2026-12-13T11:00:00Z');
@@ -110,12 +110,16 @@ describe('nextAttemptAt', () => {
 	});
 });
 
-describe('retryAfterMs', () => {
-	it('reads whole seconds and nothing else', () => {
-		expect(retryAfterMs('2')).toBe(2000);
-		expect(retryAfterMs(' 10 ')).toBe(10_000);
-		expect(retryAfterMs(null)).toBeNull();
-		expect(retryAfterMs('soon')).toBeNull();
-		expect(retryAfterMs('Wed, 21 Oct 2026 07:28:00 GMT')).toBeNull();
+describe('mayStartAttempt', () => {
+	it('allows attempts 1 to 4 from the slot until an hour after it', () => {
+		expect(mayStartAttempt({ slot, attempt: 1, at: at(0) })).toBe(true);
+		expect(mayStartAttempt({ slot, attempt: 4, at: at(59) })).toBe(true);
+	});
+
+	it('allows no fifth attempt, and none an hour or more after the slot or before it', () => {
+		expect(mayStartAttempt({ slot, attempt: 5, at: at(10) })).toBe(false);
+		expect(mayStartAttempt({ slot, attempt: 1, at: at(60) })).toBe(false);
+		expect(mayStartAttempt({ slot, attempt: 1, at: at(90) })).toBe(false);
+		expect(mayStartAttempt({ slot, attempt: 1, at: at(-1) })).toBe(false);
 	});
 });

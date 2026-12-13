@@ -62,6 +62,20 @@ describe('fetch entry', () => {
 		]);
 	});
 
+	it('calls nothing and exits 0 when the slot has no attempt left', async () => {
+		const path = tempDbPath();
+		const result = await runFetchEntry({
+			databasePath: path,
+			now: new Date('2026-12-13T00:30:00Z')
+		});
+		expect(result.status).toBe(0);
+		expect(result.requests).toBe(0);
+		expect(result.stdout).toBe(
+			'fetch: no attempt left for the slot 2026-12-12T23:00:00.000Z at 2026-12-13T00:30:00.000Z\n'
+		);
+		expect(fetchRuns(path)).toEqual([]);
+	});
+
 	it('fails without WEATHERAPI_KEY', async () => {
 		const result = await runNode(['src/lib/server/fetch/main.ts'], { DATABASE_PATH: tempDbPath() });
 		expect(result.status).not.toBe(0);

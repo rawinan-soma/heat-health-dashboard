@@ -21,7 +21,7 @@ Preconditions:
 
 - **First deploy.** Run `C launch --run empty --scenario empty`, then `C drive page --run empty`. `alerts` is the banner text above. `C drive map --run empty` tallies 77 `no-data`.
 - **Failed fetch.** Run `C launch --run all-fail --scenario all-fail` or `--scenario quota`. The launch JSON shows the fetch exit 1. `C drive page` shows the banner, and `C drive map` tallies 77 `no-data`.
-- **Expired.** Run `C launch --run expired --scenario full --fetch-at 2026-12-12T04:00:00Z` (25 hours before the server's clock). The fetch succeeds, but `C drive page --run expired` shows the banner and `C drive map --run expired` tallies 77 `no-data`. Use `full`, not `e2e`: the `e2e` pins expect coloured Provinces and the map recipe reports them as mismatches.
+- **Expired.** Run `C launch --run expired --scenario full --fetch-at 2026-12-11T23:01:00Z` (06:01 the day before, 30 hours before the server's clock). The fetch succeeds, but `C drive page --run expired` shows the banner and `C drive map --run expired` tallies 77 `no-data`. Use `full`, not `e2e`: the `e2e` pins expect coloured Provinces and the map recipe reports them as mismatches.
 - **Hidden.** On the baseline, `C drive page --run <id>` shows `alerts: []`, with Narathiwat grey.
 - **Proof.** `page.png` and `page.aria.yml` in `evidence/page-<browser>-<viewport>/`. The ARIA snapshot lists the alert before the heading. `map.png` shows the grey map.
 

@@ -12,6 +12,7 @@ const key = process.env.WEATHERAPI_KEY;
 if (!key) throw new Error('WEATHERAPI_KEY is not set');
 
 const clock = clockFromEnv();
+const slot = scheduledSlotAt(clock.now());
 const results = await runFetchJob(
 	{
 		db,
@@ -20,7 +21,7 @@ const results = await runFetchJob(
 			baseUrl: process.env.WEATHERAPI_BASE_URL || WEATHERAPI_BASE_URL
 		}),
 		clock,
-		slot: scheduledSlotAt(clock.now()),
+		slot,
 		forecastDays: forecastDays(process.env.FORECAST_DAYS)
 	},
 	(result) =>
@@ -28,6 +29,11 @@ const results = await runFetchJob(
 			`fetch: run ${result.id} attempt ${result.attempt} ${result.status}, ${result.forecastPoints} points`
 		)
 );
+if (results.length === 0) {
+	console.log(
+		`fetch: no attempt left for the slot ${slot.toISOString()} at ${clock.now().toISOString()}`
+	);
+}
 if (results.at(-1)?.status === 'failed') process.exitCode = 1;
 
 function forecastDays(value: string | undefined): number {

@@ -4,8 +4,8 @@ This directory is the maintained source for verifying what a user of heat-health
 
 ## Baseline preconditions
 
-- A run launched with `C launch --run <id>` (scenario `e2e`, clock 2026-12-13 12:00 Asia/Bangkok).
-- `C doctor --run <id>` passes and shows one `fetch_run` row, `partial` with 125 points.
+- A run launched with `C launch --run <id>` (scenario `e2e`, server clock 2026-12-13 12:00 Asia/Bangkok, fetch clock 06:01 the same day).
+- `C doctor --run <id>` passes and shows four `fetch_run` rows (attempts 1 to 4 of the 06:00 slot), each `partial` with 125 points.
 - Never drive an instance this verification did not launch.
 - The real WeatherAPI is never called. All data comes from the fake.
 

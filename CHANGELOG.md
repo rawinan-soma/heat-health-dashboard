@@ -4,6 +4,40 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#31](https://github.com/rawinan-soma/heat-health-dashboard/pull/31) · ส่วนหนึ่งของ / part of #14 (ไม่ได้ปิด ticket / closes no ticket)
+
+**ภาษาไทย**
+
+Added
+
+- ชุดตรวจสำหรับนักพัฒนาและ agent (skill `forecast-lifecycle`) ที่ไล่ตรวจกฎของงานดึงข้อมูล หน้าเว็บ และ `/health` จาก #18 ครบทุกกรณีภายในขอบเขตที่กำหนด ไม่ใช่แค่กรณีที่มีคนเขียนเทสต์ไว้ จึงบอกได้ว่าการแก้โค้ดครั้งต่อไปทำให้กฎข้อไหนเสีย
+- ตรวจงานดึงข้อมูลตัวจริงกับทุกแบบคำตอบของ WeatherAPI (สำเร็จ, 500, 429, 403 โควตาหมด) และทุกลำดับเมื่อมีงานดึงข้อมูลหนึ่งหรือสองงานในรอบเดียวกัน: จำนวนครั้งที่ลอง ระยะห่างระหว่างครั้ง การรอเมื่อเจอ 429 การหยุดเมื่อเจอ 403 และการลบ forecast ที่หมดอายุ
+- ตรวจสิ่งที่หน้าเว็บและ `/health` แสดงใน 125 สภาพข้อมูล ในทุกจังหวะที่กฎเปลี่ยนผล
+- ตรวจหน้าเว็บที่อ่านฐานข้อมูลขณะงานดึงข้อมูลกำลังบันทึก ในทุกจังหวะที่การบันทึกแทรกเข้ามาได้
+- ทุกการตรวจใช้ SQLite จริงกับ WeatherAPI ปลอม ไม่เรียก WeatherAPI จริง และรันไปกับ `pnpm test` ตามปกติ จึงรันใน CI ด้วย
+- มีสคริปต์ที่ทำให้โค้ดผิดทีละกฎ 18 แบบ เพื่อพิสูจน์ว่าการตรวจจับความผิดของแต่ละกฎได้จริง
+
+Changed
+
+- `pnpm test` ใช้เวลานานขึ้น จากราว 4 วินาทีเป็นราว 17 วินาที บนเครื่องที่ใช้พัฒนา
+- ผู้ใช้หน้าเว็บไม่เห็นอะไรเปลี่ยน Docker image ไม่มีอะไรใหม่ และผู้ดูแลระบบไม่ต้องทำอะไรเพิ่ม
+
+**English**
+
+Added
+
+- Checks for developers and agents (the `forecast-lifecycle` skill) that test the #18 rules of the fetch job, the page and `/health` in every case within stated bounds, not only the cases someone wrote a test for. They tell the next change which rule it breaks.
+- They run the real fetch job under every WeatherAPI answer (forecast, 500, 429, 403 quota exceeded) and every order of one or two fetch jobs on a slot. They check the number of attempts, the spacing between them, the wait after a 429, the stop after a 403, and the delete of expired forecasts.
+- They check what the page and `/health` show in 125 data states, at every instant a rule turns.
+- They check the page reading the database while the fetch job writes, at every point where a write can land.
+- Every check uses real SQLite and a fake WeatherAPI. None calls the real WeatherAPI. They run with the normal `pnpm test`, so CI runs them too.
+- A script breaks the code in 18 ways, one rule at a time, to prove each check catches a broken rule.
+
+Changed
+
+- `pnpm test` takes longer: about 17 seconds instead of about 4 on a development machine.
+- Users of the web page see no change. The Docker image has nothing new, and operators have nothing to do.
+
 ### 2026-12-14 · [#30](https://github.com/rawinan-soma/heat-health-dashboard/pull/30) · ปิด / closes #18 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

@@ -4,6 +4,50 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#30](https://github.com/rawinan-soma/heat-health-dashboard/pull/30) · ปิด / closes #18 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- งานดึงข้อมูลลองใหม่เองเมื่อได้ข้อมูลไม่ครบ: แต่ละรอบเวลาลองได้สูงสุด 4 ครั้ง ห่างกัน 15 นาที ทุกครั้งต้องเริ่มภายใน 1 ชั่วโมงหลังเวลาของรอบ และขอเฉพาะจุดที่ยังขาด
+- ส่งคำขอถึง WeatherAPI ไม่เกิน 10 ครั้งต่อวินาที
+- เมื่อ WeatherAPI ตอบ 429 งานจะรอตาม `Retry-After` แล้วขอใหม่ ถ้าในครั้งเดียวต้องรอเกิน 5 หน หรือ `Retry-After` นานเกิน 60 วินาที ครั้งนั้นจะหยุด แล้วให้ครั้งถัดไปขอจุดที่เหลือ
+- เมื่อ WeatherAPI ตอบ 403 รหัส 2007 (โควตาหมด) งานหยุดทั้งรอบ เพราะโควตารีเซ็ตเฉพาะวันที่ 1 ของเดือน
+- คำตอบที่ผิดรูปแบบนับเป็นจุดที่ดึงไม่สำเร็จ ไม่ทำให้งานล้ม
+- งานดึงข้อมูลลบ forecast ที่หมดอายุ ชุด forecast หมดอายุทั้งชุดเมื่อการดึงที่เก่าที่สุดในชุดผ่านไปเกิน 24 ชั่วโมง
+- ถ้ารันงานซ้ำหลังลองครบ 4 ครั้ง หรือรันเลยชั่วโมงของรอบไปแล้ว งานจะไม่เรียก WeatherAPI และพิมพ์ว่า `fetch: no attempt left for the slot ...`
+
+Changed
+
+- หน้าเว็บไม่แสดงชุด forecast ที่หมดอายุแล้ว ชุดที่ได้ไม่ครบยังแสดงอยู่ จังหวัดที่ขาดเป็น "ไม่มีข้อมูล" และไม่ย้อนไปใช้ข้อมูลของชุดก่อน
+- ข้อความแถบเตือนต่างจากที่ entry ของ #25 บอกไว้ ตอนนี้คือ "ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้" และขึ้นเฉพาะเมื่อไม่มี forecast ที่ยังไม่หมดอายุเหลือเลย
+- `/health` ต่างจากที่ entry ของ #25 และ #28 บอกไว้ ตอนนี้ตอบ 503 เมื่อไม่มีชุด forecast, ชุดล่าสุดเก่ากว่า 13 ชั่วโมง หรือมีมากกว่า 10 จังหวัดที่ไม่มีข้อมูล นอกนั้นตอบ 200
+- body ของ `/health` เปลี่ยนจาก `{"status":"no-forecast"}` เป็น `{"status", "problems", "fetchedAt", "missingProvinces"}`: `status` เป็น `ok` หรือ `unavailable`, `problems` บอกเหตุ (`no-forecast`, `stale`, `missing-provinces`), `fetchedAt` คือเวลาของชุดล่าสุด (`null` เมื่อไม่มี) และ `missingProvinces` คือจำนวนจังหวัดที่ไม่มีข้อมูล ระบบเฝ้าดูที่อ่าน body ต้องปรับตาม ส่วน UptimeRobot ดูแค่รหัสสถานะ
+- เวลาของชุด forecast คือเวลาของการดึงที่เก่าที่สุดในชุด การลองใหม่จึงไม่ทำให้ข้อมูลดูใหม่กว่าความจริง
+- สำหรับผู้ดูแลระบบ: deploy ครั้งนี้ปรับฐานข้อมูล โดยเพิ่มคอลัมน์ในตารางบันทึกการดึงข้อมูล เว็บและงานดึงข้อมูลปรับให้เองตอนเริ่มทำงาน ไม่ต้องรันคำสั่งเพิ่ม การปรับนี้เพิ่มอย่างเดียว image รุ่นก่อนจึงยังใช้ฐานข้อมูลที่ปรับแล้วได้
+
+**English**
+
+Added
+
+- The fetch job retries when it gets only part of the data. Each slot has at most 4 attempts, 15 minutes apart. Every attempt starts within the hour after the slot and asks only for the Points still missing.
+- It sends WeatherAPI at most 10 requests a second.
+- When WeatherAPI answers 429, the job waits as `Retry-After` says and asks again. If one attempt has to wait more than 5 times, or `Retry-After` is longer than 60 seconds, that attempt stops and the next attempt asks for the remaining Points.
+- When WeatherAPI answers 403 with code 2007 (quota exceeded), the job stops the whole slot, because the quota resets only on the 1st of the month.
+- A malformed answer counts as a failed Point. It does not crash the job.
+- The fetch job deletes expired forecasts. A Forecast Set expires as a whole once its oldest fetch is more than 24 hours old.
+- If you run the job again after 4 attempts, or after the slot's hour has passed, it does not call WeatherAPI and prints `fetch: no attempt left for the slot ...`.
+
+Changed
+
+- The page no longer shows an expired Forecast Set. A partial set still shows. Its missing Provinces are "no data", and the page does not fall back to an earlier set.
+- The banner text differs from what the #25 entry says. It is now "ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้" (fetching the weather forecast failed, so there is no heat index data right now). It shows only when no unexpired forecast is left.
+- `/health` differs from what the #25 and #28 entries say. It now returns 503 when there is no Forecast Set, when the latest set is older than 13 hours, or when more than 10 Provinces have no data. Otherwise it returns 200.
+- The `/health` body changes from `{"status":"no-forecast"}` to `{"status", "problems", "fetchedAt", "missingProvinces"}`. `status` is `ok` or `unavailable`. `problems` lists the reasons (`no-forecast`, `stale`, `missing-provinces`). `fetchedAt` is the time of the latest set (`null` when there is none). `missingProvinces` is the number of Provinces with no data. Update any monitor that reads the body. UptimeRobot checks only the status code.
+- A Forecast Set is dated by its oldest fetch, so a retry never makes the data look newer than it is.
+- For operators: this deploy updates the database by adding a column to the table that records each fetch. The web app and the fetch job apply it when they start, so you run no extra command. The change only adds, so the previous image still works with the updated database.
+
 ### 2026-12-14 · [#29](https://github.com/rawinan-soma/heat-health-dashboard/pull/29) · ส่วนหนึ่งของ / part of #14 (ไม่ได้ปิด ticket / closes no ticket)
 
 **ภาษาไทย**

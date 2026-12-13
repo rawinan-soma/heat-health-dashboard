@@ -1,0 +1,121 @@
+[
+	{
+		"temp_c": 15,
+		"humidity": 90,
+		"heat_index_c": 14.952778,
+		"branch": "simple",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 20,
+		"humidity": 50,
+		"heat_index_c": 19.680556,
+		"branch": "simple",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 25,
+		"humidity": 40,
+		"heat_index_c": 24.8,
+		"branch": "simple",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 26.5,
+		"humidity": 60,
+		"heat_index_c": 26.636111,
+		"branch": "simple",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 28,
+		"humidity": 45,
+		"heat_index_c": 28.029697,
+		"branch": "rothfusz",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 30,
+		"humidity": 60,
+		"heat_index_c": 32.832032,
+		"branch": "rothfusz",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 35,
+		"humidity": 50,
+		"heat_index_c": 40.675429,
+		"branch": "rothfusz",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 35.8,
+		"humidity": 79,
+		"heat_index_c": 59.49469,
+		"branch": "rothfusz",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 40,
+		"humidity": 40,
+		"heat_index_c": 48.265036,
+		"branch": "rothfusz",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 30,
+		"humidity": 12,
+		"heat_index_c": 28.036665,
+		"branch": "low-humidity adjustment",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 35,
+		"humidity": 10,
+		"heat_index_c": 31.916437,
+		"branch": "low-humidity adjustment",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 40,
+		"humidity": 5,
+		"heat_index_c": 35.550853,
+		"branch": "low-humidity adjustment",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 44,
+		"humidity": 8,
+		"heat_index_c": 40.216259,
+		"branch": "low-humidity adjustment",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 27,
+		"humidity": 88,
+		"heat_index_c": 30.740651,
+		"branch": "high-humidity adjustment",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 28,
+		"humidity": 90,
+		"heat_index_c": 34.0032,
+		"branch": "high-humidity adjustment",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 29,
+		"humidity": 95,
+		"heat_index_c": 38.673967,
+		"branch": "high-humidity adjustment",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	},
+	{
+		"temp_c": 30,
+		"humidity": 100,
+		"heat_index_c": 44.360847,
+		"branch": "high-humidity adjustment",
+		"source": "NWS SR 90-23 (Rothfusz 1990) via nws_c in docs/research/heat_index_compare.py"
+	}
+]

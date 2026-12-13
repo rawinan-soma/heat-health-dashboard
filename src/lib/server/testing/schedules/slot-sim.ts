@@ -1,10 +1,10 @@
 import { asc, eq } from 'drizzle-orm';
-import type { Point } from '../../reference/index.ts';
-import type { Clock } from '../clock.ts';
-import type { Db } from '../db/client.ts';
-import { fetchRun, forecastHour, type FetchRunStatus } from '../db/schema.ts';
-import { runFetchJob, type FetchRunResult } from '../fetch/run-fetch.ts';
-import type { PointAnswer, WeatherApi } from '../fetch/weatherapi.ts';
+import type { Point } from '../../../reference/index.ts';
+import type { Clock } from '../../clock.ts';
+import type { Db } from '../../db/client.ts';
+import { fetchRun, forecastHour, type FetchRunStatus } from '../../db/schema.ts';
+import { runFetchJob, type FetchRunResult } from '../../fetch/run-fetch.ts';
+import type { PointAnswer, WeatherApi } from '../../fetch/weatherapi.ts';
 import type { Choose } from './explore.ts';
 
 /**
@@ -39,7 +39,12 @@ export type SimResult = {
 	setPoints: string[];
 	/** Points that got a forecast answer, over every attempt of the slot. */
 	answeredPoints: Set<string>;
+	/** Every Forecast Set in the database right after each attempt committed, in order. */
+	setsAfter: { finishedAt: number; sets: SetCount[] }[];
 };
+
+/** A Forecast Set as stored: its slot, its oldest fetch (epoch ms) and its row count. */
+export type SetCount = { slot: number; oldest: number; rows: number };
 
 type Waiter = { job: string; wakeAt: number; what: string; start?: true; resume: () => void };
 
@@ -58,6 +63,7 @@ export async function simulateSlot(options: {
 	const requests: Request[] = [];
 	const results = new Map<string, FetchRunResult[]>();
 	const answeredPoints = new Set<string>();
+	const setsAfter: SimResult['setsAfter'] = [];
 	let running = 0;
 	let failure: unknown = null;
 
@@ -98,9 +104,10 @@ export async function simulateSlot(options: {
 		};
 		results.set(name, []);
 		running++;
-		runFetchJob({ db, weatherApi, clock, slot, forecastDays: 0 }, (result) =>
-			results.get(name)!.push(result)
-		)
+		runFetchJob({ db, weatherApi, clock, slot, forecastDays: 0 }, (result) => {
+			results.get(name)!.push(result);
+			setsAfter.push({ finishedAt: result.finishedAt.getTime(), sets: setCounts(db) });
+		})
 			.catch((error) => (failure ??= error))
 			.finally(() => running--);
 	};
@@ -158,7 +165,7 @@ export async function simulateSlot(options: {
 		.all()
 		.map((row) => row.pointId)
 		.sort();
-	return { requests, results, attempts, setPoints, answeredPoints };
+	return { requests, results, attempts, setPoints, answeredPoints, setsAfter };
 }
 
 /** An offset from the slot in the words a counterexample uses, such as "slot + 15 min 0.1 s". */
@@ -167,4 +174,13 @@ export function sinceSlot(ms: number): string {
 	const minutes = Math.trunc(seconds / 60);
 	const rest = Math.round((seconds - minutes * 60) * 10) / 10;
 	return `slot + ${minutes} min${rest ? ` ${rest} s` : ''}`;
+}
+
+export function setCounts(db: Db): SetCount[] {
+	const rows = db.$client
+		.prepare(
+			'SELECT scheduled_slot AS slot, min(fetched_at) AS oldest, count(*) AS rows FROM forecast_hour GROUP BY scheduled_slot ORDER BY scheduled_slot'
+		)
+		.all() as SetCount[];
+	return rows.map((row) => ({ ...row, slot: row.slot * 1000, oldest: row.oldest * 1000 }));
 }

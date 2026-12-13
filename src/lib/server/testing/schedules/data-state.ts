@@ -1,11 +1,12 @@
-import { heatIndexC, riskLevel, roundHeatIndex } from '../../heat-index.ts';
-import { points, provinces } from '../../reference/index.ts';
-import type { Dashboard } from '../dashboard.ts';
+import { heatIndexC, riskLevel, roundHeatIndex } from '../../../heat-index.ts';
+import { points, provinces } from '../../../reference/index.ts';
+import type { Dashboard } from '../../dashboard.ts';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { openDb, type Db } from '../db/client.ts';
-import * as schema from '../db/schema.ts';
-import type { Health } from '../health.ts';
+import { openDb, type Db } from '../../db/client.ts';
+import * as schema from '../../db/schema.ts';
+import { DAY, HOUR } from './units.ts';
+import type { Health } from '../../health.ts';
 
 /**
  * The rules of #14 and #18 for what the page and /health show, written from the tickets and not
@@ -13,8 +14,7 @@ import type { Health } from '../health.ts';
  * except the Heat Index formula and the reference data.
  */
 
-const HOUR = 60 * 60 * 1000;
-const TTL = 24 * HOUR;
+const TTL = DAY;
 
 type Row = {
 	point_id: string;
@@ -124,27 +124,34 @@ export function expectedHealth(dashboard: Dashboard, now: number): Health {
 /** A Forecast Set to seed: which Points it holds and when they were fetched. */
 export type SetSeed = {
 	slot: number;
-	/** Fetch time of each Point, in whole seconds as SQLite keeps them. */
+	/** Fetch time of each Point in epoch milliseconds, on a whole second as SQLite keeps it. */
 	fetchedAt: (pointIndex: number) => number | null;
 	/** Humidity of the set, so two sets never give the same reading. */
 	humidity: number;
 };
 
+/** 12:00 Asia/Bangkok on the slot's day and the `days - 1` days after it, in epoch ms. */
+export function noons(slot: number, days: number): number[] {
+	const first = Date.parse(`${bangkokDay(slot)}T12:00:00+07:00`);
+	return Array.from({ length: days }, (_, day) => first + day * DAY);
+}
+
+/** The temperature every seeded or faked forecast gives a Point, so Provinces differ. */
+export const pointTempC = (pointIndex: number) => 30 + (pointIndex % 11);
+
 /** Rows for a set: each Point gets 12:00 Asia/Bangkok on the slot's day and the next two. */
 export function setRows(seed: SetSeed) {
-	const firstDay = Date.parse(`${bangkokDay(seed.slot)}T12:00:00+07:00`);
 	return points.flatMap((point, index) => {
 		const fetched = seed.fetchedAt(index);
 		if (fetched === null) return [];
-		return [0, 1, 2].map((day) => {
-			const time = firstDay + day * TTL;
+		return noons(seed.slot, 3).map((time) => {
 			return {
 				point_id: point.dist_code,
 				time_epoch: time / 1000,
 				date_bkk: bangkokDay(time),
 				fetched_at: fetched / 1000,
 				scheduled_slot: seed.slot / 1000,
-				temp_c: 30 + (index % 11),
+				temp_c: pointTempC(index),
 				humidity: seed.humidity,
 				heatindex_c: 0
 			};

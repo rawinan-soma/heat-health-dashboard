@@ -3,10 +3,10 @@
 // Each line must read KILLED: the check failed with the message of the rule that mutant breaks.
 // Tests run with --silent, so the paths that known-finding tests print never count as a failure.
 // Run from the repository root: node .claude/skills/forecast-lifecycle/scripts/mutants.mjs
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const SCHEDULES = 'src/lib/server/schedules';
+const SCHEDULES = 'src/lib/server/testing/schedules';
 const slot = `${SCHEDULES}/slot-attempts.schedules.test.ts`;
 const data = `${SCHEDULES}/data-state.schedules.test.ts`;
 const readerWriter = `${SCHEDULES}/reader-writer.schedules.test.ts`;
@@ -80,6 +80,14 @@ const mutants = [
 		replace: '\t\t\tstoppedBy ??= step.stop;',
 		check: slot,
 		expect: /keeps asking after 403 code 2007|moves on to the next Point after a 429/
+	},
+	{
+		name: 'an attempt keeps the sets that have expired',
+		file: runFetch,
+		find: '\t\t\ttx.delete(forecastHour)\n\t\t\t\t.where(inArray(forecastHour.scheduledSlot, expiredSets(tx, finishedAt)))\n\t\t\t\t.run();\n',
+		replace: '\t\t\tvoid inArray, expiredSets;\n',
+		check: slot,
+		expect: /left the set of .*, expired since/
 	},
 	{
 		name: 'a retry asks again for Points already in the set',
@@ -170,13 +178,34 @@ if (dirty.trim()) {
 	process.exit(2);
 }
 
+// The check runs as a child process the script awaits, so the event loop stays free and the
+// SIGINT and SIGTERM handlers below can restore the file while a check runs.
+function vitest(file) {
+	return new Promise((resolve) => {
+		const child = spawn('pnpm', ['vitest', '--run', '--silent=true', file], {
+			env: { ...process.env, TZ: 'UTC' }
+		});
+		running = child;
+		let stdout = '';
+		let stderr = '';
+		child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
+		child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
+		child.on('close', (status) => {
+			running = null;
+			resolve({ status, stdout, stderr });
+		});
+	});
+}
+
 let current = null;
+let running = null;
 const restore = () => {
 	if (current) writeFileSync(current.file, current.original);
 	current = null;
 };
 for (const signal of ['SIGINT', 'SIGTERM']) {
 	process.on(signal, () => {
+		running?.kill('SIGTERM');
 		restore();
 		process.exit(130);
 	});
@@ -196,11 +225,7 @@ for (const mutant of mutants) {
 		mutant.file,
 		edits.reduce((text, [find, replace]) => text.replace(find, replace), original)
 	);
-	const run = spawnSync('pnpm', ['vitest', '--run', '--silent=true', mutant.check], {
-		encoding: 'utf8',
-		env: { ...process.env, TZ: 'UTC' },
-		maxBuffer: 64 * 1024 * 1024
-	});
+	const run = await vitest(mutant.check);
 	restore();
 	const output = `${run.stdout}\n${run.stderr}`;
 	const verdict =

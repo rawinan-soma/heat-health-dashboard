@@ -26,15 +26,14 @@ class ScheduleFailure extends Error {}
  */
 export async function explore(
 	scenario: Scenario,
-	options: { collect?: boolean; maxRuns?: number } = {}
+	options: { collect?: boolean } = {}
 ): Promise<Exploration> {
-	const { collect = false, maxRuns = 200_000 } = options;
+	const { collect = false } = options;
 	const stack: { taken: number; count: number }[] = [];
 	let runs = 0;
 	let failures = 0;
 	let shortest: Exploration['shortest'] = null;
 	for (;;) {
-		if (runs >= maxRuns) throw new Error(`more than ${maxRuns} paths: shrink the scenario`);
 		runs++;
 		let depth = 0;
 		const path: string[] = [];
@@ -54,7 +53,7 @@ export async function explore(
 			await scenario(choose);
 		} catch (error) {
 			failures++;
-			if (!collect) throw new ScheduleFailure(describe(path, error), { cause: error });
+			if (!collect) throw new ScheduleFailure(describePath(path, error), { cause: error });
 			if (!shortest || path.length < shortest.path.length) shortest = { path, error };
 		}
 		stack.length = depth;
@@ -64,7 +63,7 @@ export async function explore(
 	}
 }
 
-export function describe(path: string[], error: unknown): string {
+export function describePath(path: string[], error: unknown): string {
 	const message = error instanceof Error ? error.message : String(error);
 	const steps = path.length ? path.map((step, i) => `  ${i + 1}. ${step}`).join('\n') : '  (none)';
 	return `${message}\npath:\n${steps}`;

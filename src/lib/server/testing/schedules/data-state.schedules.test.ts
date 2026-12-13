@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
+import { HOUR, MINUTE, SECOND } from './units.ts';
 import { describe, expect, it } from 'vitest';
-import { points, provinces } from '../../reference/index.ts';
-import { loadDashboard } from '../dashboard.ts';
-import type { Db } from '../db/client.ts';
-import { healthOf } from '../health.ts';
+import { points, provinces } from '../../../reference/index.ts';
+import { loadDashboard } from '../../dashboard.ts';
+import type { Db } from '../../db/client.ts';
+import { healthOf } from '../../health.ts';
 import {
 	expectedDashboard,
 	expectedHealth,
@@ -11,10 +12,6 @@ import {
 	writeSets,
 	type SetSeed
 } from './data-state.ts';
-
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
 
 // The slots around 2026-04-14 in Asia/Bangkok: 18:00 the day before, 06:00 and 18:00.
 const slots = [
@@ -117,13 +114,30 @@ describe('what the page and /health show', () => {
 			}
 			db.$client.close();
 		}
+		// `late` counts the instants of the known finding below, which this test lets pass.
 		console.info(`${checks} checks over 125 data states, ${late} show a set past its expiry`);
 		expect(checks).toBeGreaterThan(1000);
-		// Known finding, not fixed here: forecastCutoff is compared in whole seconds, so a set stays
-		// on the page and in /health up to 999 ms after forecastExpiry. When it is fixed, this fails:
-		// drop the grace and expect 0.
-		expect(late).toBeGreaterThan(0);
 	}, 120_000);
+
+	// Known finding, not fixed here: setFetchedSince compares whole seconds, so a set stays on the
+	// page and in /health up to 999 ms after forecastExpiry. The test above lets those instants
+	// pass (checkAt's grace). When this test fails, the finding is fixed: remove the grace from
+	// checkAt and turn this test into one that the set is gone at expiry + 1 ms.
+	it('shows a set up to 999 ms past its expiry (known finding)', () => {
+		const db = freshDb();
+		const fetchedAt = slots[2] + 7 * SECOND;
+		writeSets(db, [{ slot: slots[2], fetchedAt: () => fetchedAt, humidity: 60 }]);
+		const expiry = fetchedAt + 24 * HOUR;
+		const shownAfter = [1, 500, 999].filter(
+			(ms) => loadDashboard(db, () => new Date(expiry + ms)).fetchedAt !== null
+		);
+		expect(
+			shownAfter,
+			'the finding is fixed: update this test and checkAt as the comment above says'
+		).toEqual([1, 500, 999]);
+		expect(loadDashboard(db, () => new Date(expiry + SECOND)).fetchedAt).toBeNull();
+		db.$client.close();
+	});
 
 	it('follows the rules when an attempt finishes between two requests', () => {
 		let checks = 0;

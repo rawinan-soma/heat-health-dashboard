@@ -1,21 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
-import { points } from '../../reference/index.ts';
-import { openDb } from '../db/client.ts';
-import { nextPointStep } from '../fetch/policy.ts';
-import type { PointAnswer } from '../fetch/weatherapi.ts';
-import { explore, describe as describePath, type Choose } from './explore.ts';
-import { simulateSlot, type AnswerOption, type JobSpec, type SimResult } from './slot-sim.ts';
+import { points } from '../../../reference/index.ts';
+import { openDb } from '../../db/client.ts';
+import { nextPointStep } from '../../fetch/policy.ts';
+import type { PointAnswer } from '../../fetch/weatherapi.ts';
+import { explore, describePath, type Choose } from './explore.ts';
+import { DAY, HOUR, MINUTE, SECOND } from './units.ts';
+import { writeSets, type SetSeed } from './data-state.ts';
+import {
+	setCounts,
+	simulateSlot,
+	sinceSlot,
+	type AnswerOption,
+	type JobSpec,
+	type SetCount,
+	type SimResult
+} from './slot-sim.ts';
 
 // Two Points keep every path short. The job treats the list as data, so its decisions do not
 // depend on how long the list is.
-vi.mock('../../reference/index.ts', async (importOriginal) => {
-	const real = await importOriginal<typeof import('../../reference/index.ts')>();
+vi.mock('../../../reference/index.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('../../../reference/index.ts')>();
 	return { ...real, points: real.points.slice(0, 2) };
 });
 
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
 // 06:00 Asia/Bangkok on 2026-04-14, which is 23:00 UTC the day before.
 const slot = new Date('2026-04-13T23:00:00Z');
 const at = (ms: number) => slot.getTime() + ms;
@@ -43,7 +50,18 @@ const rateLimited = (retryAfterMs: number | null): AnswerOption => ({
 	answer: () => ({ kind: 'rate-limited', retryAfterMs, message: 'HTTP 429 code 2012' })
 });
 
-type Sim = SimResult & { jobs: JobSpec[] };
+type Sim = SimResult & { jobs: JobSpec[]; seeded: SetCount[] };
+
+/**
+ * Sets of earlier slots in the database when the job starts. The one from 36 h before has expired
+ * already; the one from 24 h before expires at slot + 7 s, during the slot's attempts; the one from
+ * 12 h before stays valid through the slot's hour.
+ */
+const earlierSets: SetSeed[] = [36, 24, 12].map((hoursBefore) => ({
+	slot: slot.getTime() - hoursBefore * HOUR,
+	fetchedAt: () => slot.getTime() - hoursBefore * HOUR + 7 * SECOND,
+	humidity: 50
+}));
 
 async function run(
 	choose: Choose,
@@ -51,10 +69,12 @@ async function run(
 	answers: (attempt: number) => AnswerOption[]
 ): Promise<Sim> {
 	const db = openDb(':memory:');
+	writeSets(db, earlierSets);
+	const seeded = setCounts(db);
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
 		const sim = await simulateSlot({ db, slot, points, jobs, answers, choose });
-		return { ...sim, jobs };
+		return { ...sim, jobs, seeded };
 	} finally {
 		log.mockRestore();
 		db.$client.close();
@@ -81,6 +101,28 @@ function checkSlot(sim: Sim) {
 		`the set holds ${sim.setPoints} but WeatherAPI gave forecasts for ${[...sim.answeredPoints]}`
 	);
 	for (const job of sim.jobs) checkJob(sim, job.name);
+	checkExpiryDelete(sim);
+}
+
+/** Each attempt deletes every set expired when it finishes, and leaves every other set whole. */
+function checkExpiryDelete(sim: Sim) {
+	for (const { finishedAt, sets } of sim.setsAfter) {
+		const when = sinceSlot(finishedAt - slot.getTime());
+		for (const set of sets) {
+			assert(
+				set.oldest + DAY >= finishedAt,
+				`the attempt that finished at ${when} left the set of ${new Date(set.slot).toISOString()}, expired since ${sinceSlot(set.oldest + DAY - slot.getTime())}`
+			);
+		}
+		for (const set of sim.seeded) {
+			if (set.oldest + DAY < finishedAt) continue;
+			const kept = sets.find((s) => s.slot === set.slot);
+			assert(
+				kept?.rows === set.rows,
+				`the attempt that finished at ${when} deleted rows of the set of ${new Date(set.slot).toISOString()}, which had not expired`
+			);
+		}
+	}
 }
 
 /** What holds for each job on its own: retries, pacing, 429 and 403 handling, statuses. */
@@ -286,6 +328,9 @@ describe('two jobs on one Scheduled Slot', () => {
 			const late = sim.requests.find((r) => sim.results.get(r.job)![r.attempt - 1].attempt > 4);
 			if (late) throw new Error(`${late.job} asks WeatherAPI in the slot's attempt 5`);
 		});
+		const fixed = 'the finding is fixed: turn this test into one that the rules hold';
+		expect(result.failures, fixed).toBeGreaterThan(0);
+		expect(asking.failures, fixed).toBeGreaterThan(0);
 		console.info(
 			`two jobs: ${result.runs} paths, ${result.failures} break a rule; shortest:\n${describePath(result.shortest!.path, result.shortest!.error)}`
 		);
@@ -293,7 +338,6 @@ describe('two jobs on one Scheduled Slot', () => {
 			`shortest with requests:\n${describePath(asking.shortest!.path, asking.shortest!.error)}`
 		);
 		expect([...messages]).toEqual(['the slot has N attempts, more than 4']);
-		expect(asking.failures).toBeGreaterThan(0);
 	}, 120_000);
 });
 

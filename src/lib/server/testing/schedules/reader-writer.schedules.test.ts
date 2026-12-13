@@ -3,13 +3,14 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { isDeepStrictEqual } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadDashboard, type Dashboard } from '../dashboard.ts';
-import { openDb, type Db } from '../db/client.ts';
-import * as schema from '../db/schema.ts';
-import { healthOf } from '../health.ts';
-import { tempDbPath } from '../testing/temp-db.ts';
+import { loadDashboard, type Dashboard } from '../../dashboard.ts';
+import { openDb, type Db } from '../../db/client.ts';
+import * as schema from '../../db/schema.ts';
+import { healthOf } from '../../health.ts';
+import { tempDbPath } from '../temp-db.ts';
 import { expectedDashboard, expectedHealth, writeSets, type SetSeed } from './data-state.ts';
-import { explore, describe as describePath, type Choose } from './explore.ts';
+import { explore, describePath, type Choose } from './explore.ts';
+import { HOUR, MINUTE, SECOND } from './units.ts';
 import { STATE, TURN, WriterState, type AttemptPlan, type WriterJob } from './writer-protocol.ts';
 
 /**
@@ -18,10 +19,6 @@ import { STATE, TURN, WriterState, type AttemptPlan, type WriterJob } from './wr
  * of the fetch job can fall between any two of them. This check stops the page before each of its
  * statements and lets the explorer decide whether the fetch job commits its next transaction there.
  */
-
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
 
 // 06:00 Asia/Bangkok on 2026-04-14.
 const slot = Date.parse('2026-04-13T23:00:00Z');
@@ -164,10 +161,11 @@ describe('the page reading while the fetch job writes', () => {
 	}, 120_000);
 
 	// Known finding, not fixed here: the page picks the set in one statement and reads its hours in
-	// the next. When the attempt that deletes that set as expired commits in between, the page shows
-	// the set's time with every Province missing and no banner, and /health answers 503 once. When
-	// loadDashboard reads in one transaction this test fails: make it assert no path fails.
-	it('can show an expired set with no Province (known finding)', async () => {
+	// the next. The set is still valid at the page's instant, but the fetch job, whose clock is a few
+	// seconds later, deletes it as expired. When that commit falls in between, the page shows the
+	// deleted set's time with every Province missing and no banner, and /health answers 503 once.
+	// When loadDashboard reads in one transaction this test fails: make it assert no path fails.
+	it('can show a deleted set with no Province (known finding)', async () => {
 		const messages = new Set<string>();
 		const result = await explore(
 			async (choose) => {
@@ -190,6 +188,10 @@ describe('the page reading while the fetch job writes', () => {
 			},
 			{ collect: true }
 		);
+		expect(
+			result.failures,
+			'the finding is fixed: turn this test into one that every path shows a committed state'
+		).toBeGreaterThan(0);
 		console.info(
 			`the attempt that deletes the only set: ${result.runs} paths, ${result.failures} fail; shortest:\n${describePath(result.shortest!.path, result.shortest!.error)}`
 		);

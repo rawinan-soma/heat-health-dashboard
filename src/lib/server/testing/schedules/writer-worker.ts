@@ -5,11 +5,12 @@
  * job stops until the test lets it go on, so the test decides where every commit falls.
  */
 import { parentPort } from 'node:worker_threads';
-import { points } from '../../reference/index.ts';
-import { steppedClock } from '../clock.ts';
-import { openDb } from '../db/client.ts';
-import { runFetchJob } from '../fetch/run-fetch.ts';
-import type { PointAnswer, WeatherApi } from '../fetch/weatherapi.ts';
+import { points } from '../../../reference/index.ts';
+import { steppedClock } from '../../clock.ts';
+import { openDb } from '../../db/client.ts';
+import { runFetchJob } from '../../fetch/run-fetch.ts';
+import type { PointAnswer, WeatherApi } from '../../fetch/weatherapi.ts';
+import { noons, pointTempC } from './data-state.ts';
 import { TURN, STATE, WriterState, type WriterJob } from './writer-protocol.ts';
 
 /** Runs one job per message, so one worker thread serves every path of a test. */
@@ -37,14 +38,12 @@ async function runJob(job: WriterJob) {
 	const attempts = db.$client
 		.prepare('SELECT count(*) FROM fetch_run WHERE scheduled_slot = ?')
 		.pluck();
-	const day = Date.parse(
-		`${new Date(job.slot + 7 * 3600_000).toISOString().slice(0, 10)}T12:00:00+07:00`
-	);
+	const hours = noons(job.slot, 2);
 	const forecast = (index: number): PointAnswer => ({
 		kind: 'forecast',
-		hours: [0, 1].map((d) => ({
-			timeEpoch: (day + d * 86_400_000) / 1000,
-			tempC: 30 + (index % 11),
+		hours: hours.map((time) => ({
+			timeEpoch: time / 1000,
+			tempC: pointTempC(index),
 			humidity: 70,
 			heatindexC: 0
 		}))

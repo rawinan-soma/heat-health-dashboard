@@ -1,0 +1,122 @@
+{
+ "request": "GET /v1/forecast.json?q=13.7563,100.5018&days=4&aqi=no&alerts=no",
+ "note": "trimmed; hour[] shows 06:00-18:00 and selected fields only; max_heatindex_c_computed is over all 24 hours",
+ "location": {
+  "name": "Bangkok",
+  "region": "Krung Thep",
+  "lat": 13.75,
+  "lon": 100.517,
+  "tz_id": "Asia/Bangkok",
+  "localtime": "2026-12-13 22:19"
+ },
+ "forecastday": [
+  {
+   "date": "2026-12-13",
+   "day": {
+    "maxtemp_c": 34.0,
+    "avghumidity": 67,
+    "maxwetbulb_c": 26.0
+   },
+   "max_heatindex_c_computed": 38.6,
+   "hour_count": 24
+  },
+  {
+   "date": "2026-12-14",
+   "day": {
+    "maxtemp_c": 34.8,
+    "avghumidity": 65,
+    "maxwetbulb_c": 25.9
+   },
+   "max_heatindex_c_computed": 38.8,
+   "hour_count": 24
+  },
+  {
+   "date": "2026-12-15",
+   "day": {
+    "maxtemp_c": 33.9,
+    "avghumidity": 67,
+    "maxwetbulb_c": 25.7
+   },
+   "max_heatindex_c_computed": 39.0,
+   "hour_count": 24
+  },
+  {
+   "date": "2026-12-16",
+   "day": {
+    "maxtemp_c": 34.3,
+    "avghumidity": 67,
+    "maxwetbulb_c": 25.7
+   },
+   "max_heatindex_c_computed": 38.4,
+   "hour_count": 24
+  }
+ ],
+ "hour_field_names_returned": [
+  "chance_of_rain",
+  "chance_of_snow",
+  "cloud",
+  "condition",
+  "dewpoint_c",
+  "dewpoint_f",
+  "diff_rad",
+  "dni",
+  "feelslike_c",
+  "feelslike_f",
+  "gti",
+  "gust_kph",
+  "gust_mph",
+  "heatindex_c",
+  "heatindex_f",
+  "humidity",
+  "is_day",
+  "precip_in",
+  "precip_mm",
+  "pressure_in",
+  "pressure_mb",
+  "short_rad",
+  "snow_cm",
+  "temp_c",
+  "temp_f",
+  "time",
+  "time_epoch",
+  "uv",
+  "vis_km",
+  "vis_miles",
+  "wetbulb_c",
+  "wetbulb_f",
+  "will_it_rain",
+  "will_it_snow",
+  "wind_degree",
+  "wind_dir",
+  "wind_kph",
+  "wind_mph",
+  "windchill_c",
+  "windchill_f"
+ ],
+ "day_field_names_returned": [
+  "avghumidity",
+  "avgtemp_c",
+  "avgtemp_f",
+  "avgvis_km",
+  "avgvis_miles",
+  "avgwetbulb_c",
+  "avgwetbulb_f",
+  "condition",
+  "daily_chance_of_rain",
+  "daily_chance_of_snow",
+  "daily_will_it_rain",
+  "daily_will_it_snow",
+  "maxtemp_c",
+  "maxtemp_f",
+  "maxwetbulb_c",
+  "maxwetbulb_f",
+  "maxwind_kph",
+  "maxwind_mph",
+  "mintemp_c",
+  "mintemp_f",
+  "totalprecip_in",
+  "totalprecip_mm",
+  "totalsnow_cm",
+  "uv"
+ ]
+}

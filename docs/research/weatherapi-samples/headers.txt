@@ -1,0 +1,8 @@
+# Response headers (non-CDN-internal) from forecast.json and history.json, 2026-12-13 15:19 UTC; identical on all 7 calls
+HTTP/2 200 
+date: Sun, 13 Dec 2026 15:19:09 GMT
+content-type: application/json
+cache-control: public, max-age=180
+x-ratelimit-limit: 100
+x-ratelimit-remaining: 99
+x-weatherapi-qpm-left: 9999999

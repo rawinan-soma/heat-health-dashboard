@@ -1,0 +1,59 @@
+{
+ "request": "GET /v1/history.json?q=16.82481,100.26139&dt=2026-12-13 (today)",
+ "note": "trimmed; hour[] shows 06:00-18:00 and selected fields only; max_heatindex_c_computed is over all 24 hours",
+ "location": {
+  "name": "Ban Wat Tha Maprang",
+  "region": "Phitsanulok",
+  "lat": 16.817,
+  "lon": 100.25,
+  "tz_id": "Asia/Bangkok",
+  "localtime": "2026-12-13 22:19"
+ },
+ "forecastday": [
+  {
+   "date": "2026-12-13",
+   "day": {
+    "maxtemp_c": 32.9,
+    "avghumidity": 72
+   },
+   "max_heatindex_c_computed": 37.5,
+   "hour_count": 24
+  }
+ ],
+ "hour_field_names_returned": [
+  "chance_of_rain",
+  "chance_of_snow",
+  "cloud",
+  "condition",
+  "dewpoint_c",
+  "dewpoint_f",
+  "feelslike_c",
+  "feelslike_f",
+  "gust_kph",
+  "gust_mph",
+  "heatindex_c",
+  "heatindex_f",
+  "humidity",
+  "is_day",
+  "precip_in",
+  "precip_mm",
+  "pressure_in",
+  "pressure_mb",
+  "snow_cm",
+  "temp_c",
+  "temp_f",
+  "time",
+  "time_epoch",
+  "uv",
+  "vis_km",
+  "vis_miles",
+  "will_it_rain",
+  "will_it_snow",
+  "wind_degree",
+  "wind_dir",
+  "wind_kph",
+  "wind_mph",
+  "windchill_c",
+  "windchill_f"
+ ]
+}

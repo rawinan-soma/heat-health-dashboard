@@ -1,6 +1,7 @@
 // Writes src/lib/reference/points.json from data/thai_mueang_and_bkk_khet_coordinates.csv, keeping
 // the six fields the app uses. Run: node scripts/build-points.ts
 import { readFileSync, writeFileSync } from 'node:fs';
+import type { Point } from '../src/lib/reference/index.ts';
 
 export const POINTS_CSV = new URL(
 	'../data/thai_mueang_and_bkk_khet_coordinates.csv',
@@ -8,16 +9,7 @@ export const POINTS_CSV = new URL(
 );
 export const POINTS_JSON = new URL('../src/lib/reference/points.json', import.meta.url);
 
-export interface PointRow {
-	dist_code: string;
-	prov_code: string;
-	iso: string;
-	prov_th: string;
-	lat: number;
-	lon: number;
-}
-
-export function pointsFromCsv(csv: string): PointRow[] {
+function pointsFromCsv(csv: string): Point[] {
 	const [header, ...rows] = parseCsv(csv.replace(/^\uFEFF/, ''));
 	const column = (name: string) => {
 		const i = header.indexOf(name);

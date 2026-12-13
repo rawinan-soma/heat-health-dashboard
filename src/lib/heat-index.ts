@@ -43,11 +43,11 @@ export function roundHeatIndex(heatIndex: number): RoundedHeatIndex {
 }
 
 /** The Department of Health bands, highest first. Below the lowest band there is no Risk Level. */
-export const riskLevels = [
-	{ level: 'extreme-danger', label: 'อันตรายมาก', min: 52 },
-	{ level: 'danger', label: 'อันตราย', min: 42 },
-	{ level: 'warning', label: 'เตือนภัย', min: 33 },
-	{ level: 'watch', label: 'เฝ้าระวัง', min: 27 }
+const riskLevels = [
+	{ level: 'extreme-danger', min: 52 },
+	{ level: 'danger', min: 42 },
+	{ level: 'warning', min: 33 },
+	{ level: 'watch', min: 27 }
 ] as const;
 
 export type RiskLevel = (typeof riskLevels)[number]['level'];

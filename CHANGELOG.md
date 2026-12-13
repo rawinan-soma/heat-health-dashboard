@@ -9,6 +9,7 @@
 **ภาษาไทย**
 
 Added
+
 - โครงแรกของแดชบอร์ด: เว็บที่ build, ทดสอบ และส่งเป็น Docker image ได้ ยังไม่มีข้อมูลดัชนีความร้อนจริง
 - หน้าแรกแสดงแถบเตือนบนสุดว่า "ไม่มีข้อมูลดัชนีความร้อนในขณะนี้" เมื่อยังไม่มีชุด forecast ที่ใช้ได้
 - `/health` ตอบ 503 พร้อม `{"status":"no-forecast"}` เมื่อไม่มีชุด forecast ที่ดึงมาไม่เกิน 24 ชั่วโมง เมื่อมีจะตอบ 200 พร้อมเวลาที่ดึงข้อมูล
@@ -20,6 +21,7 @@ Added
 **English**
 
 Added
+
 - The first skeleton of the dashboard: a web app that builds, runs its tests and ships as a Docker image. It has no real heat index data yet.
 - The home page shows a banner at the top, "ไม่มีข้อมูลดัชนีความร้อนในขณะนี้" (no heat index data right now), when there is no usable forecast set.
 - `/health` returns 503 with `{"status":"no-forecast"}` when no forecast set was fetched in the last 24 hours. When one was, it returns 200 with the fetch time.

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { FETCHED_URL } from './database.ts';
+import { FETCH_AT, FETCHED_URL } from './database.ts';
 import { pointInsideProvince } from './province-point.ts';
 import { expectedProvinces, expectedTooltip, legendColour } from './scenario.ts';
 
@@ -50,8 +50,15 @@ test('shows a Province’s name, Heat Index, level and highest temperature in th
 	}
 });
 
-test('/health answers 200 after the fetch', async ({ request }) => {
+test('/health answers 200 after the fetch, with the set time and one Province without data', async ({
+	request
+}) => {
 	const response = await request.get('/health');
 	expect(response.status()).toBe(200);
-	expect(await response.json()).toMatchObject({ status: 'ok' });
+	expect(await response.json()).toEqual({
+		status: 'ok',
+		problems: [],
+		fetchedAt: FETCH_AT.toISOString(),
+		missingProvinces: 1
+	});
 });

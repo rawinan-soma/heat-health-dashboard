@@ -43,9 +43,9 @@ The scheduled time of a fetch, 06:00 or 18:00 Asia/Bangkok. The retries within t
 _Avoid_: Run time, batch
 
 **Fetch Run**:
-One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok, partial or failed. A Fetch Run with no status is still running or stopped before it could record its result.
+One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok, partial or failed. The status and point count describe the slot's Forecast Set after the attempt: ok when every Point is in it, failed when none is or when the monthly quota stopped the attempt, partial otherwise. A slot has at most four attempts, all within the hour after it, and a retry asks only for the Points the set still lacks. A Fetch Run with no status is still running or stopped before it could record its result.
 _Avoid_: Job, sync
 
 **Forecast Set** (ชุด forecast):
-The forecast hours fetched for one Scheduled Slot, from all its Fetch Runs. A Forecast Set may be shown for 24 hours after it was fetched; the page shows the set of the latest Scheduled Slot within that time.
+The forecast hours fetched for one Scheduled Slot, from all its Fetch Runs. A set is as old as its oldest fetch and may be shown until that fetch is 24 hours old; then it expires as a whole. The page shows the set of the latest Scheduled Slot while it has not expired, and never falls back to an earlier set for the Points it lacks.
 _Avoid_: Batch, snapshot

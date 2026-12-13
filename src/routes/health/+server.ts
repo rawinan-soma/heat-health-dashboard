@@ -1,9 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { latestForecastSet } from '../../lib/server/forecast-set.ts';
+import { loadDashboard } from '../../lib/server/dashboard.ts';
+import { healthOf } from '../../lib/server/health.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = ({ locals }) => {
-	const forecastSet = latestForecastSet(locals.db, locals.now);
-	if (!forecastSet) return json({ status: 'no-forecast' }, { status: 503 });
-	return json({ status: 'ok', fetchedAt: forecastSet.fetchedAt.toISOString() });
+	const { httpStatus, body } = healthOf(loadDashboard(locals.db, locals.now), locals.now());
+	return json(body, { status: httpStatus });
 };

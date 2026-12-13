@@ -1,0 +1,1 @@
+ALTER TABLE `fetch_run` ADD `fetched_points` integer DEFAULT 0 NOT NULL;

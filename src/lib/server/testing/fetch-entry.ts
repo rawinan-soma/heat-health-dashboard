@@ -1,5 +1,4 @@
-import type { Coordinates } from '../fetch/weatherapi.ts';
-import { FAKE_WEATHERAPI_KEY, startFakeWeatherApi, type FakeForecast } from './fake-weatherapi.ts';
+import { FAKE_WEATHERAPI_KEY, startFakeWeatherApi, type Respond } from './fake-weatherapi.ts';
 import { runNode, type ProcessResult } from './spawn.ts';
 
 /**
@@ -9,8 +8,9 @@ import { runNode, type ProcessResult } from './spawn.ts';
  */
 export async function runFetchEntry(options: {
 	databasePath: string;
-	respond?: (at: Coordinates) => FakeForecast;
-	/** Stops the clock of the fetch and the fake at this instant (see clock.ts). */
+	respond?: Respond;
+	/** Stops the clock of the fetch and the fake at this instant (see clock.ts). The fetch's
+	 * waits then move its clock on without real time passing. */
 	now?: Date;
 	env?: Record<string, string>;
 }): Promise<ProcessResult & { requests: number }> {

@@ -7,7 +7,7 @@ let now: () => Date;
 
 export const init: ServerInit = () => {
 	db = openDb(databasePath());
-	now = clockFromEnv();
+	now = clockFromEnv().now;
 };
 
 export const handle: Handle = ({ event, resolve }) => {

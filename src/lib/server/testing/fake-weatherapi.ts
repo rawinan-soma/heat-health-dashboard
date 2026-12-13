@@ -21,7 +21,23 @@ type Sample = { location: Record<string, unknown>; forecastday: SampleDay[] };
 export type FakeForecast =
 	| { kind: 'sample'; tempOffsetC?: number; humidity?: number }
 	| { kind: 'error'; status: number; code: number; message: string }
+	/** HTTP 429, code 2012, with Retry-After in seconds when given. */
+	| { kind: 'rate-limited'; retryAfterS?: number }
 	| { kind: 'malformed' };
+
+/**
+ * Chooses the answer for a Point. `nth` counts the requests for these coordinates to this fake,
+ * from 1, so a Point can fail on its first requests and answer on a later one.
+ */
+export type Respond = (at: Coordinates, nth: number) => FakeForecast;
+
+/** HTTP 403, code 2007: the monthly quota is used up. */
+export const QUOTA_EXCEEDED: FakeForecast = {
+	kind: 'error',
+	status: 403,
+	code: 2007,
+	message: 'API key has exceeded calls per month quota.'
+};
 
 export type FakeRequest = { path: string; at: Coordinates; days: number; keyAccepted: boolean };
 
@@ -36,12 +52,13 @@ export const FAKE_WEATHERAPI_KEY = 'fake-weatherapi-key';
 export async function startFakeWeatherApi(
 	options: {
 		now?: () => Date;
-		respond?: (at: Coordinates) => FakeForecast;
+		respond?: Respond;
 	} = {}
 ): Promise<FakeWeatherApi> {
 	const { now = () => new Date(), respond = (): FakeForecast => ({ kind: 'sample' }) } = options;
 	const sample = JSON.parse(readFileSync(SAMPLE, 'utf8')) as Sample;
 	const requests: FakeRequest[] = [];
+	const asked = new Map<string, number>();
 
 	const server = createServer((req, res) => {
 		const url = new URL(req.url ?? '/', 'http://fake');
@@ -53,8 +70,8 @@ export async function startFakeWeatherApi(
 			keyAccepted: url.searchParams.get('key') === FAKE_WEATHERAPI_KEY
 		};
 		requests.push(request);
-		const send = (status: number, body: unknown) => {
-			res.writeHead(status, { 'content-type': 'application/json' });
+		const send = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+			res.writeHead(status, { 'content-type': 'application/json', ...headers });
 			res.end(typeof body === 'string' ? body : JSON.stringify(body));
 		};
 
@@ -64,9 +81,19 @@ export async function startFakeWeatherApi(
 		if (!request.keyAccepted) {
 			return send(401, { error: { code: 2006, message: 'API key provided is invalid' } });
 		}
-		const answer = respond(request.at);
+		const coordinates = `${lat},${lon}`;
+		const nth = (asked.get(coordinates) ?? 0) + 1;
+		asked.set(coordinates, nth);
+		const answer = respond(request.at, nth);
 		if (answer.kind === 'error') {
 			return send(answer.status, { error: { code: answer.code, message: answer.message } });
+		}
+		if (answer.kind === 'rate-limited') {
+			return send(
+				429,
+				{ error: { code: 2012, message: 'API calls per second exceeded.' } },
+				answer.retryAfterS === undefined ? {} : { 'retry-after': String(answer.retryAfterS) }
+			);
 		}
 		if (answer.kind === 'malformed') return send(200, '{"forecast":');
 		send(200, forecastBody(sample, request, now(), answer));

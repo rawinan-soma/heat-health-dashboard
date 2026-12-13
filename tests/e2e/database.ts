@@ -8,5 +8,21 @@ export const FETCHED_DATABASE_PATH = resolve('.e2e/fetched.db');
 export const FETCHED_PORT = 4174;
 export const FETCHED_URL = `http://127.0.0.1:${FETCHED_PORT}`;
 
-/** The fetch and the server on the fetched database share this stopped clock: 12:00 Asia/Bangkok. */
+/** The servers' stopped clock: 12:00 Asia/Bangkok on 2026-12-13. */
 export const FETCHED_NOW = new Date('2026-12-13T05:00:00Z');
+
+/**
+ * The fetch's clock: 06:01 Asia/Bangkok the same day, one minute into the 06:00 slot. A fetch
+ * makes attempts only within the hour after its slot, so it cannot run at FETCHED_NOW.
+ */
+export const FETCH_AT = new Date('2026-12-12T23:01:00Z');
+
+/**
+ * The global setup fills this database with a fetch at 06:01 Asia/Bangkok the day before, 30
+ * hours before FETCHED_NOW, and its server runs at FETCHED_NOW, so its only Forecast Set has
+ * expired.
+ */
+export const EXPIRED_DATABASE_PATH = resolve('.e2e/expired.db');
+export const EXPIRED_PORT = 4175;
+export const EXPIRED_URL = `http://127.0.0.1:${EXPIRED_PORT}`;
+export const EXPIRED_FETCH_AT = new Date(FETCH_AT.getTime() - 24 * 60 * 60 * 1000);

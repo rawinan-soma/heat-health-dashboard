@@ -15,7 +15,12 @@ import {
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { FakeForecast } from '../../../../src/lib/server/testing/fake-weatherapi.ts';
+import { points, provinces } from '../../../../src/lib/reference/index.ts';
+import {
+	QUOTA_EXCEEDED,
+	type FakeForecast,
+	type Respond
+} from '../../../../src/lib/server/testing/fake-weatherapi.ts';
 import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
 import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
 import { FETCHED_NOW } from '../../../../tests/e2e/database.ts';
@@ -48,12 +53,53 @@ const TITLE = 'ดัชนีความร้อนรายจังหว�
 type Scenario = {
 	description: string;
 	/** What the fake WeatherAPI answers for each Point. null means no fetch runs at launch. */
-	respond: ((at: Coordinates) => FakeForecast) | null;
+	respond: Respond | null;
 	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
 	expectFailure?: boolean;
+	/**
+	 * The fetch's clock when neither --fetch-at nor --at is given. Retries happen only within the
+	 * hour after a Scheduled Slot, so scenarios about retries fetch one minute after 06:00.
+	 */
+	fetchAt?: Date;
 	/** Values the page must show, which the map and tooltip recipes check. */
-	pinned?: { levels: Record<string, string>; tooltip(provCode: string): string };
+	pinned?: { levels: Record<string, string>; tooltip?(provCode: string): string };
 };
+
+/** One minute after the 06:00 Asia/Bangkok slot of 2026-12-13, inside its retry hour. */
+const IN_RETRY_HOUR = new Date('2026-12-12T23:01:00Z');
+
+const SERVER_ERROR: FakeForecast = {
+	kind: 'error',
+	status: 500,
+	code: 0,
+	message: 'Internal application error.'
+};
+
+const pointAt = (at: Coordinates) => points.find((p) => p.lat === at.lat && p.lon === at.lon);
+
+/** The recorded sample for every Point, except `answer` for the Points of the given Provinces. */
+function provincesAnswer(
+	provCodes: string[],
+	answer: (nth: number) => FakeForecast | null
+): Respond {
+	return (at, nth) =>
+		(provCodes.includes(pointAt(at)?.prov_code ?? '') && answer(nth)) || { kind: 'sample' };
+}
+
+/** Pins the listed Provinces as no data, with the no-data tooltip. */
+function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
+	return {
+		levels: Object.fromEntries(provCodes.map((code) => [code, 'no-data'])),
+		tooltip: (code) => `${provinces.find((p) => p.prov_code === code)?.prov_th} ไม่มีข้อมูล`
+	};
+}
+
+const MALFORMED_PROVINCES = ['95', '96'];
+const FIRST_SIX_KHET = points
+	.filter((p) => p.prov_code === '10')
+	.slice(0, 6)
+	.map((p) => p.dist_code);
+const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
 
 const scenarios: Record<string, Scenario> = {
 	e2e: {
@@ -72,14 +118,65 @@ const scenarios: Record<string, Scenario> = {
 		respond: () => ({ kind: 'sample' })
 	},
 	'all-fail': {
-		description: 'every Point answers HTTP 500, so the Fetch Run is failed and stores nothing',
-		respond: () => ({
-			kind: 'error',
-			status: 500,
-			code: 0,
-			message: 'Internal application error.'
-		}),
-		expectFailure: true
+		description:
+			'every Point answers HTTP 500 on every attempt, so the slot ends failed with nothing stored',
+		respond: () => SERVER_ERROR,
+		expectFailure: true,
+		fetchAt: IN_RETRY_HOUR
+	},
+	retry: {
+		description:
+			'Phitsanulok answers HTTP 500 twice, so attempts 1 and 2 are partial and attempt 3 completes the set',
+		respond: provincesAnswer(['65'], (nth) => (nth <= 2 ? SERVER_ERROR : null)),
+		fetchAt: IN_RETRY_HOUR
+	},
+	'rate-limit': {
+		description:
+			'Phitsanulok and Chiang Mai answer HTTP 429 with Retry-After 2 once, then the sample: one ok attempt',
+		respond: provincesAnswer(['65', '50'], (nth) =>
+			nth === 1 ? { kind: 'rate-limited', retryAfterS: 2 } : null
+		)
+	},
+	'rate-limit-stop': {
+		description:
+			'six Bangkok khet answer HTTP 429 with Retry-After 1 on their first request, so attempt 1 stops at the sixth 429 and attempt 2 completes the set',
+		respond: (at, nth) =>
+			nth === 1 && FIRST_SIX_KHET.includes(pointAt(at)?.dist_code ?? '')
+				? { kind: 'rate-limited', retryAfterS: 1 }
+				: { kind: 'sample' },
+		fetchAt: IN_RETRY_HOUR
+	},
+	quota: {
+		description:
+			'every Point answers HTTP 403 code 2007, so the first request stops the attempt and no retry follows',
+		respond: () => QUOTA_EXCEEDED,
+		expectFailure: true,
+		fetchAt: IN_RETRY_HOUR
+	},
+	malformed: {
+		description:
+			'Yala and Narathiwat answer a malformed body on every attempt, so four partial attempts and two Provinces with no data',
+		respond: provincesAnswer(MALFORMED_PROVINCES, () => ({ kind: 'malformed' })),
+		fetchAt: IN_RETRY_HOUR,
+		pinned: pinnedNoData(MALFORMED_PROVINCES)
+	},
+	'many-missing': {
+		description: '11 Provinces answer HTTP 500, one more than /health allows',
+		respond: provincesAnswer(MANY_MISSING_PROVINCES, () => SERVER_ERROR),
+		pinned: pinnedNoData(MANY_MISSING_PROVINCES)
+	},
+	'chiang-mai-missing': {
+		description:
+			'only Chiang Mai answers HTTP 500, for a later partial set that must not fall back to the earlier one',
+		respond: provincesAnswer(['50'], () => SERVER_ERROR),
+		pinned: {
+			levels: { '50': 'no-data', '96': 'warning' },
+			tooltip: (code) => {
+				if (code === '50') return pinnedNoData(['50']).tooltip!(code);
+				const { heatIndex, maxTemp } = expectedProvinces['65'];
+				return `นราธิวาส ดัชนีความร้อน ${heatIndex} °C ระดับ เตือนภัย อุณหภูมิสูงสุด ${maxTemp} °C`;
+			}
+		}
 	},
 	empty: { description: 'no fetch at all, as on a first deploy', respond: null }
 };
@@ -92,6 +189,7 @@ type Run = {
 	pid: number | null;
 	/** The server's stopped clock (FIXED_NOW), or null when it runs on the real clock. */
 	now: string | null;
+	/** The scenario of the latest fetch, whose pinned values the recipes check. */
 	scenario: string;
 	revision: { commit: string; dirty: boolean };
 	fetches: number;
@@ -182,6 +280,7 @@ async function runFetch(run: Run, scenario: string, at: Date | undefined) {
 	if (!respond) return null;
 	const result = await runFetchEntry({ databasePath: paths(run.dir).db, respond, now: at });
 	run.fetches += 1;
+	run.scenario = scenario;
 	writeRun(run);
 	const log = join(paths(run.dir).evidence, `fetch-${run.fetches}.log`);
 	writeFileSync(
@@ -212,7 +311,8 @@ async function launch(args: string[]) {
 	if (existsSync(dir)) fail(`run ${id} exists; stop it or pick another --run`);
 	const scenario = scenarioOf(values.scenario, 'e2e');
 	const now = values['live-clock'] ? null : (instant(values.now, '--now') ?? FETCHED_NOW);
-	const fetchAt = instant(values['fetch-at'], '--fetch-at') ?? now ?? undefined;
+	const fetchAt =
+		instant(values['fetch-at'], '--fetch-at') ?? scenarios[scenario].fetchAt ?? now ?? undefined;
 
 	if (!values['no-build']) {
 		const build = spawnSync('pnpm', ['build'], {
@@ -270,7 +370,10 @@ async function fetchAgain(args: string[]) {
 	const run = readRun(values.run);
 	const scenario = scenarioOf(values.scenario, run.scenario);
 	if (!scenarios[scenario].respond) fail(`scenario ${scenario} has no fetch`);
-	const at = instant(values.at, '--at') ?? (run.now ? new Date(run.now) : undefined);
+	const at =
+		instant(values.at, '--at') ??
+		scenarios[scenario].fetchAt ??
+		(run.now ? new Date(run.now) : undefined);
 	console.log(JSON.stringify(await runFetch(run, scenario, at), null, '\t'));
 }
 
@@ -305,7 +408,7 @@ async function doctor(args: string[]) {
 		const sqlite = new Database(paths(run.dir).db, { readonly: true });
 		const rows = sqlite
 			.prepare(
-				'SELECT id, attempt, status, forecast_points, scheduled_slot FROM fetch_run ORDER BY id'
+				'SELECT id, attempt, status, forecast_points, fetched_points, scheduled_slot, started_at, error FROM fetch_run ORDER BY id'
 			)
 			.all();
 		sqlite.close();
@@ -396,7 +499,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			const tooltip = page.getByRole('tooltip');
 			await tooltip.waitFor();
 			const text = (await tooltip.innerText()).replace(/\s+/g, ' ').trim();
-			const expected = pinned && code in pinned.levels ? pinned.tooltip(code) : undefined;
+			const expected = pinned && code in pinned.levels ? pinned.tooltip?.(code) : undefined;
 			await page.locator('figure.map').screenshot({ path: join(out, `tooltip-${code}.png`) });
 			tooltips.push({ code, text, expected, ok: expected === undefined || text === expected });
 		}

@@ -1,0 +1,125 @@
+---
+name: forecast-lifecycle
+description: Exhaustive checks of heat-health-dashboard's forecast lifecycle on the real code. They run the real fetch job (runFetchJob, runFetch and the retry, 429 and 403 policy) under every WeatherAPI answer and every order of one or two jobs on a slot; the real read model (loadDashboard, its cache, latestForecastSet and healthOf) in every data state at every instant a rule turns; and the page reading SQLite while the fetch job commits between any two of its statements. Use when a change touches src/lib/server/fetch/policy.ts, run-fetch.ts, forecast-set.ts, dashboard.ts, health.ts, db/client.ts or the forecast_hour and fetch_run tables, or when asked whether the slot can get more than 4 attempts, whether an expired forecast can show, whether the cache can go stale, what the page and /health show in a data state, or whether the page can see a half-written fetch.
+---
+
+# Forecast lifecycle
+
+## What it promises
+
+The fetch job (#18) fetches each Scheduled Slot (06:00 and 18:00 Asia/Bangkok) in at most four attempts, each started within the hour after the slot and 15 minutes after the previous attempt ended (`mayStartAttempt`, `nextAttemptAt` in `src/lib/server/fetch/policy.ts`). A retry asks only for the Points the slot's Forecast Set lacks. Requests start at most 10 a second (`requestDelayMs`). A 429 waits as Retry-After says, 1 s when it is missing, at most 5 times per attempt and never longer than 60 s; otherwise the attempt stops and leaves the rest to the next one (`nextPointStep`). A 403 code 2007 stops the attempt and the slot. Each attempt records `ok`, `partial` or `failed` for the set after it (`attemptStatus`), and its transaction deletes every expired set (`runFetch` in `run-fetch.ts`).
+
+The read model (`src/lib/server/dashboard.ts`, `forecast-set.ts`) shows the set of the latest slot whose oldest fetch is at most 24 hours old (`forecastExpiry` is the last instant it may show). A partial set shows its missing Provinces as no data and never falls back to an older set. The fetch-failed banner shows only when no set is left. The cache (`cacheHolds`) holds while no Fetch Run has finished, the day is the same and the set has not expired. `/health` (`src/lib/server/health.ts`) answers 503 when there is no set, the set is over 13 hours old, or more than 10 Provinces have no reading.
+
+The web process and the fetch job share one SQLite file in WAL mode, each on its own connection (`openDb` in `src/lib/server/db/client.ts`).
+
+The harm if this breaks: the job spends the monthly WeatherAPI quota on extra attempts or requests, the page shows a forecast past the WeatherAPI terms, a Province shows another slot's reading, the banner or `/health` lies about the data, or the page shows a state that never existed.
+
+## What the checks prove
+
+All checks run the real code on real SQLite (better-sqlite3), on a virtual clock. They never call WeatherAPI: the fetch job gets a fake `WeatherApi` object whose answers the explorer picks.
+
+`src/lib/server/schedules/slot-attempts.schedules.test.ts` runs the real `runFetchJob` through `slot-sim.ts`. The Point list is cut to two Points with `vi.mock`, so every path stays short; the job treats the list as data. For every path:
+
+1. **One job, any answers.** The job starts at slot + 0, 30 min, 59 min 59 s, 60 min, 2 h or slot − 1 min, and every request answers a forecast or HTTP 500. 41 paths.
+2. **One job, every answer kind.** In attempt 1 every request answers a forecast, HTTP 500, 403 code 2007, 429 without Retry-After or 429 with Retry-After 61 s; retries answer a forecast, HTTP 500 or 403. 2257 paths.
+3. **A second job after the first ended.** The timer's job at slot + 0 and a restart or late manual run at slot + 59 min, by which time the first job is always done. The second job finds the attempts already made. 25 paths.
+4. **The 429 rule at its bounds.** `nextPointStep` for Retry-After missing, 0, 1, 999, 1000, 59 999, 60 000, 60 001 ms and one hour, with 0 to 7 earlier waits.
+
+Rules checked on checks 1 to 3 (on 3, the per-slot rules and each job's own rules): at most 4 attempts, numbered 1 to n; each starts in [slot, slot + 1 h) and records a result; a retry starts at least 15 min after the job's previous attempt ended and never after `ok` or a quota stop; requests are at least 100 ms apart; a 429 is either waited on (at most a minute, at least its Retry-After, at most 5 times per attempt) or ends the attempt as a rate-limit stop; nothing is asked after a 403; the status is `failed` after a quota stop or with no Point, `ok` with every Point, `partial` otherwise; the set holds exactly the Points that got a forecast; a job stops only after `ok`, a quota stop, attempt 4, or when the next retry would start past the hour; a retry never asks for a Point already in the set.
+
+`src/lib/server/schedules/data-state.schedules.test.ts` checks `loadDashboard` and `healthOf` against `data-state.ts`, a second statement of the rules written from #14 and #18 that reads the rows with plain SQL and shares no code with the read model except `heatIndexC` and the reference data.
+
+5. **Every data state.** Three slots (2026-04-13 18:00, 04-14 06:00 and 18:00 Asia/Bangkok), each with no set, a complete set, 10 or 11 Provinces missing, or a set completed by a retry 30 min later: 125 states. Each is checked on one connection, so the cache carries over, at every instant a rule turns: each set's fetch + 13 h and + 13 h 1 s, + 24 h, + 24 h 1 ms, 500 ms and 1 s, Bangkok midnight − 1 ms and 0, and the newest fetch and 12 h later. 1900 checks.
+6. **An attempt finishes between two requests.** From each of the 125 states, an attempt for the latest slot or a later one writes a complete set or one with 11 Provinces missing, or a retry fills the missing Provinces, together with its finished Fetch Run and the delete of expired sets. The page is checked at the instant before, right after and the next instant. 5320 checks.
+
+`src/lib/server/schedules/reader-writer.schedules.test.ts` runs the real `runFetchJob` in a worker thread (`writer-worker.ts`) on its own connection to a WAL file, and the real `loadDashboard` on another connection in the test's thread. Before each statement the page runs, the explorer decides whether the fetch job commits its next transaction first.
+
+7. **Committed states only.** Each response equals what the rules give for some state committed during that request, and `/health` agrees with it. After the job ends, one more request must show the final state, so no cache may keep an older one. Scenario: a complete set from 12 h earlier, an attempt that gets every other Point, and a retry that gets the rest; the page asks at slot + 1 min and slot + 20 min. 355 paths.
+
+Bounds and assumptions: two Points in the slot checks (126 in the others); at most two jobs; requests take no time; a job runs alone between two of its waits, which matches the code because SQLite calls are synchronous; the web process's clock is fixed per request and separate from the job's clock.
+
+## Known findings
+
+Each is pinned by a test named `(known finding)` that passes while the bug is there. When the code is fixed, that test fails: turn it into a test that the rule holds, and remove the finding here.
+
+- **Two jobs on one slot make a fifth attempt.** A manual `docker compose run --rm fetch` while the timer's job waits between attempts (133 paths, 81 of them break the cap). Both jobs check the cap against their own last attempt, and `startRun` numbers the attempt from the count it reads later. Path: the timer job's attempt 1 at slot + 0 gets 1101 and not 1201 (`partial`); a manual job at slot + 5 min records attempt 2 (fails); the timer job records attempt 3 at slot + 15 min (fails); the manual job records attempt 4 at slot + 20 min (fails); the timer job checks attempt 3 + 1 = 4, passes, and records attempt 5 at slot + 30 min, which asks WeatherAPI again.
+- **A set shows up to 999 ms past its expiry.** `setFetchedSince` compares whole seconds, so at `forecastExpiry` + 1 ms to + 999 ms the page and `/health` still show the set. 248 of the 1900 checks in check 5 hit it.
+- **The page can show an expired set with every Province missing.** `latestForecastSet` and `dailyMaxByPoint` run as two statements without a transaction. Path: the only set was fetched at 2026-04-12 23:00:07 UTC; the job for the next slot starts at 2026-04-13 23:00; the page asks at 23:00:05, reads the run count and picks that set; the job commits its start and its finish at 23:00:12.6, which deletes the set as expired and adds the new one; the page reads the hours and finds none. The response shows the old set's time, 77 Provinces with no data and no banner, and `/health` answers 503 once. The next request computes again.
+
+## Run it
+
+```sh
+TZ=UTC pnpm vitest --run src/lib/server/schedules --reporter=verbose
+```
+
+It is part of `pnpm test`, so CI runs it in the `check` job with no extra setup. It needs nothing but `pnpm install`: no Java, no database server, no network. It takes about 25 s of CPU, split over the test files that vitest runs in parallel. Each test prints its path or check count and, for a known finding, the shortest path, for example `one job, every answer kind: 2257 paths`.
+
+A failure prints the rule it broke and the path, in the code's words:
+
+```
+the slot has 5 attempts, more than 4
+path:
+  1. a manual job starts at slot + 5 min
+  2. timer job attempt 1 at slot + 0 min: 1101 answers a forecast
+  ...
+```
+
+The attempt numbers in a path are each job's own count; the rule messages use the slot's recorded `attempt`.
+
+## Tell a real bug from a modeling error
+
+Replay the path by hand in the code it names before you believe it. It is a modeling error when the path needs something production cannot do: a WeatherAPI answer the client in `weatherapi.ts` never returns, a request that takes time when the check assumes none, or a rule in `data-state.ts` that #14 or #18 does not say. Fix the check, then run the mutants. It is a real bug when every step is something the real job, the real page or SQLite can do. Report it with the path; do not weaken the rule until it passes, and do not change product code in the same change unless asked.
+
+A changed path count is not a failure, but look at why: a count that falls a lot can mean the scenario stopped exploring.
+
+## Show the checks can fail
+
+Run this after any change to the checks or to the covered code:
+
+```sh
+node .claude/skills/forecast-lifecycle/scripts/mutants.mjs
+```
+
+It breaks the real code one way at a time, runs the check that guards it, and restores the file. Every line must read `KILLED`: the check failed with the message of the rule that mutant breaks. `WRONG` means it failed for another reason, `SURVIVED` that it passed, `ERROR` that it did not run, and `MISSING` that the code no longer has the text the mutant edits: update the mutant to the new code. It refuses to start while a covered file has uncommitted changes, restores the file on Ctrl-C, and fails if a covered file still differs from HEAD at the end. The seventeen mutants: the cap lets a fifth attempt start, an attempt may start at exactly slot + 1 h, a quota stop leaves the slot to its retries, a retry starts after 14 min, an attempt waits on 429 a sixth time, a Retry-After of exactly 60 s stops the attempt, requests start 20 a second, an attempt keeps asking after 403, a retry asks again for Points in the set, a quota-stopped attempt counts as partial, a set expires at fetch + 24 h instead of after it, a retry makes the set as new as its newest fetch, the cache ignores finished runs, the cache ignores expiry, the cache counts finished runs after computing, `/health` calls a set stale at exactly 13 h, and `/health` fails with exactly 10 Provinces missing. It takes about four minutes. The `--silent=true` flag keeps the paths that known-finding tests print out of the output, so they never count as the expected failure.
+
+## How it works
+
+`explore.ts` runs a scenario again and again; each run takes the next path through the scenario's `choose` calls, depth first, until every path has run. A failing run is reported as its path. With `collect` it keeps going and returns the shortest failing path, which the known-finding tests use.
+
+`slot-sim.ts` gives each job a `Clock` and a `WeatherApi` that block on the simulator. When every running job is blocked, the simulator moves the virtual clock to the earliest wake-up; if two jobs are due at the same instant, the explorer picks the order. A request is due at once and its answer is a choice.
+
+The reader-writer check stops the page before every better-sqlite3 statement on the page's connection, by wrapping `Statement.prototype.all`, `get`, `run` and `iterate` in the test thread. The fetch job runs in `writer-worker.ts`, which wraps its drizzle `db.transaction` so that after each commit the worker waits on shared memory (`writer-protocol.ts`) until the test lets it go on. The test waits with `Atomics.wait` too, so exactly one side runs at a time.
+
+TLA+ would need Java and a model written by hand beside the code. These checks run on the code itself and need only the repo's own npm tools, so CI runs them on every push.
+
+## Not covered
+
+- The HTTP client in `weatherapi.ts` (parsing, Retry-After in HTTP-date form): `weatherapi.test.ts` and `run-fetch.test.ts` cover it with the fake server.
+- The 10-a-second limit across two jobs: the account limit is shared, and the check holds each job to it alone.
+- A job killed mid-attempt (its `fetch_run` row keeps a null status), real time drift between `nextAttemptAt` and the wake-up, two web processes, contention between two writers on `busy_timeout`, and the migrations at start (`db/client.test.ts`).
+- The page's HTML and the map: the `verify` skill and the e2e tests drive them.
+
+## Coverage record
+
+Last confirmed against the code at commit `cb1df8884bb5e7b4dd2ab9dd126be0dd4842b6bb` (dev after #18, PR #30). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+
+| Code                                          | Functions                                                                                             | Checks                          |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `src/lib/server/fetch/policy.ts`              | `nextPointStep`, `requestDelayMs`, `attemptStatus`, `mayStartAttempt`, `nextAttemptAt`, the constants | 1, 2, 3                         |
+| `src/lib/server/fetch/run-fetch.ts`           | `runFetchJob`, `runFetch`, `startRun`, `attemptsOf`, `pointsInSet`, `expiredSets`                     | 1, 2, 6, known finding 1        |
+| `src/lib/server/forecast-set.ts`              | `forecastExpiry`, `forecastCutoff`, `latestForecastSet`, `setFetchedSince`                            | 4, 5, 6, known findings 2 and 3 |
+| `src/lib/server/dashboard.ts`                 | `cacheHolds`, `loadDashboard`, `computeDashboard`, `provinceReading`, `dailyMaxByPoint`               | 4, 5, 6, known finding 3        |
+| `src/lib/server/health.ts`                    | `healthOf`, `MAX_SET_AGE_MS`, `MAX_MISSING_PROVINCES`                                                 | 4, 5, 6                         |
+| `src/lib/server/db/client.ts`, `db/schema.ts` | `openDb` (WAL), `forecast_hour`, `fetch_run`                                                          | 6                               |
+
+## Extending it as #19 to #24 land
+
+- **#19 National Heat Index cards and N forecast days.** Add the national average and the forecast-day cards to `expectedDashboard` from the ticket: the mean of the unrounded Province Heat Index over the Provinces with a reading, rounded after, and one card per configured day from the shown set only. The seeds in `data-state.ts` already hold three days per set; add a state where a later day is missing from the latest set. Add mutants that round before averaging and that count a missing Province as zero.
+- **#20 History.** The fetch job will request yesterday's history for Points not yet complete, drop answers under 24 hours, and append to `history_hour`. In `slot-sim.ts`, give the fake a `history` method whose answers are choices (complete, short, failed), and check: only incomplete Points are asked, a short answer writes nothing, a rerun writes no duplicate (the key is `(point_id, time_epoch)`), and the expiry delete never touches history. `cacheHolds` assumes every data write happens in the transaction that finishes a Fetch Run; in the reader-writer check, make the worker record which transaction writes `history_hour` and assert it is a finishing one. Add the 5-day trend to `expectedDashboard`: history only, no point for a day without it, never forecast.
+- **#21 Dangerous Provinces and map interaction.** The lists are a function of the readings: add them to `expectedDashboard` and make sure the seeds reach every Risk Level, including an empty level. The map interaction is UI, for `verify` and e2e.
+- **#22 Design system.** No state logic; nothing to add here.
+- **#23 Deploy, systemd timer and backup.** The timer runs `docker compose run --rm fetch`, and systemd does not start a unit that is still running, but a manual run can overlap it: known finding 1 is then live. Fix it before the runbook documents manual runs, and turn its test into a passing rule. For `sqlite3 .backup` while the page reads and the job writes, add a third connection to the reader-writer check that copies the database between any two commits, and assert the copy opens and equals a committed state.
+- **#24 CI gates.** No state logic. These checks add about 25 s of CPU to `pnpm test` in the `check` job; if the gates push that job near its 20-minute timeout, move `src/lib/server/schedules` to a job of its own rather than cutting scenarios.
+
+When a rule is added, also add a mutant that breaks it, and run `node .claude/skills/forecast-lifecycle/scripts/mutants.mjs` to see it killed. To bring the checks back in line after changes that did not recheck them, use `/maintain-formal-verification-skill`.

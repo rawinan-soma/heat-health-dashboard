@@ -58,7 +58,7 @@
 			<div class="tooltip" role="tooltip" style:left="{active.x}px" style:top="{active.y}px">
 				<strong>{activeProvince.name}</strong>
 				{#if reading}
-					<span>ดัชนีความร้อน {reading.heatIndex.toFixed(1)} °C</span>
+					<span>ดัชนีความร้อน {reading.provinceHeatIndex.toFixed(1)} °C</span>
 					<span>ระดับ {mapLevelStyle[mapLevelOf(reading)].label}</span>
 					<span>อุณหภูมิสูงสุด {reading.maxTempC.toFixed(1)} °C</span>
 				{:else}

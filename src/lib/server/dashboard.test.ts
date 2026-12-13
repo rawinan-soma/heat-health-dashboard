@@ -71,11 +71,11 @@ describe('loadDashboard', () => {
 		).toEqual({
 			provCode: '65',
 			name: 'พิษณุโลก',
-			reading: { heatIndex: 46.8, riskLevel: 'danger', maxTempC: 35 }
+			reading: { provinceHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 35 }
 		});
 	});
 
-	it('gives Bangkok the highest Daily Max Heat Index of its 50 khet', () => {
+	it('gives Bangkok the highest Daily Max Heat Index of its 50 khet, with that khet’s temperature', () => {
 		const db = openDb(tempDbPath());
 		seed(db, [
 			...bangkokKhet.map((pointId) => ({ pointId, day: today, hour: 13, tempC: 30, humidity: 70 })),
@@ -88,9 +88,9 @@ describe('loadDashboard', () => {
 				'10'
 			)?.reading
 		).toEqual({
-			heatIndex: 59.5,
+			provinceHeatIndex: 59.5,
 			riskLevel: 'extreme-danger',
-			maxTempC: 36.5
+			maxTempC: 35.8
 		});
 	});
 
@@ -99,7 +99,7 @@ describe('loadDashboard', () => {
 		seed(db, [{ pointId: CHIANG_MAI, day: today, hour: 14, tempC: 25, humidity: 50 }]);
 		const dashboard = loadDashboard(db, () => now);
 		expect(province(dashboard, '50')?.reading).toEqual({
-			heatIndex: 24.9,
+			provinceHeatIndex: 24.9,
 			riskLevel: null,
 			maxTempC: 25
 		});
@@ -116,7 +116,7 @@ describe('loadDashboard', () => {
 		]);
 		const dashboard = loadDashboard(db, () => lateEvening);
 		expect(dashboard.today).toBe('2026-12-14');
-		expect(province(dashboard, '96')?.reading?.heatIndex).toBe(29.4);
+		expect(province(dashboard, '96')?.reading?.provinceHeatIndex).toBe(29.4);
 	});
 
 	it('leaves out the hours of other days', () => {

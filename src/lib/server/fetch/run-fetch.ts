@@ -2,10 +2,8 @@ import { count, eq, sql } from 'drizzle-orm';
 import { points, type Point } from '../../reference/index.ts';
 import { dateBkk } from '../bangkok-time.ts';
 import type { Db } from '../db/client.ts';
-import { fetchRun, forecastHour } from '../db/schema.ts';
+import { fetchRun, forecastHour, type FetchRunStatus } from '../db/schema.ts';
 import type { ForecastHour, WeatherApi } from './weatherapi.ts';
-
-export type FetchRunStatus = 'ok' | 'partial' | 'failed';
 
 export type FetchRunResult = {
 	id: number;

@@ -10,14 +10,21 @@ import { runNode, type ProcessResult } from './spawn.ts';
 export async function runFetchEntry(options: {
 	databasePath: string;
 	respond?: (at: Coordinates) => FakeForecast;
+	/** Stops the clock of the fetch and the fake at this instant (see clock.ts). */
+	now?: Date;
 	env?: Record<string, string>;
 }): Promise<ProcessResult & { requests: number }> {
-	const fake = await startFakeWeatherApi({ respond: options.respond });
+	const { now } = options;
+	const fake = await startFakeWeatherApi({
+		respond: options.respond,
+		now: now ? () => now : undefined
+	});
 	try {
 		const result = await runNode(['src/lib/server/fetch/main.ts'], {
 			DATABASE_PATH: options.databasePath,
 			WEATHERAPI_KEY: FAKE_WEATHERAPI_KEY,
 			WEATHERAPI_BASE_URL: fake.baseUrl,
+			...(now ? { FIXED_NOW: now.toISOString() } : {}),
 			...options.env
 		});
 		return { ...result, requests: fake.requests.length };

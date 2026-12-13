@@ -1,15 +1,17 @@
 import { scheduledSlotAt } from '../bangkok-time.ts';
 import { databasePath, openDb } from '../db/client.ts';
 import { runFetch } from './run-fetch.ts';
-import { createWeatherApi, WEATHERAPI_BASE_URL } from './weatherapi.ts';
+import { clockFromEnv } from '../clock.ts';
+import { createWeatherApi } from './weatherapi.ts';
 
 const DEFAULT_FORECAST_DAYS = 2;
+const WEATHERAPI_BASE_URL = 'https://api.weatherapi.com/v1';
 
 const db = openDb(databasePath());
 const key = process.env.WEATHERAPI_KEY;
 if (!key) throw new Error('WEATHERAPI_KEY is not set');
 
-const now = () => new Date();
+const now = clockFromEnv();
 const result = await runFetch({
 	db,
 	weatherApi: createWeatherApi({

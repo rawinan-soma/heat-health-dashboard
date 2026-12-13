@@ -46,6 +46,11 @@ export const historyHour = sqliteTable(
 	]
 );
 
+export const FETCH_RUN_STATUSES = ['ok', 'partial', 'failed'] as const;
+export type FetchRunStatus = (typeof FETCH_RUN_STATUSES)[number];
+/** The statuses of a Fetch Run that stored forecast hours. */
+export const SUCCESSFUL_FETCH_RUN: FetchRunStatus[] = ['ok', 'partial'];
+
 /**
  * One attempt of the fetch job for a scheduled slot. The job writes the row when the attempt starts
  * and sets `status` when it ends, so a null status means the attempt is still running or died
@@ -59,7 +64,7 @@ export const fetchRun = sqliteTable(
 		attempt: integer('attempt').notNull(),
 		startedAt: integer('started_at', { mode: 'timestamp' }).notNull(),
 		finishedAt: integer('finished_at', { mode: 'timestamp' }),
-		status: text('status', { enum: ['ok', 'partial', 'failed'] }),
+		status: text('status', { enum: FETCH_RUN_STATUSES }),
 		forecastPoints: integer('forecast_points').notNull().default(0),
 		historyPoints: integer('history_points').notNull().default(0),
 		error: text('error')

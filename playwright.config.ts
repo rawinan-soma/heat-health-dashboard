@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import {
 	E2E_DATABASE_PATH,
 	FETCHED_DATABASE_PATH,
+	FETCHED_NOW,
 	FETCHED_PORT,
 	FETCHED_URL
 } from './tests/e2e/database.ts';
@@ -41,7 +42,12 @@ export default defineConfig({
 		{
 			command: 'node build',
 			url: `${FETCHED_URL}/`,
-			env: { HOST: '127.0.0.1', PORT: String(FETCHED_PORT), DATABASE_PATH: FETCHED_DATABASE_PATH },
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(FETCHED_PORT),
+				DATABASE_PATH: FETCHED_DATABASE_PATH,
+				FIXED_NOW: FETCHED_NOW.toISOString()
+			},
 			timeout: 60_000,
 			stdout: 'ignore',
 			stderr: 'pipe'

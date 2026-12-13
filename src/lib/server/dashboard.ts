@@ -9,14 +9,15 @@ import {
 import { provinces } from '../reference/index.ts';
 import { dateBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
-import { fetchRun, forecastHour } from './db/schema.ts';
+import { fetchRun, forecastHour, SUCCESSFUL_FETCH_RUN } from './db/schema.ts';
 import { latestForecastSet, type ForecastSet } from './forecast-set.ts';
 
 /** Today's values of a Province. A Province with no forecast hour today has no reading. */
 export type ProvinceReading = {
-	heatIndex: RoundedHeatIndex;
+	provinceHeatIndex: RoundedHeatIndex;
 	/** null below 27.0 °C: the Province is normal. */
 	riskLevel: RiskLevel | null;
+	/** The highest temperature today at the Point that gives the Province Heat Index. */
 	maxTempC: number;
 };
 
@@ -61,7 +62,7 @@ function latestSuccessfulRunId(db: Db): number | null {
 	const [row] = db
 		.select({ id: fetchRun.id })
 		.from(fetchRun)
-		.where(inArray(fetchRun.status, ['ok', 'partial']))
+		.where(inArray(fetchRun.status, SUCCESSFUL_FETCH_RUN))
 		.orderBy(desc(fetchRun.id))
 		.limit(1)
 		.all();
@@ -88,13 +89,18 @@ function computeDashboard(db: Db, today: string, forecastSet: ForecastSet | null
 	};
 }
 
-/** The Province Heat Index is the highest Daily Max Heat Index of its Points (50 for Bangkok). */
+/**
+ * The Province Heat Index is the highest Daily Max Heat Index of its Points (50 for Bangkok). The
+ * temperature shown with it comes from that same Point, so Bangkok's tooltip never pairs one
+ * khet's Heat Index with another khet's temperature.
+ */
 function provinceReading(days: PointDay[]): ProvinceReading {
-	const heatIndex = roundHeatIndex(Math.max(...days.map((day) => day.dailyMaxHeatIndex)));
+	const hottest = days.reduce((a, b) => (b.dailyMaxHeatIndex > a.dailyMaxHeatIndex ? b : a));
+	const provinceHeatIndex = roundHeatIndex(hottest.dailyMaxHeatIndex);
 	return {
-		heatIndex,
-		riskLevel: riskLevel(heatIndex),
-		maxTempC: Math.max(...days.map((day) => day.maxTempC))
+		provinceHeatIndex,
+		riskLevel: riskLevel(provinceHeatIndex),
+		maxTempC: hottest.maxTempC
 	};
 }
 

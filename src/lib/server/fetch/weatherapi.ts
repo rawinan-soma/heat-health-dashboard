@@ -20,25 +20,19 @@ export interface WeatherApi {
 }
 
 export class WeatherApiError extends Error {
-	readonly status: number | null;
-	readonly code: number | null;
-
-	constructor(message: string, status: number | null = null, code: number | null = null) {
-		super(message);
-		this.name = 'WeatherApiError';
-		this.status = status;
-		this.code = code;
-	}
+	name = 'WeatherApiError';
 }
 
-export const WEATHERAPI_BASE_URL = 'https://api.weatherapi.com/v1';
-
+/**
+ * `baseUrl` has no default, so a test that forgets it cannot reach the real API: only the fetch
+ * entry names the real host.
+ */
 export function createWeatherApi(options: {
 	key: string;
-	baseUrl?: string;
+	baseUrl: string;
 	fetch?: typeof globalThis.fetch;
 }): WeatherApi {
-	const { key, baseUrl = WEATHERAPI_BASE_URL, fetch = globalThis.fetch } = options;
+	const { key, baseUrl, fetch = globalThis.fetch } = options;
 	return {
 		async forecast(at, days) {
 			const url = new URL(`${baseUrl}/forecast.json`);
@@ -59,9 +53,7 @@ export function createWeatherApi(options: {
 			if (!response.ok) {
 				const { code, message } = providerError(body);
 				throw new WeatherApiError(
-					`HTTP ${response.status}${code === null ? '' : ` code ${code}`}${message ? `: ${message}` : ''}`,
-					response.status,
-					code
+					`HTTP ${response.status}${code === null ? '' : ` code ${code}`}${message ? `: ${message}` : ''}`
 				);
 			}
 			return parseForecastHours(body);

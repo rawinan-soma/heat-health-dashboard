@@ -33,7 +33,7 @@ _Avoid_: National max, country heat index
 ### Risk
 
 **Risk Level** (ระดับความเสี่ยง):
-The Department of Health category a Province Heat Index falls into: เฝ้าระวัง (27.0–32.9), เตือนภัย (33.0–41.9), อันตราย (42.0–51.9), อันตรายมาก (≥ 52.0). Below 27.0 has no Risk Level. Classified on the Province Heat Index rounded to one decimal place.
+The Department of Health category a Province Heat Index falls into: เฝ้าระวัง (27.0–32.9), เตือนภัย (33.0–41.9), อันตราย (42.0–51.9), อันตรายมาก (≥ 52.0). Below 27.0 has no Risk Level and the Province is shown as normal (ปกติ). Classified on the Province Heat Index rounded to one decimal place.
 _Avoid_: Alert level, severity, danger level
 
 ### Fetching

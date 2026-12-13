@@ -1,0 +1,37 @@
+# heat-health-dashboard verification map
+
+This directory is the maintained source for verifying what a user of heat-health-dashboard can see and do. Read this index before driving the app, then use the matching feature file as the recipe. `C` below stands for `./.claude/skills/verify/scripts/control.ts`, run from the repository root.
+
+## Baseline preconditions
+
+- A run launched with `C launch --run <id>` (scenario `e2e`, clock 2026-12-13 12:00 Asia/Bangkok).
+- `C doctor --run <id>` passes and shows one `fetch_run` row, `partial` with 125 points.
+- Never drive an instance this verification did not launch.
+- The real WeatherAPI is never called. All data comes from the fake.
+
+## Driving conventions
+
+- Start every recipe from the baseline unless its preconditions name another scenario or clock.
+- Prefer roles and accessible names (`role=alert`, `role=tooltip`, the list named `ระดับความเสี่ยง`) and the map's `data-prov-code` and `data-level` attributes over coordinates.
+- Run browser actions through `C drive <recipe>`. Use `--browser firefox` for a second engine. WebKit cannot start on this machine.
+- Run another fetch through `C fetch --run <id>`, never through `pnpm fetch`.
+
+## Proof and skip reporting
+
+- Capture the user action and the resulting state: the screenshot after the click, not only the first load.
+- UI proof is the recipe's `result.json` and its screenshot, plus an ARIA snapshot for page structure.
+- Data proof pairs what the page shows with the `fetch_run` rows `C doctor` prints and the `fetch-<n>.log`.
+- Record the run id, recipe, browser and viewport with every artifact.
+- Do not report a journey as verified through another entry point than the one it names.
+
+## Feature entry contract
+
+Each feature file starts with an H1 title and one paragraph describing the user-visible behavior. It then has four H2 sections in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with control.ts` (starting with `Preconditions:`), and `Gotchas`.
+
+## Features
+
+- [Risk Level map](./province-map.md) covers the 77 coloured Provinces and the legend.
+- [Province tooltip](./province-tooltip.md) covers the tooltip a click or tap on a Province opens.
+- [No-data banner](./no-data-banner.md) covers the page with no Forecast Set to show.
+- [Health endpoint](./health.md) covers `/health` for uptime monitoring.
+- [Fetch job](./fetch-job.md) covers the scheduled fetch that fills the database.

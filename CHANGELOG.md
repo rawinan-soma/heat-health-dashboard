@@ -4,6 +4,38 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#37](https://github.com/rawinan-soma/heat-health-dashboard/pull/37) · ปิด / closes #21 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- ใต้แผนที่มีรายชื่อจังหวัดระดับอันตรายมากและอันตรายของวันนี้ แยกตามระดับ เรียงจากจังหวัดที่ดัชนีความร้อนสูงสุดก่อน พร้อมค่าดัชนีความร้อนของแต่ละจังหวัด
+- ระดับที่ไม่มีจังหวัดจะบอกว่าไม่มีจังหวัดในระดับนั้น ถ้าวันนี้ไม่มีข้อมูลเลยจะแสดงว่าไม่มีข้อมูล
+- แตะหรือคลิกชื่อจังหวัดในรายชื่อ จังหวัดนั้นจะไฮไลต์และปักหมุด tooltip บนแผนที่ กดชื่อเดิมอีกครั้งเพื่อเลิกปักหมุด
+- บนแผนที่ คลิกด้วยเมาส์จะปักหมุดทันที ส่วนการแตะบนจอสัมผัส แตะครั้งแรกแสดง tooltip แตะครั้งที่สองปักหมุด กดอีกครั้งเพื่อเลิกปักหมุด และกด Escape เพื่อปิด
+- ผู้ใช้คีย์บอร์ดปักหมุดจังหวัดได้ผ่านรายชื่อ
+- ตารางที่ซ่อนไว้สำหรับโปรแกรมอ่านหน้าจอ บอกระดับความเสี่ยง ดัชนีความร้อน และอุณหภูมิสูงสุดของทุกจังหวัด จึงอ่านได้ครบโดยไม่ต้องใช้แผนที่
+- รายชื่ออ่านจากข้อมูลชุดเดียวกับส่วนอื่นของหน้าในครั้งเดียว จึงตรงกับแผนที่และการ์ดเสมอ
+- deploy ครั้งนี้ไม่เปลี่ยนฐานข้อมูล
+
+ยังไม่รองรับ: ผู้ใช้คีย์บอร์ดยังเปิด tooltip ของจังหวัดที่ไม่อยู่ในรายชื่อไม่ได้ เจ้าของโปรเจกต์จะเลือกแนวทางภายหลัง
+
+**English**
+
+Added
+
+- Under the map, the page lists today's Provinces at อันตรายมาก and อันตราย, one list per level, hottest first, with each Province's Heat Index.
+- A level with no Province says so. When there is no data today, the lists say there is no data.
+- Tap or click a name in the list to highlight that Province and pin its tooltip on the map. Press the same name again to unpin it.
+- On the map, a mouse click pins at once. On a touch screen, the first tap shows the tooltip and the second tap pins it. The next press unpins it, and Escape closes it.
+- Keyboard users pin a Province through the list.
+- A hidden table gives screen readers every Province's Risk Level, Heat Index and highest temperature, so they get all of it without the map.
+- The lists come from the same single read as the rest of the page, so they always match the map and the cards.
+- This deploy does not change the database.
+
+Not yet supported: keyboard users cannot open the tooltip of a Province that is not in the lists. The owner will choose the design later.
+
 ### 2026-12-14 · [#33](https://github.com/rawinan-soma/heat-health-dashboard/pull/33) · ปิด / closes #20 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

@@ -1,4 +1,9 @@
-import { heatIndexC, type RiskLevel, type RoundedHeatIndex } from '../../../heat-index.ts';
+import {
+	heatIndexC,
+	type DangerousRiskLevel,
+	type RiskLevel,
+	type RoundedHeatIndex
+} from '../../../heat-index.ts';
 import { points, provinces } from '../../../reference/index.ts';
 import type { Dashboard } from '../../dashboard.ts';
 import Database from 'better-sqlite3';
@@ -9,7 +14,7 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #14, #18, #19 and #20 for what the page and /health show, written from the tickets and not
+ * The rules of #14, #18, #19, #20 and #21 for what the page and /health show, written from the tickets and not
  * from dashboard.ts: they read the rows straight from SQLite and share no code with the read model
  * except the Heat Index formula, the reference data and the types. The rounding and the Risk Level
  * bands are written again here from GLOSSARY.md.
@@ -84,23 +89,30 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 		.prepare('SELECT point_id, date_bkk, temp_c, humidity FROM history_hour')
 		.all() as HourRow[];
 	const hottestToday = hottestPerProvince(setRows, today);
+	const provincesToday = provinces.map((province, i) => {
+		const hottest = hottestToday[i];
+		if (!hottest) return { provCode: province.prov_code, name: province.prov_th, reading: null };
+		const provinceHeatIndex = rounded(hottest.hi);
+		return {
+			provCode: province.prov_code,
+			name: province.prov_th,
+			reading: {
+				provinceHeatIndex,
+				riskLevel: level(provinceHeatIndex),
+				maxTempC: hottest.temp
+			}
+		};
+	});
 	return {
 		today,
 		fetchedAt: shown ? new Date(shown[1] * 1000) : null,
-		provinces: provinces.map((province, i) => {
-			const hottest = hottestToday[i];
-			if (!hottest) return { provCode: province.prov_code, name: province.prov_th, reading: null };
-			const provinceHeatIndex = rounded(hottest.hi);
-			return {
-				provCode: province.prov_code,
-				name: province.prov_th,
-				reading: {
-					provinceHeatIndex,
-					riskLevel: level(provinceHeatIndex),
-					maxTempC: hottest.temp
-				}
-			};
-		}),
+		provinces: provincesToday,
+		// #21: the Provinces at each of the two highest levels, the highest Province Heat Index
+		// first and, at the same value, the lower province code first.
+		dangerousProvinces: {
+			'extreme-danger': listed(provincesToday, 'extreme-danger'),
+			danger: listed(provincesToday, 'danger')
+		},
 		national: { date: today, reading: national(hottestToday) },
 		forecast: Array.from({ length: FORECAST_DAYS }, (_, i) => {
 			const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + (i + 1) * DAY);
@@ -118,6 +130,19 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 		missingProvinces: hottestToday.filter((h) => h === null).length,
 		fetchFailedBanner: !shown
 	};
+}
+
+function listed(today: Dashboard['provinces'], at: DangerousRiskLevel) {
+	return today
+		.filter((p) => p.reading?.riskLevel === at)
+		.map((p) => ({
+			provCode: p.provCode,
+			name: p.name,
+			provinceHeatIndex: p.reading!.provinceHeatIndex
+		}))
+		.sort(
+			(a, b) => b.provinceHeatIndex - a.provinceHeatIndex || (a.provCode < b.provCode ? -1 : 1)
+		);
 }
 
 /**
@@ -182,6 +207,8 @@ export type SetSeed = {
 	fetchedAt: (pointIndex: number) => number | null;
 	/** Humidity of the set, so two sets never give the same reading. */
 	humidity: number;
+	/** Added to every temperature of the set, so a cool set can leave the highest levels empty. */
+	tempShiftC?: number;
 };
 
 /** 12:00 Asia/Bangkok on the slot's day and the `days - 1` days after it, in epoch ms. */
@@ -208,7 +235,7 @@ export function setRows(seed: SetSeed) {
 				date_bkk: bangkokDay(time),
 				fetched_at: fetched / 1000,
 				scheduled_slot: seed.slot / 1000,
-				temp_c: pointTempC(index) + day,
+				temp_c: pointTempC(index) + (seed.tempShiftC ?? 0) + day,
 				humidity: seed.humidity,
 				heatindex_c: 0
 			};

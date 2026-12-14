@@ -4,6 +4,8 @@ import {
 	riskLevel,
 	roundHeatIndex,
 	roundTenth,
+	dangerousRiskLevels,
+	type DangerousRiskLevel,
 	type RiskLevel,
 	type RoundedHeatIndex
 } from '../heat-index.ts';
@@ -27,6 +29,12 @@ export type ProvinceToday = {
 	provCode: string;
 	name: string;
 	reading: ProvinceReading | null;
+};
+
+export type DangerousProvince = {
+	provCode: string;
+	name: string;
+	provinceHeatIndex: RoundedHeatIndex;
 };
 
 /**
@@ -59,6 +67,11 @@ export type Dashboard = {
 	 */
 	fetchedAt: Date | null;
 	provinces: ProvinceToday[];
+	/**
+	 * Today's Provinces at each listed Risk Level, hottest first, Provinces with the same Province
+	 * Heat Index in the order of `provinces`. A level with no Province has an empty list.
+	 */
+	dangerousProvinces: Record<DangerousRiskLevel, DangerousProvince[]>;
 	national: NationalDay;
 	/** The configured number of days after today, in order, from the same Forecast Set. */
 	forecast: NationalDay[];
@@ -176,6 +189,7 @@ function computeDashboard(
 		today,
 		fetchedAt: forecastSet?.fetchedAt ?? null,
 		provinces: provincesToday,
+		dangerousProvinces: dangerousProvinces(provincesToday),
 		national: { date: today, reading: nationalReading(todayHottest) },
 		forecast: forecastHottest.map((hottest, index) => ({
 			date: dates[index + 1],
@@ -188,6 +202,23 @@ function computeDashboard(
 		missingProvinces: provincesToday.filter((province) => province.reading === null).length,
 		fetchFailedBanner: forecastSet === null
 	};
+}
+
+function dangerousProvinces(
+	provincesToday: ProvinceToday[]
+): Record<DangerousRiskLevel, DangerousProvince[]> {
+	const at = (level: DangerousRiskLevel) =>
+		provincesToday
+			.flatMap(({ provCode, name, reading }) =>
+				reading?.riskLevel === level
+					? [{ provCode, name, provinceHeatIndex: reading.provinceHeatIndex }]
+					: []
+			)
+			.sort((a, b) => b.provinceHeatIndex - a.provinceHeatIndex);
+	return Object.fromEntries(dangerousRiskLevels.map((level) => [level, at(level)])) as Record<
+		DangerousRiskLevel,
+		DangerousProvince[]
+	>;
 }
 
 /**

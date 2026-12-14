@@ -47,7 +47,7 @@ const usage =
   launch  [--run <id>] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>]
   doctor  --run <id>
-  drive   <page|map|tooltip|cards|trend|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|map|tooltip|provinces|cards|trend|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -75,6 +75,8 @@ type Scenario = {
 		cards?(shown: number, fetched: number): PinnedCards;
 		/** The trend's days, oldest first, as `<date> <value or ->`. */
 		trend?: string[];
+		/** The dangerous-Province section: each level heading, then its names or its empty note. */
+		dangerous?: string[];
 	};
 };
 
@@ -92,6 +94,8 @@ const SERVER_ERROR: FakeAnswer = {
 	code: 0,
 	message: 'Internal application error.'
 };
+
+const provinceName = (code: string) => provinces.find((p) => p.prov_code === code)?.prov_th ?? code;
 
 const pointAt = (at: Coordinates) => points.find((p) => p.lat === at.lat && p.lon === at.lon);
 
@@ -131,12 +135,28 @@ const scenarios: Record<string, Scenario> = {
 				...expectedTodayCards(),
 				forecastHeading: `การคาดการณ์ ${shown} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`,
 				forecast: expectedForecastCards(shown, fetched)
-			})
+			}),
+			dangerous: [
+				'อันตรายมาก 1 จังหวัด',
+				`${expectedProvinces['10'].name} ${expectedProvinces['10'].heatIndex} °C`,
+				'อันตราย 1 จังหวัด',
+				`${expectedProvinces['20'].name} ${expectedProvinces['20'].heatIndex} °C`
+			]
 		}
 	},
 	full: {
-		description: 'every Point answers the recorded sample, so all 126 Points are stored',
-		respond: () => ({ kind: 'sample' })
+		description:
+			'every Point answers the recorded sample, so all 126 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
+		respond: () => ({ kind: 'sample' }),
+		pinned: {
+			levels: { '10': 'warning' },
+			dangerous: [
+				'อันตรายมาก 0 จังหวัด',
+				'ไม่มีจังหวัดระดับอันตรายมาก',
+				'อันตราย 0 จังหวัด',
+				'ไม่มีจังหวัดระดับอันตราย'
+			]
+		}
 	},
 	'all-fail': {
 		description:
@@ -232,7 +252,11 @@ const scenarios: Record<string, Scenario> = {
 			endpoint.name === 'history' ? QUOTA_EXCEEDED : { kind: 'sample' },
 		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
 	},
-	empty: { description: 'no fetch at all, as on a first deploy', respond: null }
+	empty: {
+		description: 'no fetch at all, as on a first deploy',
+		respond: null,
+		pinned: { levels: {}, dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล'] }
+	}
 };
 
 type Run = {
@@ -603,6 +627,149 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			tooltips.push({ code, text, expected, ok: expected === undefined || text === expected });
 		}
 		return { ok: tooltips.every((t) => t.ok), tooltips };
+	},
+
+	async provinces({ page, run, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const section = page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
+		const lines = await section
+			.locator('h3, button, p.none')
+			.evaluateAll((nodes) =>
+				nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+			);
+		const mismatches: string[] = [];
+		const expected = scenarios[run.scenario].pinned?.dangerous;
+		if (expected && JSON.stringify(lines) !== JSON.stringify(expected)) {
+			mismatches.push(`lists ${JSON.stringify(lines)}, expected ${JSON.stringify(expected)}`);
+		}
+
+		const steps: { step: string; highlighted: (string | null)[]; tooltip: unknown; ok: boolean }[] =
+			[];
+		const expectShown = async (
+			target: Page,
+			step: string,
+			code: string | null,
+			pinned: 'true' | 'false' | null,
+			screenshot?: string
+		) => {
+			await target.waitForTimeout(100);
+			const highlighted = await target
+				.locator('svg path[data-highlighted]')
+				.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-prov-code')));
+			const box = target.getByRole('tooltip');
+			const tooltip = (await box.count())
+				? {
+						text: (await box.innerText()).replace(/\s+/g, ' ').trim(),
+						pinned: await box.getAttribute('data-pinned')
+					}
+				: null;
+			const ok =
+				JSON.stringify(highlighted) === JSON.stringify(code ? [code] : []) &&
+				(tooltip?.pinned ?? null) === pinned &&
+				(code === null || tooltip?.text.startsWith(provinceName(code)) === true);
+			if (screenshot) await target.screenshot({ path: join(out, screenshot), fullPage: true });
+			steps.push({ step, highlighted, tooltip, ok });
+		};
+
+		const buttons = section.getByRole('button');
+		const first = (await buttons.count()) ? buttons.first() : null;
+		const code = (first && (await first.getAttribute('data-prov-code'))) ?? '10';
+		if (first) {
+			await first.click();
+			await expectShown(
+				page,
+				`click the name ${code} in the list`,
+				code,
+				'true',
+				'list-pinned.png'
+			);
+			await first.click();
+			await expectShown(page, `click the name ${code} again`, null, null);
+		}
+
+		const point = await pointInsideProvince(page, code);
+		if (point) {
+			await page.mouse.move(point.x, point.y);
+			await expectShown(page, `hover ${code} on the map`, code, 'false');
+			await page.mouse.down();
+			await page.mouse.up();
+			await expectShown(page, `click ${code} on the map`, code, 'true', 'map-pinned.png');
+			await page.mouse.move(1, 1);
+			await expectShown(page, 'move the mouse off the map', code, 'true');
+			await page.mouse.move(point.x, point.y);
+			await page.mouse.down();
+			await page.mouse.up();
+			await expectShown(page, `click ${code} again`, code, 'false');
+			await page.mouse.move(1, 1);
+			await expectShown(page, 'move the mouse off the map again', null, null);
+		} else mismatches.push(`no clickable point inside ${code}`);
+
+		if (first) {
+			await page.goto('/', { waitUntil: 'networkidle' });
+			const focused = () =>
+				page.evaluate(() => document.activeElement?.getAttribute('data-prov-code') ?? null);
+			for (let presses = 0; presses < 30 && (await focused()) !== code; presses++) {
+				await page.keyboard.press('Tab');
+			}
+			if ((await focused()) !== code) mismatches.push(`Tab never reached the name ${code}`);
+			await page.keyboard.press('Enter');
+			await expectShown(page, `keyboard: Enter on ${code}`, code, 'true', 'keyboard-pinned.png');
+			await page.keyboard.press('Space');
+			await expectShown(page, `keyboard: Space on ${code}`, null, null);
+			await page.keyboard.press('Enter');
+			await page.keyboard.press('Escape');
+			await expectShown(page, 'keyboard: Enter, then Escape', null, null);
+		}
+
+		// Playwright emulates touch in Chromium only on this machine (no WebKit, none in Firefox).
+		const browser = page.context().browser()!;
+		if (browser.browserType().name() === 'chromium') {
+			const touch = await browser.newContext({
+				baseURL: run.url,
+				hasTouch: true,
+				isMobile: true,
+				viewport: { width: 393, height: 852 },
+				locale: 'th-TH',
+				timezoneId: 'Asia/Bangkok'
+			});
+			const phone = await touch.newPage();
+			await phone.goto('/', { waitUntil: 'networkidle' });
+			const tap = await pointInsideProvince(phone, code);
+			if (tap) {
+				await phone.touchscreen.tap(tap.x, tap.y);
+				await expectShown(phone, `touch: tap ${code}`, code, 'false');
+				await phone.touchscreen.tap(tap.x, tap.y);
+				await expectShown(phone, `touch: tap ${code} again`, code, 'true', 'touch-pinned.png');
+				await phone.touchscreen.tap(tap.x, tap.y);
+				await expectShown(phone, `touch: tap ${code} a third time`, null, null);
+			} else mismatches.push(`no tappable point inside ${code}`);
+			await touch.close();
+		}
+
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const tree = await page.locator('body').ariaSnapshot();
+		writeFileSync(join(out, 'provinces.aria.yml'), tree);
+		const table = await page.getByRole('table', { name: 'ระดับความเสี่ยงวันนี้รายจังหวัด' }).ariaSnapshot();
+		const rows = [...table.matchAll(/- row "([^"]+)"/g)].map((match) => match[1]);
+		const labels = mapLevels.map((entry) => entry.label);
+		for (const province of provinces) {
+			const row = rows.find((r) => r.startsWith(`${province.prov_th} `));
+			const level = row?.slice(province.prov_th.length + 1).split(' ')[0];
+			if (!level || !labels.includes(level)) {
+				mismatches.push(`${province.prov_th} has no level in the accessibility tree: ${row}`);
+			}
+		}
+		if (/- (img|graphics)/.test(tree)) mismatches.push('the map is in the accessibility tree');
+		for (const step of steps) if (!step.ok) mismatches.push(`step failed: ${step.step}`);
+		return {
+			ok: mismatches.length === 0,
+			pinned: Boolean(expected),
+			lines,
+			steps: steps.map((s) => `${s.ok ? 'ok' : 'FAIL'} ${s.step}`),
+			treeRows: rows.length,
+			mismatches,
+			detail: { steps, rows }
+		};
 	},
 
 	async cards({ page, run, out }) {

@@ -12,7 +12,7 @@ This directory is the maintained source for verifying what a user of heat-health
 ## Driving conventions
 
 - Start every recipe from the baseline unless its preconditions name another scenario or clock.
-- Prefer roles and accessible names (`role=alert`, `role=tooltip`, the list named `ระดับความเสี่ยง`) and the map's `data-prov-code` and `data-level` attributes over coordinates.
+- Prefer roles and accessible names (`role=alert`, `role=tooltip`, the list named `ระดับความเสี่ยง`) and the map's `data-prov-code`, `data-level` and `data-highlighted` attributes over coordinates.
 - Run browser actions through `C drive <recipe>`. Use `--browser firefox` for a second engine. WebKit cannot start on this machine.
 - Run another fetch through `C fetch --run <id>`, never through `pnpm fetch`.
 
@@ -32,6 +32,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Risk Level map](./province-map.md) covers the 77 coloured Provinces and the legend.
 - [Province tooltip](./province-tooltip.md) covers the tooltip a click or tap on a Province opens.
+- [Dangerous Provinces and map interaction](./dangerous-provinces.md) covers the lists at อันตรายมาก and อันตราย, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
 - [National cards](./national-cards.md) covers the data time under the heading, today's national cards and the forecast cards.
 - [No-data banner](./no-data-banner.md) covers the page with no forecast left to show: first deploy, failed fetch, expired set.
 - [Health endpoint](./health.md) covers `/health` for uptime monitoring: no forecast, stale set, missing Provinces.

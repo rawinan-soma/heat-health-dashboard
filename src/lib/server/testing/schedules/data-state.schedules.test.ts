@@ -69,10 +69,17 @@ function* states(): Generator<State> {
 
 const seeds = (state: State): SetSeed[] =>
 	state.flatMap((variant, i) =>
-		variant
-			? [{ slot: slots[i], fetchedAt: variant.fetchedAt(slots[i]), humidity: 40 + 10 * i }]
-			: []
+		variant ? [{ slot: slots[i], fetchedAt: variant.fetchedAt(slots[i]), ...setProfile(i) }] : []
 	);
+
+/**
+ * Each slot's sets differ in humidity. The first slot's are 8 °C cooler, so their Provinces reach
+ * normal and none reaches อันตราย or อันตรายมาก, while the others reach both (#21).
+ */
+const setProfile = (slotIndex: number) => ({
+	humidity: 40 + 10 * slotIndex,
+	tempShiftC: slotIndex === 0 ? -8 : 0
+});
 
 const label = (state: State) =>
 	state.map((v, i) => `${new Date(slots[i]).toISOString()}: ${v?.name ?? 'no set'}`).join('; ');
@@ -100,13 +107,20 @@ function instants(state: State): number[] {
 /**
  * Checks the page and /health at `now`. Returns `late` when they show the known finding, a set
  * shown up to 999 ms past its expiry because the read model compares whole seconds, and
- * `laterDayMissing` when the set on show has today but lacks a forecast day.
+ * `laterDayMissing` when the set on show has today but lacks a forecast day, and the Risk Levels
+ * today's Provinces reach and the listed levels left empty while Provinces have a reading.
  */
 function checkAt(
 	db: Db,
 	now: number,
 	context: string
-): { late: boolean; laterDayMissing: boolean; trendDayFromForecastOnly: boolean } {
+): {
+	late: boolean;
+	laterDayMissing: boolean;
+	trendDayFromForecastOnly: boolean;
+	levels: string[];
+	emptyLists: string[];
+} {
 	const shown = loadDashboard(db, () => new Date(now), FORECAST_DAYS);
 	const where = `${context}, now ${new Date(now).toISOString()}`;
 	const exact = expectedDashboard(db, now);
@@ -126,7 +140,15 @@ function checkAt(
 	const trendDayFromForecastOnly = expected.trend.some(
 		(day) => day.reading === null && forecastDates.has(day.date)
 	);
-	return { late, laterDayMissing, trendDayFromForecastOnly };
+	const levels = expected.provinces.flatMap((p) =>
+		p.reading ? [p.reading.riskLevel ?? 'normal'] : []
+	);
+	const emptyLists = levels.length
+		? Object.entries(expected.dangerousProvinces).flatMap(([level, list]) =>
+				list.length ? [] : [level]
+			)
+		: [];
+	return { late, laterDayMissing, trendDayFromForecastOnly, levels, emptyLists };
 }
 
 describe('what the page and /health show', () => {
@@ -135,6 +157,11 @@ describe('what the page and /health show', () => {
 		let late = 0;
 		let laterDayMissing = 0;
 		let forecastOnly = 0;
+		const levelChecks = new Map<string, number>();
+		const emptyListChecks = new Map<string, number>();
+		const tally = (counts: Map<string, number>, keys: string[]) => {
+			for (const key of new Set(keys)) counts.set(key, (counts.get(key) ?? 0) + 1);
+		};
 		for (const state of states()) {
 			const db = freshDb();
 			writeSets(db, seeds(state));
@@ -145,6 +172,8 @@ describe('what the page and /health show', () => {
 				if (seen.late) late++;
 				if (seen.laterDayMissing) laterDayMissing++;
 				if (seen.trendDayFromForecastOnly) forecastOnly++;
+				tally(levelChecks, seen.levels);
+				tally(emptyListChecks, seen.emptyLists);
 				checks++;
 			}
 			db.$client.close();
@@ -156,6 +185,18 @@ describe('what the page and /health show', () => {
 		expect(checks).toBeGreaterThan(1000);
 		expect(laterDayMissing, 'a state where the set on show lacks a later day').toBeGreaterThan(0);
 		expect(forecastOnly, 'a trend day with forecast rows but no history').toBeGreaterThan(0);
+		// #21: the Province lists are checked at every Risk Level, and empty while Provinces have a reading.
+		console.info(
+			`checks reaching each level: ${JSON.stringify(Object.fromEntries(levelChecks))}, with an empty list: ${JSON.stringify(Object.fromEntries(emptyListChecks))}`
+		);
+		for (const level of ['extreme-danger', 'danger', 'warning', 'watch', 'normal']) {
+			expect(levelChecks.get(level), `a check where a Province is ${level}`).toBeGreaterThan(0);
+		}
+		for (const level of ['extreme-danger', 'danger']) {
+			expect(emptyListChecks.get(level), `a check where no Province is ${level}`).toBeGreaterThan(
+				0
+			);
+		}
 	}, 120_000);
 
 	// Known finding, not fixed here: setFetchedSince compares whole seconds, so a set stays on the
@@ -252,7 +293,7 @@ function growthSeed(after: State, before: State): SetSeed {
 	return {
 		slot: slots[k],
 		fetchedAt: (i) => (old?.(i) == null ? next(i) : null),
-		humidity: 40 + 10 * k
+		...setProfile(k)
 	};
 }
 

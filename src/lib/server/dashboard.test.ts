@@ -81,6 +81,8 @@ const today = '2026-12-13';
 const PHITSANULOK = '6501';
 const CHIANG_MAI = '5001';
 const NARATHIWAT = '9601';
+const CHONBURI = '2001';
+const NAKHON_RATCHASIMA = '3001';
 const bangkokKhet = points.filter((p) => p.prov_code === '10').map((p) => p.dist_code);
 
 /** One hour at every Point on `day` at one reading, except the Points of the `lacking` Provinces. */
@@ -145,6 +147,49 @@ describe('loadDashboard', () => {
 		});
 		expect(province(dashboard, '96')?.reading).toBeNull();
 		expect(dashboard.provinces).toHaveLength(77);
+	});
+
+	it('lists today’s Provinces at อันตรายมาก and at อันตราย, hottest first, ties in Province order', () => {
+		const db = openDb(tempDbPath());
+		seed(db, [
+			{ pointId: CHIANG_MAI, day: today, hour: 14, tempC: 37, humidity: 70 },
+			{ pointId: bangkokKhet[3], day: today, hour: 14, tempC: 36, humidity: 75 },
+			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 },
+			{ pointId: NARATHIWAT, day: today, hour: 14, tempC: 35, humidity: 60 },
+			{ pointId: CHONBURI, day: today, hour: 14, tempC: 34, humidity: 70 },
+			{ pointId: NAKHON_RATCHASIMA, day: today, hour: 14, tempC: 33, humidity: 65 },
+			{ pointId: CHONBURI, day: '2026-12-14', hour: 14, tempC: 40, humidity: 70 }
+		]);
+		expect(loadDashboard(db, () => now, FORECAST_DAYS).dangerousProvinces).toEqual({
+			'extreme-danger': [
+				{ provCode: '50', name: 'เชียงใหม่', provinceHeatIndex: 58.2 },
+				{ provCode: '10', name: 'กรุงเทพมหานคร', provinceHeatIndex: 57.5 }
+			],
+			danger: [
+				{ provCode: '20', name: 'ชลบุรี', provinceHeatIndex: 46.8 },
+				{ provCode: '65', name: 'พิษณุโลก', provinceHeatIndex: 46.8 },
+				{ provCode: '96', name: 'นราธิวาส', provinceHeatIndex: 45.1 }
+			]
+		});
+	});
+
+	it('gives a level no Province reaches an empty list', () => {
+		const db = openDb(tempDbPath());
+		seed(db, [
+			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 },
+			{ pointId: NAKHON_RATCHASIMA, day: today, hour: 14, tempC: 33, humidity: 65 }
+		]);
+		expect(loadDashboard(db, () => now, FORECAST_DAYS).dangerousProvinces).toEqual({
+			'extreme-danger': [],
+			danger: [{ provCode: '65', name: 'พิษณุโลก', provinceHeatIndex: 46.8 }]
+		});
+
+		const cool = openDb(tempDbPath());
+		seed(cool, [{ pointId: NAKHON_RATCHASIMA, day: today, hour: 14, tempC: 33, humidity: 65 }]);
+		expect(loadDashboard(cool, () => now, FORECAST_DAYS).dangerousProvinces).toEqual({
+			'extreme-danger': [],
+			danger: []
+		});
 	});
 
 	it('takes today as the Asia/Bangkok day, whatever the machine time zone', () => {
@@ -326,6 +371,7 @@ describe('loadDashboard', () => {
 		expect(dashboard.fetchedAt).toBeNull();
 		expect(dashboard.provinces.every((p) => p.reading === null)).toBe(true);
 		expect(dashboard.missingProvinces).toBe(77);
+		expect(dashboard.dangerousProvinces).toEqual({ 'extreme-danger': [], danger: [] });
 		expect(dashboard.fetchFailedBanner).toBe(true);
 	});
 

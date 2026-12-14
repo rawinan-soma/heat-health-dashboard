@@ -1,12 +1,29 @@
 <script lang="ts">
+	import DangerousProvinces from '../lib/components/DangerousProvinces.svelte';
 	import ForecastCards from '../lib/components/ForecastCards.svelte';
 	import NationalCards from '../lib/components/NationalCards.svelte';
 	import ProvinceMap from '../lib/components/ProvinceMap.svelte';
 	import TrendChart from '../lib/components/TrendChart.svelte';
+	import { nextFocus, type MapEvent, type MapFocus } from '../lib/map-focus.ts';
+	import { provinceShape } from '../lib/province-shapes.ts';
 	import { thaiDateTime } from '../lib/thai-date.ts';
 
 	let { data } = $props();
+
+	let focus = $state<MapFocus>(null);
+	const onfocus = (event: MapEvent) => (focus = nextFocus(focus, event));
+
+	function select(provCode: string) {
+		const shape = provinceShape.get(provCode);
+		if (shape) onfocus({ kind: 'select', anchor: { provCode, ...shape.centre } });
+	}
 </script>
+
+<svelte:window
+	onkeydown={(event) => {
+		if (event.key === 'Escape') onfocus({ kind: 'dismiss' });
+	}}
+/>
 
 <svelte:head>
 	<title>ดัชนีความร้อนรายจังหวัด</title>
@@ -27,7 +44,13 @@
 	{#if data.forecast.length}
 		<ForecastCards forecast={data.forecast} />
 	{/if}
-	<ProvinceMap provinces={data.provinces} />
+	<ProvinceMap provinces={data.provinces} {focus} {onfocus} />
+	<DangerousProvinces
+		lists={data.dangerousProvinces}
+		hasReadings={data.missingProvinces < data.provinces.length}
+		pinned={focus?.pinned ? focus.anchor.provCode : null}
+		onselect={select}
+	/>
 	<TrendChart trend={data.trend} />
 </main>
 

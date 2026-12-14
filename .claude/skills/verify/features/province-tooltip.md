@@ -6,7 +6,8 @@ Pointing at or tapping a Province opens a tooltip with the Province's name, its 
 
 - `tooltip-reading` shows name, `ดัชนีความร้อน`, `ระดับ` and `อุณหภูมิสูงสุด` with one decimal.
 - `tooltip-no-data` shows the name and `ไม่มีข้อมูล`.
-- `tooltip-mouse-leave` hides the tooltip when the mouse leaves the Province.
+- `tooltip-mouse-leave` hides the tooltip when the mouse leaves the Province, unless it is pinned.
+- `tooltip-pin` keeps the tooltip after a click or a second tap. See [Dangerous Provinces and map interaction](./dangerous-provinces.md).
 
 ## How to get to it (user POV)
 
@@ -27,5 +28,5 @@ Preconditions:
 ## Gotchas
 
 - Click a point inside the shape (the recipe does this through `pointInsideProvince`). The centre of a Province's box can fall outside it or on a neighbour.
-- Pinning a tooltip by tapping twice is not built yet (#21). Do not report it as verified.
-- `tooltip-mouse-leave` has no recipe yet. Add one before claiming it.
+- A click pins the tooltip. The recipe clicks one Province after another, and each click moves the pin to the next Province.
+- `tooltip-mouse-leave` and `tooltip-pin` are driven by the `provinces` recipe, not by `tooltip`.

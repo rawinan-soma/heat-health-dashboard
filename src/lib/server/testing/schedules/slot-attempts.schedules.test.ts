@@ -513,7 +513,8 @@ describe('two jobs on one Scheduled Slot', () => {
 
 // #34: a job killed mid-attempt leaves a Fetch Run with no status. It holds the slot for 15 min
 // after it started, then counts as crashed, and it always counts toward the four attempts: with
-// two of them at slot + 0, a job at slot + 15 min has time for only two attempts.
+// two of them at slot + 0, a job at slot + 15 min makes attempts 3 and 4, and a manual job at
+// slot + 46 min, which stops at no attempt number of its own, must find the slot full.
 const leaseOffsets = [15 * MINUTE - SECOND, 15 * MINUTE, 30 * MINUTE];
 
 describe('an unfinished attempt', () => {
@@ -524,7 +525,10 @@ describe('an unfinished attempt', () => {
 				leaseOffsets[choose(leaseOffsets.map((ms) => `the job starts at ${sinceSlot(ms)}`))];
 			const sim = await run(
 				choose,
-				[{ name: 'job', startsAt: at(offset) }],
+				[
+					{ name: 'job', startsAt: at(offset) },
+					{ name: 'manual job', startsAt: at(46 * MINUTE) }
+				],
 				() => [FORECAST, FAILED],
 				{},
 				Array.from({ length: crashed }, () => 0)

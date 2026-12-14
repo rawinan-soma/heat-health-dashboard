@@ -10,7 +10,7 @@ import {
 import { provinces } from '../reference/index.ts';
 import { addDays, dateBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
-import { fetchRun, forecastHour } from './db/schema.ts';
+import { fetchRun, forecastHour, historyHour } from './db/schema.ts';
 import { latestForecastSet, type ForecastSet } from './forecast-set.ts';
 
 /** Today's values of a Province. A Province with no forecast hour today has no reading. */
@@ -40,8 +40,14 @@ export type NationalReading = {
 	maxTempC: number;
 };
 
-/** A day's national values, or null when no Province has a reading that day in the set on show. */
+/**
+ * A day's national values, or null when no Province has a reading that day in the data the day
+ * comes from: the Forecast Set on show for today and the forecast, history for the trend.
+ */
 export type NationalDay = { date: string; reading: NationalReading | null };
+
+/** The trend shows this many days before today. */
+export const TREND_DAYS = 5;
 
 export type Dashboard = {
 	/** The Asia/Bangkok day the page shows, YYYY-MM-DD. */
@@ -55,6 +61,11 @@ export type Dashboard = {
 	national: NationalDay;
 	/** The configured number of days after today, in order, from the same Forecast Set. */
 	forecast: NationalDay[];
+	/**
+	 * The TREND_DAYS days before today, oldest first, from recorded history only: never from a
+	 * forecast, so a day without history has no reading. Shown whether or not a set is on show.
+	 */
+	trend: NationalDay[];
 	/** How many Provinces have no reading today. */
 	missingProvinces: number;
 	/**
@@ -78,9 +89,10 @@ export type DashboardCache = {
 
 /**
  * A cached Dashboard still holds while no Fetch Run has finished since, the day is the same, and
- * none of its forecast hours has expired. Every write to forecast hours happens in the transaction
- * that finishes a Fetch Run, and runs are never deleted, so the count of finished runs changes
- * whenever the data does, even when two runs overlap and finish out of order.
+ * none of its forecast hours has expired. Every write to forecast and history hours happens in
+ * the transaction that finishes a Fetch Run, and runs are never deleted, so the count of finished
+ * runs changes whenever the data does, even when two runs overlap and finish out of order. History
+ * never expires, and the trend's days move only with the day.
  */
 export function cacheHolds(
 	cached: DashboardCache | undefined,
@@ -111,8 +123,12 @@ export function loadDashboard(db: Db, now: () => Date, forecastDays: number): Da
 	const cached = cache.get(db);
 	if (cacheHolds(cached, probe)) return cached.dashboard;
 
-	const forecastSet = latestForecastSet(db, now);
-	const dashboard = computeDashboard(db, probe.today, forecastDays, forecastSet);
+	// One read transaction, so every statement sees the same committed state: the fetch job may
+	// commit between two statements, and its one transaction writes forecast and history together.
+	const { forecastSet, dashboard } = db.transaction(() => {
+		const forecastSet = latestForecastSet(db, now);
+		return { forecastSet, dashboard: computeDashboard(db, probe.today, forecastDays, forecastSet) };
+	});
 	cache.set(db, {
 		finishedRuns: probe.finishedRuns,
 		today: probe.today,
@@ -142,8 +158,10 @@ function computeDashboard(
 ): Dashboard {
 	const dates = Array.from({ length: 1 + forecastDays }, (_, offset) => addDays(today, offset));
 	const pointDays = forecastSet
-		? dailyMaxByPoint(db, forecastSet, dates)
+		? forecastDailyMax(db, forecastSet, dates)
 		: new Map<string, Map<string, PointDay>>();
+	const trendDates = Array.from({ length: TREND_DAYS }, (_, i) => addDays(today, i - TREND_DAYS));
+	const historyDays = historyDailyMax(db, trendDates);
 	const [todayHottest, ...forecastHottest] = dates.map((date) =>
 		hottestPerProvince(pointDays.get(date) ?? new Map<string, PointDay>())
 	);
@@ -160,6 +178,10 @@ function computeDashboard(
 		forecast: forecastHottest.map((hottest, index) => ({
 			date: dates[index + 1],
 			reading: nationalReading(hottest)
+		})),
+		trend: trendDates.map((date) => ({
+			date,
+			reading: nationalReading(hottestPerProvince(historyDays.get(date) ?? new Map()))
 		})),
 		missingProvinces: provincesToday.filter((province) => province.reading === null).length,
 		fetchFailedBanner: forecastSet === null
@@ -205,27 +227,50 @@ function nationalReading(hottest: (PointDay | null)[]): NationalReading | null {
 	};
 }
 
+type HourRow = { pointId: string; dateBkk: string; tempC: number; humidity: number };
+
 /** Each Point's Daily Max Heat Index and highest temperature, per day of `dates`, in the set. */
-function dailyMaxByPoint(
+function forecastDailyMax(
 	db: Db,
 	forecastSet: ForecastSet,
 	dates: string[]
 ): Map<string, Map<string, PointDay>> {
-	const hours = db
-		.select({
-			pointId: forecastHour.pointId,
-			dateBkk: forecastHour.dateBkk,
-			tempC: forecastHour.tempC,
-			humidity: forecastHour.humidity
-		})
-		.from(forecastHour)
-		.where(
-			and(
-				eq(forecastHour.scheduledSlot, forecastSet.scheduledSlot),
-				inArray(forecastHour.dateBkk, dates)
+	return dailyMaxByPoint(
+		db
+			.select({
+				pointId: forecastHour.pointId,
+				dateBkk: forecastHour.dateBkk,
+				tempC: forecastHour.tempC,
+				humidity: forecastHour.humidity
+			})
+			.from(forecastHour)
+			.where(
+				and(
+					eq(forecastHour.scheduledSlot, forecastSet.scheduledSlot),
+					inArray(forecastHour.dateBkk, dates)
+				)
 			)
-		)
-		.all();
+			.all()
+	);
+}
+
+/** The same per day of `dates`, from recorded history. */
+function historyDailyMax(db: Db, dates: string[]): Map<string, Map<string, PointDay>> {
+	return dailyMaxByPoint(
+		db
+			.select({
+				pointId: historyHour.pointId,
+				dateBkk: historyHour.dateBkk,
+				tempC: historyHour.tempC,
+				humidity: historyHour.humidity
+			})
+			.from(historyHour)
+			.where(inArray(historyHour.dateBkk, dates))
+			.all()
+	);
+}
+
+function dailyMaxByPoint(hours: HourRow[]): Map<string, Map<string, PointDay>> {
 	const byDate = new Map<string, Map<string, PointDay>>();
 	for (const hour of hours) {
 		let byPoint = byDate.get(hour.dateBkk);

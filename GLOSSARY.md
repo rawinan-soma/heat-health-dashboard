@@ -34,6 +34,10 @@ _Avoid_: National max, country heat index
 The National Heat Index of each of the five days before today, from History only, over the Provinces with History that day (unrounded values averaged, then rounded, as for the National Heat Index). A day has a value only when at most 10 Provinces lack History for it, the same bound as `/health`; a day without History, or with 11 or more Provinces lacking it, has no value and no point on the chart. A forecast never fills it.
 _Avoid_: History chart, past forecast
 
+**Outlook** (การคาดการณ์):
+The National Heat Index of today and the next two days, from the Forecast Set the page shows. When that set has expired or is missing, the Outlook has no values. History never fills it, and it never fills a day of the Trend.
+_Avoid_: Forecast trend, prediction, ค่าพยากรณ์
+
 ### Risk
 
 **Risk Level** (ระดับความเสี่ยง):

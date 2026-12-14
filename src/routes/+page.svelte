@@ -67,7 +67,9 @@
 				onselect={select}
 			/>
 		</div>
-		<div class="area trend"><TrendChart trend={data.trend} /></div>
+		<div class="area trend">
+			<TrendChart trend={data.trend} outlook={[data.national, ...data.forecast]} />
+		</div>
 		<div class="area advice"><AdviceTable /></div>
 	</main>
 	<SiteFooter />

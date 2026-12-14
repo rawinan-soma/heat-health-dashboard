@@ -6,25 +6,32 @@
 	import { thaiShortDate } from '../thai-date.ts';
 	import Card from './Card.svelte';
 
-	let { trend }: { trend: NationalDay[] } = $props();
+	/** `outlook` is today and the forecast days, from the Forecast Set the page shows. */
+	let { trend, outlook }: { trend: NationalDay[]; outlook: NationalDay[] } = $props();
+
+	type Source = 'trend' | 'outlook';
+	type ChartDay = NationalDay & { source: Source };
 
 	const WIDTH = 360;
-	const HEIGHT = 170;
-	const margin = { top: 14, right: 16, bottom: 44, left: 36 };
+	const HEIGHT = 190;
+	const margin = { top: 26, right: 12, bottom: 44, left: 32 };
 
+	const days: ChartDay[] = $derived([
+		...trend.map((day) => ({ ...day, source: 'trend' as const })),
+		...outlook.map((day) => ({ ...day, source: 'outlook' as const }))
+	]);
+	const today = $derived(outlook[0]?.date);
 	const points = $derived(
-		trend.flatMap((day) =>
-			day.reading
-				? [{ date: day.date, value: day.reading.nationalHeatIndex, reading: day.reading }]
-				: []
+		days.flatMap((day) =>
+			day.reading ? [{ ...day, value: day.reading.nationalHeatIndex, reading: day.reading }] : []
 		)
 	);
 	const values = $derived(points.map((point) => point.value));
 	const x = $derived(
 		scalePoint<string>()
-			.domain(trend.map((day) => day.date))
+			.domain(days.map((day) => day.date))
 			.range([margin.left, WIDTH - margin.right])
-			.padding(0.4)
+			.padding(0.3)
 	);
 	const y = $derived(
 		scaleLinear()
@@ -32,60 +39,112 @@
 			.range([HEIGHT - margin.bottom, margin.top])
 			.nice(4)
 	);
-	/** One line per run of consecutive days with a reading: a day without one leaves a gap. */
-	const runs = $derived(
-		trend
+	/** One path per run of consecutive days with a reading: a day without one leaves a gap. */
+	function runs(line: NationalDay[]): string[] {
+		return line
 			.reduce<NationalDay[][]>((acc, day, i) => {
 				if (!day.reading) return acc;
-				if (i > 0 && trend[i - 1].reading) acc.at(-1)!.push(day);
+				if (i > 0 && line[i - 1].reading) acc.at(-1)!.push(day);
 				else acc.push([day]);
 				return acc;
 			}, [])
 			.filter((run) => run.length > 1)
 			.map((run) =>
-				run.map((day, i) => `${i ? 'L' : 'M'}${x(day.date)},${y(day.reading!.nationalHeatIndex)}`)
-			)
-			.map((commands) => commands.join(''))
-	);
+				run
+					.map((day, i) => `${i ? 'L' : 'M'}${x(day.date)},${y(day.reading!.nationalHeatIndex)}`)
+					.join('')
+			);
+	}
+	/** The dashed line joins yesterday's point, never an earlier one, so it never crosses a past day. */
+	const yesterday = $derived(trend.at(-1));
+	const lines = $derived<{ source: Source; d: string }[]>([
+		...runs(trend).map((d) => ({ source: 'trend' as const, d })),
+		...runs(yesterday ? [yesterday, ...outlook] : outlook).map((d) => ({
+			source: 'outlook' as const,
+			d
+		}))
+	]);
+	const step = $derived(x.step());
 </script>
 
 <Card tag="section" class="trend" aria-labelledby="trend-heading">
 	<h2 id="trend-heading" class="band">
 		<ChartLine size={22} aria-hidden="true" />
 		<span>
-			แนวโน้ม {trend.length} วันที่ผ่านมา <small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ จากข้อมูลย้อนหลัง</small>
+			แนวโน้ม {trend.length} วันที่ผ่านมา และการคาดการณ์ {outlook.length} วัน
+			<small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ</small>
 		</span>
 	</h2>
 	<svg viewBox="0 0 {WIDTH} {HEIGHT}" aria-hidden="true">
+		{#if today}
+			<rect
+				class="today"
+				data-date={today}
+				x={x(today)! - step / 2}
+				y={4}
+				width={step}
+				height={HEIGHT - 4}
+				rx="6"
+			/>
+			<text class="today-label" x={x(today)} y={17} text-anchor="middle">วันนี้</text>
+		{/if}
 		{#each y.ticks(4) as tick (tick)}
 			<line class="grid" x1={margin.left} x2={WIDTH - margin.right} y1={y(tick)} y2={y(tick)} />
 			<text class="tick" x={margin.left - 6} y={y(tick)} dy="0.32em" text-anchor="end">{tick}</text>
 		{/each}
-		{#each runs as d (d)}
-			<path class="line" {d} />
+		{#each lines as { source, d } (d)}
+			<path class="line {source}" data-source={source} {d} />
 		{/each}
 		{#each points as point (point.date)}
 			{@const level = mapLevelOf(point.reading)}
 			<circle
-				class="point"
+				class="point {point.source}"
 				cx={x(point.date)}
 				cy={y(point.value)}
 				r="5"
-				fill={mapLevelStyle[level].color}
+				style:--level={mapLevelStyle[level].color}
 				data-date={point.date}
 				data-value={point.value.toFixed(1)}
 				data-level={level}
+				data-source={point.source}
 			/>
 		{/each}
-		{#each trend as day (day.date)}
-			<text class="day" x={x(day.date)} y={HEIGHT - margin.bottom + 18} text-anchor="middle">
+		{#each days as day (day.date)}
+			<text
+				class="day {day.source}"
+				data-date={day.date}
+				x={x(day.date)}
+				y={HEIGHT - margin.bottom + 18}
+				text-anchor="middle"
+			>
 				{thaiShortDate(day.date)}
 			</text>
-			<text class="value" x={x(day.date)} y={HEIGHT - margin.bottom + 36} text-anchor="middle">
+			<text
+				class="value {day.source}"
+				x={x(day.date)}
+				y={HEIGHT - margin.bottom + 36}
+				text-anchor="middle"
+			>
 				{day.reading ? day.reading.nationalHeatIndex.toFixed(1) : '—'}
 			</text>
 		{/each}
 	</svg>
+	<ul class="legend">
+		<li>
+			<svg viewBox="0 0 40 12" aria-hidden="true">
+				<line class="line trend" x1="1" x2="39" y1="6" y2="6" />
+				<circle class="point trend" cx="20" cy="6" r="3.5" style:--level="var(--color-primary)" />
+			</svg>
+			ข้อมูลย้อนหลัง
+		</li>
+		<li>
+			<svg viewBox="0 0 40 12" aria-hidden="true">
+				<line class="line outlook" x1="1" x2="39" y1="6" y2="6" />
+				<circle class="point outlook" cx="20" cy="6" r="3.5" style:--level="var(--color-primary)" />
+			</svg>
+			ค่าคาดการณ์
+		</li>
+	</ul>
 	<div class="visually-hidden">
 		<table>
 			<caption>ดัชนีความร้อนเฉลี่ยทั้งประเทศ {trend.length} วันที่ผ่านมา</caption>
@@ -122,24 +181,65 @@
 		fill: var(--color-muted);
 		font-size: 12px;
 	}
+	.today {
+		fill: var(--color-secondary);
+	}
+	.today-label {
+		fill: var(--color-secondary-content);
+		font-size: 12px;
+		font-weight: 600;
+	}
 	.line {
 		fill: none;
 		stroke: var(--color-primary);
 		stroke-width: 2;
 		stroke-linejoin: round;
 	}
+	.line.outlook {
+		stroke-dasharray: 5 4;
+	}
 	.point {
-		stroke: #fff;
+		fill: var(--level);
+		stroke: var(--color-base-100);
 		stroke-width: 2;
+	}
+	.point.outlook {
+		fill: var(--color-base-100);
+		stroke: var(--level);
+		stroke-width: 2.5;
 	}
 	.day {
 		fill: var(--color-base-content);
-		font-size: 13px;
+		font-size: 12px;
 	}
 	.value {
 		fill: var(--color-base-content);
-		font-size: 14px;
+		font-size: 13px;
 		font-weight: 600;
+	}
+	.day.outlook,
+	.value.outlook {
+		fill: var(--color-muted);
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.25rem;
+		justify-content: center;
+		margin: 0.5rem 0 0;
+		padding: 0;
+		color: var(--color-muted);
+		font-size: 0.875rem;
+		list-style: none;
+	}
+	.legend li {
+		display: inline-flex;
+		gap: 0.375rem;
+		align-items: center;
+	}
+	.legend svg {
+		width: 40px;
+		margin: 0;
 	}
 	/* On a wrapper, not the table: Firefox draws a table's caption outside the clipped box. */
 	.visually-hidden {

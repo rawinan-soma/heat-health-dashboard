@@ -1467,7 +1467,7 @@ async function image(args: string[]) {
 	const run = readRun(values.run);
 	if (run.compose) fail('image drives a node run; the compose project has no dashboard-image yet');
 	const result = await collect(
-		spawn(process.execPath, ['src/lib/server/dashboard-image-job/main.ts'], {
+		spawn(process.execPath, ['src/jobs/dashboard-image.ts'], {
 			cwd: ROOT,
 			env: {
 				PATH: process.env.PATH,

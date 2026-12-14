@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Dashboard } from './dashboard.ts';
 import type { ForecastSet } from './forecast-set.ts';
 
 /**
@@ -9,6 +10,7 @@ import type { ForecastSet } from './forecast-set.ts';
 export type DashboardImageMeta = {
 	fetchRunId: number;
 	scheduledSlot: Date;
+	/** When the image's Forecast Set expires; #51's job removes the image from then on. */
 	forecastExpiresAt: Date;
 	/** The JPG's name in the image folder, also the name a download saves it under. */
 	fileName: string;
@@ -68,12 +70,33 @@ export function imageFileName(slot: Date): string {
 	return `heat-health-${year}-${month}-${day}-${hour}${minute}.jpg`;
 }
 
-/** The image folder from DASHBOARD_IMAGE_DIR; unset, the site has no Dashboard Image. */
-export function imageDirFromEnv(env: Record<string, string | undefined> = process.env) {
-	return env.DASHBOARD_IMAGE_DIR || null;
+/**
+ * The Dashboard Image's state for the page and the download route, from the image folder and the
+ * Dashboard they serve. Metadata the server cannot read or parse makes the image not ready, so a
+ * broken image never takes the page down with it (#48, story 22).
+ */
+export function imageOnShow(
+	dashboard: Pick<Dashboard, 'latestFinishedRunId' | 'forecastSet'>,
+	dir: string | null,
+	now: Date
+): DashboardImageStatus {
+	let meta: DashboardImageMeta | null;
+	try {
+		meta = readImageMeta(dir);
+	} catch (error) {
+		console.error(`dashboard-image: cannot read ${META_FILE}: ${error}`);
+		meta = null;
+	}
+	return dashboardImageStatus(meta, dashboard.latestFinishedRunId, dashboard.forecastSet, now);
 }
 
-/** The metadata the job last wrote in `dir`, or null when there is none. */
+const FILE_NAME = /^heat-health-\d{4}-\d{2}-\d{2}-\d{4}\.jpg$/;
+
+/**
+ * The metadata the job last wrote in `dir`, or null when there is none. Throws when the file
+ * cannot be read or does not hold metadata, a file name the job writes included, so the download
+ * route never joins another path.
+ */
 export function readImageMeta(dir: string | null): DashboardImageMeta | null {
 	if (dir === null) return null;
 	let text: string;
@@ -83,11 +106,21 @@ export function readImageMeta(dir: string | null): DashboardImageMeta | null {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
 		throw error;
 	}
-	const raw = JSON.parse(text) as Record<keyof DashboardImageMeta, string | number>;
-	return {
-		fetchRunId: Number(raw.fetchRunId),
-		scheduledSlot: new Date(raw.scheduledSlot),
-		forecastExpiresAt: new Date(raw.forecastExpiresAt),
-		fileName: String(raw.fileName)
+	const raw = JSON.parse(text) as Partial<Record<keyof DashboardImageMeta, unknown>>;
+	const meta = {
+		fetchRunId: raw.fetchRunId,
+		scheduledSlot: new Date(String(raw.scheduledSlot)),
+		forecastExpiresAt: new Date(String(raw.forecastExpiresAt)),
+		fileName: raw.fileName
 	};
+	if (
+		!Number.isInteger(meta.fetchRunId) ||
+		Number.isNaN(meta.scheduledSlot.getTime()) ||
+		Number.isNaN(meta.forecastExpiresAt.getTime()) ||
+		typeof meta.fileName !== 'string' ||
+		!FILE_NAME.test(meta.fileName)
+	) {
+		throw new Error(`${META_FILE} does not hold Dashboard Image metadata`);
+	}
+	return meta as DashboardImageMeta;
 }

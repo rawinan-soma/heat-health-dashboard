@@ -40,7 +40,7 @@ export default async function globalSetup() {
 			);
 		}
 	}
-	const image = await runNode(['src/lib/server/dashboard-image-job/main.ts'], {
+	const image = await runNode(['src/jobs/dashboard-image.ts'], {
 		...browserEnv(),
 		DASHBOARD_IMAGE_URL: `${FETCHED_URL}/dashboard-image`,
 		DASHBOARD_IMAGE_DIR: IMAGE_DIR

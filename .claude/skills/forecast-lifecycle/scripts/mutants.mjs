@@ -284,6 +284,14 @@ const mutants = [
 		expect: /runs statements outside its read transaction/
 	},
 	{
+		name: 'the latest finished Fetch Run goes by id instead of finish time',
+		file: dashboard,
+		find: '.orderBy(desc(fetchRun.finishedAt), desc(fetchRun.id))',
+		replace: '.orderBy(desc(fetchRun.id))',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"latestFinishedRunId"/
+	},
+	{
 		name: 'the National Heat Index averages rounded Province Heat Indexes',
 		file: dashboard,
 		find: 'roundHeatIndex(mean((day) => day.dailyMaxHeatIndex))',

@@ -1,6 +1,5 @@
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { clockFromEnv } from './lib/server/clock.ts';
-import { imageDirFromEnv } from './lib/server/dashboard-image.ts';
 import { databasePath, openDb, type Db } from './lib/server/db/client.ts';
 import { forecastDaysFromEnv } from './lib/server/forecast-days.ts';
 
@@ -14,7 +13,7 @@ export const init: ServerInit = () => {
 	db = openDb(databasePath());
 	now = clockFromEnv().now;
 	forecastDays = forecastDaysFromEnv();
-	imageDir = imageDirFromEnv();
+	imageDir = process.env.DASHBOARD_IMAGE_DIR || null;
 	siteUrl = process.env.SITE_URL || null;
 };
 

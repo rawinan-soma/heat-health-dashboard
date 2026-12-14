@@ -1,11 +1,17 @@
 import { chromium } from '@playwright/test';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { imageFileName, META_FILE, type DashboardImageMeta } from '../dashboard-image.ts';
+import {
+	imageFileName,
+	META_FILE,
+	type DashboardImageMeta
+} from '../lib/server/dashboard-image.ts';
 
 /**
  * The `dashboard-image` job (ADR 0005): photographs the render page at the wide-screen width and
- * writes the JPG and its metadata into the folder web serves it from.
+ * writes the JPG and its metadata into the folder web serves it from. It needs Playwright, so it
+ * lives outside src/lib, which the app image ships; the job's own image takes this file and
+ * src/lib/server/dashboard-image.ts, which imports nothing but Node.
  */
 const pageUrl = required('DASHBOARD_IMAGE_URL');
 const dir = required('DASHBOARD_IMAGE_DIR');

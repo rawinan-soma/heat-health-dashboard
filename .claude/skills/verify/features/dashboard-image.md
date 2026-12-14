@@ -7,7 +7,7 @@ A button at the top right of the header, `บันทึกเป็นภา�
 - `button` shows the label with the slot time on a wide screen, and only the icon at 760 px or less, with the full label as its accessible name. It is a plain link to `/dashboard-image.jpg` and adds no client JavaScript.
 - `download` answers `/dashboard-image.jpg` with `image/jpeg` and `Content-Disposition: attachment; filename="heat-health-YYYY-MM-DD-HHMM.jpg"` (the slot in Asia/Bangkok time) while ready, and 404 otherwise. It never makes an image.
 - `render-page` `/dashboard-image` is server-rendered only (`csr = false`), `noindex`, 1280 px wide at any viewport, and carries `data-fetch-run-id`, `data-scheduled-slot` and `data-forecast-expires-at` on `[data-dashboard-image]` for the job to read.
-- `job` `src/lib/server/dashboard-image-job/main.ts` opens `DASHBOARD_IMAGE_URL` at 1280x800, scale 1.5, waits for Kanit and the map, takes a full-page JPEG at quality 85 and renames the JPG and then `dashboard-image.json` into `DASHBOARD_IMAGE_DIR`, removing any other JPG there.
+- `job` `src/jobs/dashboard-image.ts` opens `DASHBOARD_IMAGE_URL` at 1280x800, scale 1.5, waits for Kanit and the map, takes a full-page JPEG at quality 85 and renames the JPG and then `dashboard-image.json` into `DASHBOARD_IMAGE_DIR`, removing any other JPG there.
 
 ## How to get to it (user POV)
 

@@ -61,3 +61,9 @@ _Avoid_: Batch, snapshot
 **History** (ข้อมูลย้อนหลัง):
 The hours WeatherAPI recorded for a past day at a Point, kept for good. Each Fetch Run asks yesterday's History of the Points that do not yet have all 24 hours of it and keeps an answer only when it holds all 24. History never changes a Fetch Run's status or causes a retry. A monthly quota stop while asking History still ends the attempt and the slot's retries, and is recorded in the Fetch Run's error, but the status still describes the Forecast Set.
 _Avoid_: Actuals, observations (WeatherAPI's history is its archived forecast)
+
+### Sharing
+
+**Dashboard Image** (ภาพแดชบอร์ด):
+A JPG of the whole dashboard page in its wide-screen layout, made once after each fetch job ends and tied to the latest Fetch Run with a status at that moment. It carries the time of its data and the site's address, and no visitor's pinned tooltip or highlight, so it is the same for everyone. It may be downloaded only while that Fetch Run is still the latest one with a status, and is removed once its Forecast Set expires.
+_Avoid_: Snapshot, screenshot, infographic, export

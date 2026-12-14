@@ -55,10 +55,11 @@
 					.join('')
 			);
 	}
-	const lastTrendPoint = $derived(trend.findLast((day) => day.reading));
+	/** The dashed line joins yesterday's point, never an earlier one, so it never crosses a past day. */
+	const yesterday = $derived(trend.at(-1));
 	const lines = $derived<{ source: Source; d: string }[]>([
 		...runs(trend).map((d) => ({ source: 'trend' as const, d })),
-		...runs(lastTrendPoint ? [lastTrendPoint, ...outlook] : outlook).map((d) => ({
+		...runs(yesterday ? [yesterday, ...outlook] : outlook).map((d) => ({
 			source: 'outlook' as const,
 			d
 		}))

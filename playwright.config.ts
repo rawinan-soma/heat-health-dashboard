@@ -11,6 +11,9 @@ import {
 	FULL_DATABASE_PATH,
 	FULL_PORT,
 	FULL_URL,
+	NEXT_MORNING_NOW,
+	NEXT_MORNING_PORT,
+	NEXT_MORNING_URL,
 	THREE_DAYS_PORT,
 	THREE_DAYS_URL,
 	TREND_DATABASE_PATH,
@@ -46,7 +49,8 @@ export default defineConfig({
 	// fills with the fetch entry; the third serves a database whose only fetch has expired; the
 	// fourth serves the fetched database again with three forecast days configured; the fifth serves
 	// a database fetched on several days, for the trend; the sixth serves the full page the quality
-	// gates measure.
+	// gates measure; the seventh serves the fetched database again the next morning, when yesterday
+	// has no history but the set has not expired.
 	webServer: [
 		{
 			command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
@@ -117,6 +121,19 @@ export default defineConfig({
 				PORT: String(FULL_PORT),
 				DATABASE_PATH: FULL_DATABASE_PATH,
 				FIXED_NOW: FETCHED_NOW.toISOString()
+			},
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		},
+		{
+			command: 'node build',
+			url: `${NEXT_MORNING_URL}/`,
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(NEXT_MORNING_PORT),
+				DATABASE_PATH: FETCHED_DATABASE_PATH,
+				FIXED_NOW: NEXT_MORNING_NOW.toISOString()
 			},
 			timeout: 60_000,
 			stdout: 'ignore',

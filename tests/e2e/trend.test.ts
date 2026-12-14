@@ -1,7 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { dateBkk } from '../../src/lib/server/bangkok-time.ts';
 import { thaiShortDate } from '../../src/lib/thai-date.ts';
-import { EXPIRED_URL, FETCHED_NOW, FETCHED_URL, TREND_URL } from './database.ts';
+import {
+	EXPIRED_URL,
+	FETCHED_NOW,
+	FETCHED_URL,
+	NEXT_MORNING_NOW,
+	NEXT_MORNING_URL,
+	TREND_URL
+} from './database.ts';
 import { expectedTrend, PARTIAL_TREND_DAY } from './scenario.ts';
 
 const trend = (page: Page) =>
@@ -150,6 +157,36 @@ test.describe('after one fetch', () => {
 	});
 });
 
+test.describe('the next morning, with no history for yesterday', () => {
+	test.use({ baseURL: NEXT_MORNING_URL });
+
+	test('starts the dashed line at today, leaving the past days without history unjoined', async ({
+		page
+	}) => {
+		await page.goto('/');
+		const today = dateBkk(NEXT_MORNING_NOW);
+		const trendPoints = await markers(page);
+		expect(trendPoints.map((point) => point.date)).toEqual(['2026-12-12']);
+		const cards = (await cardOutlook(page, today)).filter((day) => day.value !== '—');
+		const outlook = await markers(page, 'outlook');
+		expect(outlook.map(({ date, value }) => ({ date, value }))).toEqual(
+			cards.map(({ date, value }) => ({ date, value }))
+		);
+		expect(outlook[0].date).toBe(today);
+
+		const dashed = trend(page).locator('path[data-source="outlook"]');
+		await expect(dashed).toHaveCount(1);
+		const start = await dashed.evaluate((node) => {
+			const { x, y } = (node as SVGPathElement).getPointAtLength(0);
+			return { x, y };
+		});
+		const todayPoint = trend(page).locator(`circle[data-date="${today}"]`);
+		expect(start.x).toBeCloseTo(Number(await todayPoint.getAttribute('cx')), 3);
+		expect(start.y).toBeCloseTo(Number(await todayPoint.getAttribute('cy')), 3);
+		expect(start.x).toBeGreaterThan(trendPoints[0].x);
+	});
+});
+
 /**
  * The page with no Outlook: eight labelled days, the last three a dash, no Outlook marker or line,
  * and trend markers on `historyDays` only.
@@ -192,7 +229,7 @@ function shownOutlook(page: Page) {
 }
 
 /** Today's National Heat Index card and the forecast cards, as the Outlook must show them. */
-async function cardOutlook(page: Page) {
+async function cardOutlook(page: Page, today = FETCHED_TODAY) {
 	const todayValue = await page.locator('[data-card="heat-index"] .value').innerText();
 	const forecast = await page.locator('.forecast li').evaluateAll((nodes) =>
 		nodes.map((node) => ({
@@ -200,7 +237,7 @@ async function cardOutlook(page: Page) {
 			value: node.querySelector('.value')!.textContent!.trim()
 		}))
 	);
-	return [{ date: FETCHED_TODAY, value: todayValue }, ...forecast].map(({ date, value }) => ({
+	return [{ date: today, value: todayValue }, ...forecast].map(({ date, value }) => ({
 		date,
 		label: thaiShortDate(date),
 		value: value.replace(' °C', '')

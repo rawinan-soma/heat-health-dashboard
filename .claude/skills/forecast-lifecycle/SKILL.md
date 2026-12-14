@@ -104,7 +104,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Coverage record
 
-Last confirmed against the code at commit `bf40e0e452e6a3a8389c0d233e2b9caf826e45f4` (the #19 branch, national cards and forecast days). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+Last confirmed against the code at commit `d33e30e5f98e9f3c711f5d9aae666a50e44db012` (the #19 branch, national cards and forecast days). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
 
 | Code                                          | Functions                                                                                                                        | Checks                                                          |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |

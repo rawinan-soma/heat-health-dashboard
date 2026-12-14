@@ -1,0 +1,212 @@
+% Executive summary of the Heat Health Dashboard (English)
+% Same content as docs/executive-summary.en.md
+% Build: latexmk -lualatex slides.en.tex
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{morakot}
+\directlua{luaotfload.add_fallback("mklatin",{"Noto Sans:mode=harf;"})}
+\setsansfont{Noto Sans Thai}[Script=Thai,RawFeature={fallback=mklatin}]
+\babelfont{sf}[Script=Thai,RawFeature={fallback=mklatin}]{Noto Sans Thai}
+\renewcommand\mksectionlabel{Section}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title[{Heat Health Dashboard}]{Heat Health Dashboard}
+\subtitle{Executive summary: first version of the system}
+\institute[{Division of Occupational and Environmental Diseases}]{Division of Occupational and Environmental Diseases, Department of Disease Control}
+\author{Prepared by Document-writer (AI agent)}
+\date{14 December 2026}
+
+\begin{document}
+
+\mktitleframe
+
+\section{Overview and problem}
+
+\begin{frame}{Overview}{What the Heat Health Dashboard is}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.36\textwidth}
+      {\large\color{mkInk}A public web page in Thai that shows how dangerous today's heat is for health in each Province.\par}
+    \column{0.58\textwidth}
+      \begin{itemize}\setlength\itemsep{1.5mm}
+        \item Covers all 77 Provinces of Thailand.
+        \item Uses the Department of Health's heat index levels, so the warning matches its advice.
+        \item Free on a computer or a phone, with no login.
+        \item For the general public and public health staff.
+      \end{itemize}
+  \end{columns}
+  \vfill
+  \mknote{Status}{Built and tested. Not yet running on the real server.}
+\end{frame}
+
+\begin{frame}{Problem and need}{Before and after the system}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{mkcard}[height=52mm]
+        \mktag{Today}\par\vskip 1.5mm
+        \mkh{No single place to look}
+        \begin{itemize}\small
+          \item Weather apps' “feels like” uses another formula, so its level can differ.
+          \item No page shows the dangerous Provinces with what to do.
+          \item No figures yet on how many people are affected.
+        \end{itemize}
+      \end{mkcard}
+    \column{0.48\textwidth}
+      \begin{mkcard}[mkdark,height=52mm]
+        \mktag{With the system}\par\vskip 1.5mm
+        \mkh{One page, the Department's levels}
+        \begin{itemize}\small
+          \item Worked out as the Thai Meteorological Department does.
+          \item The dangerous Provinces, with the advice.
+          \item The emergency number 1669 on the same page.
+        \end{itemize}
+      \end{mkcard}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Objectives and scope}{What the first version does and does not do}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{mkcard}[height=56mm]
+        \mkh{In scope}
+        {\footnotesize One public Thai page; today's map; national figures; a short forecast; a 5-day trend; the list of the most dangerous Provinces; the Department of Health advice; the emergency number 1669.\par}
+      \end{mkcard}
+    \column{0.48\textwidth}
+      \begin{mkcard}[mksoft,height=56mm]
+        \mkh{Out of scope}
+        {\footnotesize Logins or staff-only tools; a separate view for each Bangkok district; saving the page as an image; zooming the map or choosing another day; a forecast further than 2 days ahead (the free plan does not allow it).\par}
+      \end{mkcard}
+  \end{columns}
+\end{frame}
+
+\section{How the system works}
+
+\begin{frame}{How the system works}{From weather forecast to web page}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.25\textwidth}\mkstep{1}{Collect}{\footnotesize Hourly forecast for 126 places: main districts and Bangkok's 50 districts.}{06:00 and 18:00}
+    \column{0.25\textwidth}\mkstep{2}{Rate}{\footnotesize The day's highest heat index: watch, warning, danger or extreme danger.}{Bangkok: hottest district}
+    \column{0.25\textwidth}\mkstep{3}{Show}{\footnotesize Map by level; national average for today and 2 more days; 5-day trend.}{Each page view}
+    \column{0.25\textwidth}\mkstep{4}{Advise}{\footnotesize Dangerous Provinces, advice for each level, and 1669.}{Same page}
+  \end{columns}
+  \vfill
+  \mknote{No data}{Shown as “no data”, never as safe, with a banner at the top.}
+\end{frame}
+
+\begin{frame}{The system in numbers}{What the data covers}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.315\textwidth}\mkkpi[mkdark,height=50mm]{77}{Provinces}{Every Province of Thailand}
+    \column{0.315\textwidth}\mkkpi[height=50mm]{126}{Places measured}{76 main districts and 50 Bangkok districts}
+    \column{0.315\textwidth}\mkkpi[height=50mm]{2}{Rounds a day}{06:00 and 18:00, Thai time}
+  \end{columns}
+\end{frame}
+
+\section{Benefits and safeguards}
+
+\begin{frame}{Expected benefits}{With the evidence}
+  \vskip 2mm
+  \renewcommand\arraystretch{1.4}\small
+  \begin{tabular}{L{0.18\textwidth}L{0.36\textwidth}L{0.38\textwidth}}
+    \mkthead \mkth{Type} & \mkth{Benefit} & \mkth{Evidence / baseline} \\
+    Quantitative & The page loads quickly on a phone. & About 235 KB compressed. A release is blocked past set limits. \\
+    \mkalt Quantitative & The level always matches the number shown. & Checked against reference values and the official heat index chart. \\
+    Qualitative & Staff can explain every level. & Each rule is fixed in writing. \\
+    \mkalt Qualitative & Screen reader and keyboard users get the same information. & Checked automatically to the international accessibility standard. \\
+    Health impact & Not yet known. & Baseline not yet measured. \\
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Security and compliance}{No personal data, no login}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=50mm]
+        \mknum{1}\par\vskip 1.5mm
+        \mkh{Secret keys}
+        {\footnotesize The weather service key stays on the server only, never in the project files or the logs.\par}
+      \end{mkcard}
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=50mm]
+        \mknum{2}\par\vskip 1.5mm
+        \mkh{Data terms}
+        {\footnotesize Forecasts are deleted after 24 hours. The page names its sources and says the values are forecasts.\par}
+      \end{mkcard}
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=50mm]
+        \mknum{3}\par\vskip 1.5mm
+        \mkh{Map licence}
+        {\footnotesize Province boundaries from the Royal Thai Survey Department through UN OCHA, with the licence credited.\par}
+      \end{mkcard}
+  \end{columns}
+\end{frame}
+
+\section{Resources, risks and decisions}
+
+\begin{frame}{Resources and timeline}{What it uses and the milestones}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.40\textwidth}
+      \begin{mkcard}[mksoft,height=50mm]
+        \mkh{Resources}
+        \begin{itemize}\small
+          \item The weather service's free plan.
+          \item One small server on the in-house virtual machine host.
+          \item A free uptime monitor that emails operators.
+        \end{itemize}
+      \end{mkcard}
+    \column{0.55\textwidth}
+      \vskip 2mm
+      \renewcommand\arraystretch{1.5}\small
+      \begin{tabular}{L{0.60\linewidth}L{0.30\linewidth}}
+        \mkthead \mkth{Milestone} & \mkth{Target date} \\
+        First version built and tested & 2026-12 (done) \\
+        \mkalt Final review and approval to release & Not yet set \\
+        First install on the real server & Not yet set \\
+      \end{tabular}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Key risks}{And the response}
+  \vskip 2mm
+  \renewcommand\arraystretch{1.3}\footnotesize
+  \begin{tabular}{L{0.36\textwidth}L{0.10\textwidth}L{0.46\textwidth}}
+    \mkthead \mkth{Risk} & \mkth{Level} & \mkth{Response} \\
+    The setup has never run on the real server. & High & The first install follows the runbook step by step, with every check it lists. \\
+    \mkalt The free plan's monthly limit runs out. & Medium & Paced requests, asks again only for missing places, stops the round when the limit is reached. \\
+    Forecasts differ from real conditions. & Medium & The page says the values are forecasts and points to official announcements. \\
+    \mkalt Keyboard users cannot open a Province that is not on the danger lists. & Low & Accepted for now. The owner will choose a design later. \\
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Decisions requested}{What we need from you}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.315\textwidth}
+      \begin{mkcard}[mkdark,height=52mm]
+        \mknum{1}\par\vskip 1.5mm
+        \mkh{Approve the merge}
+        {\footnotesize Merge the finished work into the main version. The install package is made only from it, so nothing can be installed before this.\par}
+      \end{mkcard}
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=52mm]
+        \mknum{2}\par\vskip 1.5mm
+        \mkh{Assign an operator}
+        {\footnotesize To do the first install and the release checklist in the runbook.\par}
+      \end{mkcard}
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=52mm]
+        \mknum{3}\par\vskip 1.5mm
+        \mkh{Set success measures}
+        {\footnotesize For example visits during heat waves, so benefits can be reported.\par}
+      \end{mkcard}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Current status and next steps}{From finished work to real use}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.25\textwidth}\mkstep{1}{Done}{All planned work for the first version is built and tested.}{December 2026}
+    \column{0.25\textwidth}\mkstep{2}{Approve}{Approve merging the work into the main version.}{Next decision}
+    \column{0.25\textwidth}\mkstep{3}{Install}{An operator installs it on the server with the runbook.}{After approval}
+    \column{0.25\textwidth}\mkstep{4}{Check and open}{Run the release checklist, then open it to the public.}{After the install}
+  \end{columns}
+\end{frame}
+
+\mkclosingframe{Thank you}{Questions and suggestions are welcome}{%
+  \mkcontact{Docs}{docs/specs/ and docs/runbook.md}
+  \mkcontact{History}{CHANGELOG.md}}
+
+\end{document}

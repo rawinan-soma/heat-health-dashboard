@@ -1,0 +1,210 @@
+% บทสรุปผู้บริหาร Heat Health Dashboard (ภาษาไทย)
+% เนื้อหาเดียวกับ docs/executive-summary.th.md
+% คอมไพล์: latexmk -lualatex slides.th.tex
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{morakot}
+\directlua{luaotfload.add_fallback("mklatin",{"Noto Sans:mode=harf;"})}
+\setsansfont{Noto Sans Thai}[Script=Thai,RawFeature={fallback=mklatin}]
+\babelfont{sf}[Script=Thai,RawFeature={fallback=mklatin}]{Noto Sans Thai}
+
+\title[{Heat Health Dashboard}]{Heat Health Dashboard}
+\subtitle{บทสรุปผู้บริหาร: ระบบเวอร์ชันแรก}
+\institute[{กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม}]{กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม กรมควบคุมโรค}
+\author{จัดทำโดย Document-writer (AI agent)}
+\date{14 ธันวาคม 2569}
+
+\begin{document}
+
+\mktitleframe
+
+\section{ภาพรวมและปัญหา}
+
+\begin{frame}{ภาพรวม}{Heat Health Dashboard คืออะไร}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.36\textwidth}
+      {\large\color{mkInk}หน้าเว็บสาธารณะภาษาไทย บอกว่าความร้อนวันนี้อันตรายต่อสุขภาพแค่ไหนในแต่ละจังหวัด\par}
+    \column{0.58\textwidth}
+      \begin{itemize}\setlength\itemsep{1.5mm}
+        \item ครอบคลุมทั้ง 77 จังหวัดของ\mbox{ประเทศ}ไทย
+        \item ใช้ระดับดัชนีความร้อนของกรมอนามัย คำเตือนจึงตรงกับคำแนะนำ
+        \item เปิดดูได้ฟรีทั้งบนคอมพิวเตอร์และโทรศัพท์ ไม่ต้องล็อกอิน
+        \item สำหรับประชาชนทั่วไป และเจ้าหน้าที่สาธารณสุข
+      \end{itemize}
+  \end{columns}
+  \vfill
+  \mknote{สถานะ}{สร้างและทดสอบเสร็จแล้ว ยังไม่ได้\mbox{ติดตั้ง}บนเครื่องแม่ข่ายจริง}
+\end{frame}
+
+\begin{frame}{ปัญหาและความจำเป็น}{ก่อนและหลังมีระบบ}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{mkcard}[height=52mm]
+        \mktag{ปัจจุบัน}\par\vskip 1.5mm
+        \mkh{ไม่มีที่ดูแบบรวดเดียว}
+        \begin{itemize}
+          \item ค่า “feels like” ในแอป\mbox{อากาศ}ใช้สูตรอื่น ระดับจึงอาจไม่ตรงกับกรมอนามัย
+          \item ไม่มีหน้าใดรวมจังหวัดที่อันตรายที่สุดพร้อมสิ่งที่ควรทำ
+          \item ยังไม่มีตัวเลขว่าปัญหานี้กระทบคนจำนวนเท่าใด
+        \end{itemize}
+      \end{mkcard}
+    \column{0.48\textwidth}
+      \begin{mkcard}[mkdark,height=52mm]
+        \mktag{เมื่อมีระบบ}\par\vskip 1.5mm
+        \mkh{หน้าเดียว ระดับเดียวกับกรมอนามัย}
+        \begin{itemize}
+          \item คำนวณแบบเดียวกับกรมอุตุนิยมวิทยา
+          \item รายชื่อจังหวัดอันตรายพร้อมคำแนะนำ
+          \item เบอร์ฉุกเฉิน 1669 ในหน้าเดียวกัน
+        \end{itemize}
+      \end{mkcard}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{วัตถุประสงค์และขอบเขต}{สิ่งที่ทำและไม่ทำใน\mbox{เวอร์ชัน}แรก}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{mkcard}[height=56mm]
+        \mkh{อยู่ในขอบเขต}
+        {\small หน้าเว็บสาธารณะภาษาไทยหน้าเดียว แผนที่ของวันนี้ ค่าระดับ\mbox{ประเทศ} \mbox{คาดการณ์}ล่วงหน้าระยะสั้น แนวโน้มย้อนหลัง 5 วัน รายชื่อจังหวัดที่อันตรายที่สุด คำแนะนำของกรมอนามัย และเบอร์ฉุกเฉิน 1669\par}
+      \end{mkcard}
+    \column{0.48\textwidth}
+      \begin{mkcard}[mksoft,height=56mm]
+        \mkh{อยู่นอกขอบเขต}
+        {\small การล็อกอินหรือเครื่องมือเฉพาะเจ้าหน้าที่ หน้าแยกของแต่ละเขตใน\mbox{กรุงเทพฯ} การบันทึกหน้าเป็นรูปภาพ การซูมแผนที่หรือเลือกวันอื่น และ\mbox{คาดการณ์}ไกลกว่า 2 วัน (แพ็กเกจฟรีไม่อนุญาต)\par}
+      \end{mkcard}
+  \end{columns}
+\end{frame}
+
+\section{ระบบทำงานอย่างไร}
+
+\begin{frame}{ระบบทำงานอย่างไร}{จากพยากรณ์\mbox{อากาศ}ถึงหน้าเว็บ}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.25\textwidth}\mkstep{1}{ดึง\mbox{ข้อมูล}}{พยากรณ์รายชั่วโมงของ 126 จุด: อำเภอเมืองทุกจังหวัดและ 50 เขตของ\mbox{กรุงเทพฯ}}{06:00 และ 18:00 น.}
+    \column{0.25\textwidth}\mkstep{2}{จัดระดับ}{ดัชนีความร้อนสูงสุดของวัน จัดเป็น\mbox{เฝ้าระวัง} \mbox{เตือนภัย} อันตราย \mbox{อันตรายมาก}}{\mbox{กรุงเทพฯ} ใช้เขตที่ร้อนที่สุด}
+    \column{0.25\textwidth}\mkstep{3}{แสดงผล}{แผนที่ตามระดับ ค่าเฉลี่ยทั้ง\mbox{ประเทศ}วันนี้และอีก 2 วัน แนวโน้ม 5 วันจาก\mbox{ข้อมูล}ที่บันทึกแล้ว}{ทุกครั้งที่เปิดหน้า}
+    \column{0.25\textwidth}\mkstep{4}{แนะนำ}{รายชื่อจังหวัดอันตราย คำแนะนำของแต่ละระดับ และเบอร์ 1669}{ในหน้าเดียวกัน}
+  \end{columns}
+  \vfill
+  \mknote{ไม่มี\mbox{ข้อมูล}}{จังหวัดนั้นแสดงว่า “ไม่มี\mbox{ข้อมูล}” ไม่ใช่ปลอดภัย และมีแถบเตือนบนสุด}
+\end{frame}
+
+\begin{frame}{ตัวเลขของระบบ}{ขอบเขตของ\mbox{ข้อมูล}}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.315\textwidth}\mkkpi[mkdark,height=50mm]{77}{จังหวัด}{ครบทุกจังหวัดของ\mbox{ประเทศ}ไทย}
+    \column{0.315\textwidth}\mkkpi[height=50mm]{126}{จุดวัด}{อำเภอเมือง 76 จุด และเขต\mbox{กรุงเทพฯ} 50 เขต}
+    \column{0.315\textwidth}\mkkpi[height=50mm]{2}{รอบต่อวัน}{06:00 และ 18:00 น. เวลา\mbox{ประเทศ}ไทย}
+  \end{columns}
+\end{frame}
+
+\section{ประโยชน์และความปลอดภัย}
+
+\begin{frame}{ประโยชน์ที่คาดว่าจะได้รับ}{พร้อมหลักฐาน}
+  \vskip 2mm
+  \renewcommand\arraystretch{1.4}\small
+  \begin{tabular}{p{0.18\textwidth}p{0.36\textwidth}p{0.38\textwidth}}
+    \mkthead \mkth{ประเภท} & \mkth{ประโยชน์} & \mkth{หลักฐาน / ค่าตั้งต้น} \\
+    เชิงปริมาณ & หน้าเว็บโหลดเร็วบนโทรศัพท์ & ประมาณ 235 KB เมื่อบีบอัด ถ้าเกินเกณฑ์จะ release ไม่ได้ \\
+    \mkalt เชิงปริมาณ & ระดับตรงกับตัวเลขที่แสดงเสมอ & ตรวจเทียบค่าอ้างอิงและตารางดัชนีความร้อนทางการ \\
+    เชิงคุณภาพ & เจ้าหน้าที่อธิบายที่มาของทุกระดับได้ & ทุกกฎเขียนไว้ชัด \\
+    \mkalt เชิงคุณภาพ & ผู้ใช้โปรแกรมอ่านหน้าจอหรือคีย์บอร์ดได้\mbox{ข้อมูล}เท่ากัน & ตรวจอัตโนมัติตามมาตรฐานการเข้าถึงสากล \\
+    ผลต่อสุขภาพ & ยังไม่ทราบ & ยังไม่ได้วัดค่าตั้งต้น \\
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{ความปลอดภัยและการปฏิบัติตามข้อกำหนด}{ไม่เก็บ\mbox{ข้อมูล}ส่วนบุคคล ไม่มีการล็อกอิน}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=50mm]
+        \mknum{1}\par\vskip 1.5mm
+        \mkh{กุญแจลับ}
+        {\small กุญแจของบริการ\mbox{ข้อมูล}\mbox{อากาศ}อยู่บนเครื่องแม่ข่ายเท่านั้น ไม่อยู่ในไฟล์โครงการหรือ log\par}
+      \end{mkcard}
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=50mm]
+        \mknum{2}\par\vskip 1.5mm
+        \mkh{เงื่อนไข\mbox{ข้อมูล}}
+        {\small ลบค่าพยากรณ์เมื่อครบ 24 ชั่วโมง ระบุแหล่ง\mbox{ข้อมูล} และแจ้งว่าเป็นค่า\mbox{คาดการณ์}\par}
+      \end{mkcard}
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=50mm]
+        \mknum{3}\par\vskip 1.5mm
+        \mkh{สัญญาอนุญาตแผนที่}
+        {\small ขอบเขตจังหวัดจากกรมแผนที่ทหารผ่าน OCHA แห่งสหประชาชาติ ระบุสัญญาอนุญาตแล้ว\par}
+      \end{mkcard}
+  \end{columns}
+\end{frame}
+
+\section{ทรัพยากร ความเสี่ยง และการตัดสินใจ}
+
+\begin{frame}{ทรัพยากรและกำหนดเวลา}{สิ่งที่ใช้และเหตุการณ์สำคัญ}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.40\textwidth}
+      \begin{mkcard}[mksoft,height=50mm]
+        \mkh{ทรัพยากร}
+        \begin{itemize}\small
+          \item แพ็กเกจฟรีของบริการ\mbox{ข้อมูล}\mbox{อากาศ}
+          \item เครื่องแม่ข่ายขนาดเล็กหนึ่งเครื่องบน\mbox{เครื่องเสมือน}ภายใน\mbox{หน่วยงาน}
+          \item บริการตรวจสถานะแบบฟรีที่ส่ง\mbox{อีเมล}ถึงผู้ดูแล
+        \end{itemize}
+      \end{mkcard}
+    \column{0.55\textwidth}
+      \vskip 2mm
+      \renewcommand\arraystretch{1.5}\small
+      \begin{tabular}{p{0.62\linewidth}p{0.28\linewidth}}
+        \mkthead \mkth{เหตุการณ์สำคัญ} & \mkth{กำหนด} \\
+        สร้างและทดสอบระบบ\mbox{เวอร์ชัน}แรก & 2026-12 (เสร็จแล้ว) \\
+        \mkalt ตรวจทานครั้งสุดท้ายและอนุมัติให้ release & ยังไม่กำหนด \\
+        \mbox{ติดตั้ง}ครั้งแรกบนเครื่องแม่ข่ายจริง & ยังไม่กำหนด \\
+      \end{tabular}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{ความเสี่ยงสำคัญ}{และการรับมือ}
+  \vskip 2mm
+  \renewcommand\arraystretch{1.4}\small
+  \begin{tabular}{p{0.38\textwidth}p{0.08\textwidth}p{0.46\textwidth}}
+    \mkthead \mkth{ความเสี่ยง} & \mkth{ระดับ} & \mkth{การรับมือ} \\
+    ชุด\mbox{ติดตั้ง}ยังไม่เคยรันบนเครื่องแม่ข่ายจริง & สูง & \mbox{ติดตั้ง}ครั้งแรกตามคู่มือทีละขั้น และตรวจทุกข้อที่คู่มือกำหนด \\
+    \mkalt โควตารายเดือนของแพ็กเกจฟรีหมด & กลาง & เว้นจังหวะการขอ ขอใหม่เฉพาะจุดที่ขาด หยุดรอบนั้นทันทีเมื่อโควตาหมด \\
+    ค่าพยากรณ์ต่างจากสภาพจริง & กลาง & แจ้งว่าเป็นค่า\mbox{คาดการณ์} และแนะนำให้ติดตามประกาศทางการ \\
+    \mkalt ผู้ใช้คีย์บอร์ดเปิดรายละเอียดจังหวัดที่ไม่อยู่ในรายชื่ออันตรายไม่ได้ & ต่ำ & ยอมรับไว้ก่อน เจ้าของโครงการจะเลือกรูปแบบภายหลัง \\
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{การตัดสินใจที่ขอ}{สิ่งที่ต้องการจากผู้บริหาร}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.315\textwidth}
+      \begin{mkcard}[mkdark,height=52mm]
+        \mknum{1}\par\vskip 1.5mm
+        \mkh{อนุมัติให้รวมงาน}
+        {\small รวมงานที่เสร็จแล้วเข้า\mbox{เวอร์ชัน}หลัก ชุด\mbox{ติดตั้ง}สร้างจาก\mbox{เวอร์ชัน}หลักเท่านั้น จึง\mbox{ติดตั้ง}ไม่ได้จนกว่าจะรวม\par}
+      \end{mkcard}
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=52mm]
+        \mknum{2}\par\vskip 1.5mm
+        \mkh{มอบหมายผู้ดูแลระบบ}
+        {\small ให้\mbox{ติดตั้ง}ครั้งแรกและทำรายการตรวจก่อน release ตามคู่มือ\par}
+      \end{mkcard}
+    \column{0.315\textwidth}
+      \begin{mkcard}[height=52mm]
+        \mknum{3}\par\vskip 1.5mm
+        \mkh{กำหนด\mbox{ตัวชี้วัด}}
+        {\small เช่น จำนวนผู้เข้าชมช่วง\mbox{คลื่นความร้อน} เพื่อให้รายงานประโยชน์ได้\par}
+      \end{mkcard}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{สถานะปัจจุบันและขั้นต่อไป}{จากงานที่เสร็จถึงการใช้งานจริง}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.25\textwidth}\mkstep{1}{เสร็จแล้ว}{งานทั้งหมดของ\mbox{เวอร์ชัน}แรกสร้างและทดสอบแล้ว}{ธันวาคม 2569}
+    \column{0.25\textwidth}\mkstep{2}{อนุมัติ}{อนุมัติให้รวมงานเข้า\mbox{เวอร์ชัน}หลัก}{การตัดสินใจถัดไป}
+    \column{0.25\textwidth}\mkstep{3}{\mbox{ติดตั้ง}}{ผู้ดูแล\mbox{ติดตั้ง}บนเครื่องแม่ข่ายตามคู่มือ}{หลังอนุมัติ}
+    \column{0.25\textwidth}\mkstep{4}{ตรวจก่อนเปิด}{ทำรายการตรวจก่อน release แล้วเปิดให้ใช้งาน}{หลัง\mbox{ติดตั้ง}}
+  \end{columns}
+\end{frame}
+
+\mkclosingframe{ขอขอบคุณ}{ยินดีรับคำถามและข้อเสนอแนะ}{%
+  \mkcontact{เอกสาร}{docs/specs/ และ docs/runbook.md}
+  \mkcontact{ประวัติ}{CHANGELOG.md}}
+
+\end{document}

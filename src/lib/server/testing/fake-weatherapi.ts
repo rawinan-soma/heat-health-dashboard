@@ -73,7 +73,6 @@ export type FakeRequest = {
 
 export type FakeWeatherApi = {
 	baseUrl: string;
-	port: number;
 	requests: FakeRequest[];
 	close(): Promise<void>;
 };
@@ -155,7 +154,6 @@ export async function startFakeWeatherApi(
 	const { port } = server.address() as AddressInfo;
 	return {
 		baseUrl: `http://${host}:${port}`,
-		port,
 		requests,
 		close: () =>
 			new Promise((done) => {

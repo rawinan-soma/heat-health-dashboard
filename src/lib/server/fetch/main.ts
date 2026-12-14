@@ -3,21 +3,17 @@ import { clockFromEnv } from '../clock.ts';
 import { databasePath, openDb } from '../db/client.ts';
 import { forecastDaysFromEnv } from '../forecast-days.ts';
 import { jobFailed, runFetchJob } from './run-fetch.ts';
-import { createWeatherApi, WEATHERAPI_COM } from './weatherapi.ts';
+import { weatherApiFromEnv } from './weatherapi.ts';
 
 const db = openDb(databasePath());
-const key = process.env.WEATHERAPI_KEY;
-if (!key) throw new Error('WEATHERAPI_KEY is not set');
+const weatherApi = weatherApiFromEnv();
 
 const clock = clockFromEnv();
 const slot = scheduledSlotAt(clock.now());
 const job = await runFetchJob(
 	{
 		db,
-		weatherApi: createWeatherApi({
-			key,
-			baseUrl: process.env.WEATHERAPI_BASE_URL || WEATHERAPI_COM
-		}),
+		weatherApi,
 		clock,
 		slot,
 		forecastDays: forecastDaysFromEnv()

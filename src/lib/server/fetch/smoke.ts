@@ -8,13 +8,10 @@ import { points } from '../../reference/index.ts';
 import { addDays, dateBkk } from '../bangkok-time.ts';
 import { clockFromEnv } from '../clock.ts';
 import { forecastDaysFromEnv } from '../forecast-days.ts';
-import { createWeatherApi, WEATHERAPI_COM, type PointAnswer } from './weatherapi.ts';
+import { weatherApiFromEnv, type PointAnswer } from './weatherapi.ts';
 
-const key = process.env.WEATHERAPI_KEY;
-if (!key) throw new Error('WEATHERAPI_KEY is not set');
-
+const api = weatherApiFromEnv();
 const point = points[0];
-const api = createWeatherApi({ key, baseUrl: process.env.WEATHERAPI_BASE_URL || WEATHERAPI_COM });
 const days = 1 + forecastDaysFromEnv();
 const yesterday = addDays(dateBkk(clockFromEnv().now()), -1);
 

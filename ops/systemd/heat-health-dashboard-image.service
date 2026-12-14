@@ -1,0 +1,18 @@
+# One dashboard-image job, started by OnSuccess= and OnFailure= of heat-health-fetch.service, so it
+# runs once each time a fetch job ends, whatever the result (ADR 0005). It has no timer. Install it
+# with the fetch units as docs/runbook.md says; the project folder is /opt/heat-health-dashboard.
+[Unit]
+Description=heat-health-dashboard Dashboard Image job
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/heat-health-dashboard
+# The fixed name lets ExecStopPost find this job's container, as in heat-health-fetch.service.
+ExecStartPre=-/usr/bin/docker rm -f heat-health-dashboard-image-after-fetch
+ExecStart=/usr/bin/docker compose run --rm -T --name heat-health-dashboard-image-after-fetch dashboard-image
+# Chromium starts, loads one page and takes one screenshot, which takes well under a minute; each
+# Playwright wait gives up after 30 s. 5 minutes leaves margin for a slow LXC.
+TimeoutStartSec=5min
+ExecStopPost=-/usr/bin/docker rm -f heat-health-dashboard-image-after-fetch

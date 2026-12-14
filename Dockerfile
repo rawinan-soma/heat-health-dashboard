@@ -35,8 +35,11 @@ RUN version=$(sed -n "/^      '@playwright\/test':$/{n;n;s/^ *version: //p;q}" p
 	&& npx playwright install --with-deps --only-shell chromium \
 	&& rm -rf pnpm-lock.yaml /root/.npm /var/lib/apt/lists/* \
 	&& mkdir /images && chown node:node /images
-COPY src/lib/server/dashboard-image.ts src/lib/server/
-COPY src/jobs/dashboard-image.ts src/jobs/
+# The job's source and all of src/lib, so any file of src/lib the job comes to import is there
+# without a change here. An npm package other than @playwright/test is not: CI's image job runs the
+# job against web and fails on a missing one.
+COPY src/lib src/lib
+COPY src/jobs src/jobs
 USER node
 CMD ["node", "src/jobs/dashboard-image.ts"]
 

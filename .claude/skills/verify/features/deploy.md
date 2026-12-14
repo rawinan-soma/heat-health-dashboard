@@ -1,6 +1,6 @@
 # Deploy
 
-The production Compose project (`compose.yaml`) runs `web` all the time and starts `fetch` and `backup` on demand from the app image, and `dashboard-image` on demand from its own image. systemd timers in `ops/systemd/` start the fetch at 06:00 and 18:00 and the backup at 02:00, Asia/Bangkok; the end of each fetch job starts `dashboard-image`. `docs/runbook.md` is the operator's guide; ADR 0003 records the choices. This journey runs the same project on this machine: the image is built from the checkout instead of pulled, the fake WeatherAPI stands in for the real one, and cloudflared stays down.
+The production Compose project (`compose.yaml`) runs `web` all the time and starts `fetch` and `backup` on demand from the app image, and `dashboard-image` on demand from its own image. systemd timers in `ops/systemd/` start the fetch at 06:00 and 18:00 and the backup at 02:00, Asia/Bangkok; the end of each fetch job starts `dashboard-image`. `docs/runbook.md` is the operator's guide; ADR 0003 records the choices. This journey runs the same project on this machine: both images, the app's and the dashboard-image job's, are built from the checkout instead of pulled, the fake WeatherAPI stands in for the real one, and cloudflared stays down.
 
 ## Sub-features
 
@@ -35,5 +35,5 @@ Preconditions:
 ## Gotchas
 
 - The smoke fetch (`pnpm smoke:fetch`, `src/lib/server/fetch/smoke.ts`) calls the real API with the real key. It is never part of this skill. `src/lib/server/fetch/smoke.test.ts` runs it against the fake.
-- `C launch --target compose` rebuilds both images unless `--no-build` is given, and `--no-build` needs the run's images to exist already. Each run has its own image, project, network and volumes, named after the run id.
+- `C launch --target compose` rebuilds both images unless `--no-build` is given, and `--no-build` needs the run's images to exist already. Each run has its own two images, project, network and volumes, named after the run id.
 - `C backup` leaves a `verify_write` table in the run's database. It exists only in that disposable volume.

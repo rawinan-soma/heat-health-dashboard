@@ -77,19 +77,12 @@ Never paste the output of `docker compose config`: it prints the values from `.e
 
 ### 1.4 Write the image tag
 
-`compose.yaml` names two images with one tag:
+`compose.yaml` names two images, both with the tag `IMAGE_TAG` in `.env`:
 
-- The app image, in `x-app`: `ghcr.io/rawinan-soma/heat-health-dashboard:sha-0000000`. `web`, `fetch` and `backup` run it.
-- The job image, in the `dashboard-image` service: `ghcr.io/rawinan-soma/heat-health-dashboard/dashboard-image:sha-0000000`. It holds Chromium, which only this job needs, so the app image stays without it.
+- The app image, `ghcr.io/rawinan-soma/heat-health-dashboard`. `web`, `fetch` and `backup` run it.
+- The job image, `ghcr.io/rawinan-soma/heat-health-dashboard/dashboard-image`. It holds Chromium, which only this job needs, so the app image stays without it.
 
-`sha-0000000` is a placeholder that matches no image. Replace it in both lines with a published tag: `sha-` and the first 7 characters of a commit on `main` whose CI run passed. CI publishes both images with that tag. This command replaces the tag in both lines:
-
-```sh
-sed -i -E 's/:sha-[0-9a-f]{7}$/:sha-<7 characters>/' compose.yaml
-grep -n 'image: ghcr' compose.yaml
-```
-
-`grep` must show the same tag twice.
+In `.env`, set `IMAGE_TAG` to a published tag: `sha-` and the first 7 characters of a commit on `main` whose CI run passed, such as `IMAGE_TAG=sha-1a2b3c4`. CI publishes both images with that tag. While `IMAGE_TAG` is empty, `compose.yaml` names `sha-0000000`, which matches no image, and `docker compose pull` fails.
 
 CI publishes images only for a push to `main`, so the work must reach `main` before its first deploy. GHCR makes a new package private. After the first publish, the repository owner opens each of the two packages on GitHub, `heat-health-dashboard` and `heat-health-dashboard/dashboard-image`, then Package settings, Change visibility, Public. Until then `docker compose pull` fails without a login.
 
@@ -195,10 +188,11 @@ What this means in practice:
 - A manual attempt counts toward the slot's four. If the timer's job is waiting between attempts and a manual run makes one, the timer's job finds fewer attempts left, or a complete set, and ends early.
 - An attempt holds the slot for at most 15 minutes from its start. If a job is killed mid-attempt, its attempt stays without a status. The slot is free again 15 minutes after that attempt started, and the killed attempt still counts toward the four.
 - The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 90 minutes, which a healthy job never reaches (it ends by about 72 minutes after the slot). On that timeout, or on `systemctl stop heat-health-fetch.service`, systemd kills the `docker compose` client, which alone would leave the container running; the unit's `ExecStopPost` then removes the container with `docker rm -f`. A manual run's container is not touched. To stop a manual run, press Ctrl-C and check `docker compose ps -a`; remove a `fetch` container it still lists as running with `docker rm -f <name>`.
+- A manual fetch does not start the Dashboard Image job; only the fetch unit does. When a manual run that made an attempt ends, make the image by hand with `systemctl start heat-health-dashboard-image.service` ([Making the image by hand](#making-the-image-by-hand)), then check it as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says. Without that step the button shows `ภาพยังไม่พร้อม` until the fetch job of the next slot ends.
 
 ### The Dashboard Image after each fetch job
 
-When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job: only a run of the job removes an image whose Forecast Set has expired, which the WeatherAPI terms require within 24 hours. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-after-fetch`. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes.
+When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job: only a run of the job removes an image whose Forecast Set has expired, which the WeatherAPI terms require within 24 hours. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes.
 
 Check that the image followed a fetch, for example after the first fetch and after each deploy:
 
@@ -238,9 +232,9 @@ A fetch job that ends while this runs starts the unit, and the two runs overlap.
 
 To run a new version:
 
-1. Look at what changed between the running commit and the new one. If the new commit changes `compose.yaml`, `.env.example`, `ops/` or this runbook, copy those files again and write the image tag again. Keep your `.env`. If `ops/systemd/` changed, copy the units again and run `systemctl daemon-reload`.
+1. Look at what changed between the running commit and the new one. If the new commit changes `compose.yaml`, `.env.example`, `ops/` or this runbook, copy those files again. Keep your `.env`, and add any new setting of `.env.example` to it. If `ops/systemd/` changed, copy the units again and run `systemctl daemon-reload`.
 2. **LXC.** Take a backup by hand: `ops/backup.sh`. Note the file it names on its last line.
-3. In `compose.yaml`, replace the old tag with the new `sha-` tag in both image lines, with the `sed` command of [1.4](#14-write-the-image-tag).
+3. In `.env`, set `IMAGE_TAG` to the new `sha-` tag ([1.4](#14-write-the-image-tag)).
 4. **LXC.** Pull and start:
 
    ```sh
@@ -251,7 +245,7 @@ To run a new version:
 
    `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job and the Dashboard Image job after it use the new images; nothing else needs restarting. To see the new version's image at once, run `systemctl start heat-health-dashboard-image.service`.
 
-Migrations only add, so an older image still runs on a database that a newer one migrated. To go back to the old version, write the old tag back in `compose.yaml` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
+Migrations only add, so an older image still runs on a database that a newer one migrated. To go back to the old version, set the old tag back in `IMAGE_TAG` in `.env` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
 
 Avoid deploying between 06:00 and 07:00 or 18:00 and 19:00, while the timer's job may run. Deploying then is safe, since `docker compose up -d` does not touch a running fetch container, but that attempt finishes on the old image.
 

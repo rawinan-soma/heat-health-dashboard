@@ -16,9 +16,9 @@ WorkingDirectory=/opt/heat-health-dashboard
 # The fixed name lets ExecStopPost find this job's container, as in heat-health-fetch.service.
 # ExecStartPre clears a container a power loss left under that name; systemd never runs two of these
 # jobs at once, so it never removes a live one.
-ExecStartPre=-/usr/bin/docker rm -f heat-health-dashboard-image-after-fetch
-ExecStart=/usr/bin/docker compose run --rm -T --name heat-health-dashboard-image-after-fetch dashboard-image
-# Chromium starts, loads one page and takes one screenshot, which takes well under a minute; each
+ExecStartPre=-/usr/bin/docker rm -f heat-health-dashboard-image-unit
+ExecStart=/usr/bin/docker compose run --rm -T --name heat-health-dashboard-image-unit dashboard-image
+# Chromium starts, loads one page and photographs it, which takes well under a minute; each
 # Playwright wait gives up after 30 s. 5 minutes leaves margin for a slow LXC.
 TimeoutStartSec=5min
-ExecStopPost=-/usr/bin/docker rm -f heat-health-dashboard-image-after-fetch
+ExecStopPost=-/usr/bin/docker rm -f heat-health-dashboard-image-unit

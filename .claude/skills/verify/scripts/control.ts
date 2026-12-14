@@ -1179,8 +1179,21 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			if (value !== cards[i]) mismatches.push(`outlook ${date} ${value}, card ${cards[i]}`);
 		});
 		if (outlookDays[0]?.date !== today) mismatches.push(`today highlight on ${today}`);
-		if (dashedLines !== (outlookPoints.length ? 1 : 0)) {
-			mismatches.push(`${dashedLines} dashed lines for ${outlookPoints.length} Outlook markers`);
+		// The dashed line may join yesterday's marker but never an earlier day's.
+		const columns = await section
+			.locator('text.day')
+			.evaluateAll((nodes) =>
+				nodes.map((n) => ({ date: n.getAttribute('data-date')!, x: Number(n.getAttribute('x')) }))
+			);
+		const dashedStarts = await section
+			.locator('path[data-source="outlook"]')
+			.evaluateAll((nodes) => nodes.map((n) => (n as SVGPathElement).getPointAtLength(0).x));
+		const dashedFrom = dashedStarts.map(
+			(x) => columns.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)).date
+		);
+		const yesterday = trendDays.at(-1)?.date;
+		for (const date of dashedFrom) {
+			if (yesterday && date < yesterday) mismatches.push(`dashed line starts on ${date}`);
 		}
 		if (trendDays.length !== 5) mismatches.push(`${trendDays.length} trend days, expected 5`);
 		if (
@@ -1197,6 +1210,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			lines,
 			outlookPoints: outlookPoints.length,
 			dashedLines,
+			dashedFrom,
 			today,
 			shown,
 			outlook,

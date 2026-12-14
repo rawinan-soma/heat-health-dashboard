@@ -6,6 +6,7 @@ import {
 	imageFileName,
 	META_FILE,
 	readImageMeta,
+	temporaryName,
 	type DashboardImageMeta
 } from '../lib/server/dashboard-image.ts';
 
@@ -94,7 +95,7 @@ async function publish(jpg: Buffer, meta: DashboardImageMeta) {
 }
 
 async function replace(name: string, data: string | Buffer) {
-	const temporary = join(dir, `.${name}.tmp`);
+	const temporary = join(dir, temporaryName(name));
 	await writeFile(temporary, data);
 	await rename(temporary, join(dir, name));
 }
@@ -115,7 +116,8 @@ async function prune(keep: string[]) {
 		(name) =>
 			!keep.includes(name) && (name === META_FILE || name.endsWith('.jpg') || name.endsWith('.tmp'))
 	);
-	for (const name of written.sort((a, b) => Number(b === META_FILE) - Number(a === META_FILE))) {
+	if (written.includes(META_FILE)) await rm(join(dir, META_FILE), { force: true });
+	for (const name of written.filter((name) => name !== META_FILE)) {
 		await rm(join(dir, name), { force: true });
 	}
 }

@@ -1,6 +1,6 @@
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { META_FILE } from '../../src/lib/server/dashboard-image.ts';
+import { META_FILE, temporaryName } from '../../src/lib/server/dashboard-image.ts';
 import { runNode } from '../../src/lib/server/testing/spawn.ts';
 import { FETCHED_NOW, IMAGE_FILE_NAME } from './database.ts';
 
@@ -16,7 +16,7 @@ export async function copyImage(from: string, to: string) {
  */
 export async function leaveTemporaryFile(dir: string) {
 	await mkdir(dir, { recursive: true });
-	await writeFile(join(dir, '.heat-health-2026-12-12-1800.jpg.tmp'), 'half a JPG');
+	await writeFile(join(dir, temporaryName('heat-health-2026-12-12-1800.jpg')), 'half a JPG');
 }
 
 /** Runs the job entry on the servers' stopped clock. */

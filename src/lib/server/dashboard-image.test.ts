@@ -64,7 +64,7 @@ describe('dashboardImageStatus', () => {
 		const db = openDb(tempDbPath());
 		const run = finishRun(db, fetchedAt);
 		expect(statusAt(db, imageOf(run))).toEqual({
-			ready: true,
+			state: 'ready',
 			slotTime: '06:00',
 			fileName: 'heat-health-2026-12-13-0600.jpg'
 		});
@@ -73,14 +73,14 @@ describe('dashboardImageStatus', () => {
 	it('is not ready without an image', () => {
 		const db = openDb(tempDbPath());
 		finishRun(db, fetchedAt);
-		expect(statusAt(db, null)).toEqual({ ready: false });
+		expect(statusAt(db, null)).toEqual({ state: 'not-ready' });
 	});
 
 	it('is not ready once a later Fetch Run has finished', () => {
 		const db = openDb(tempDbPath());
 		const run = finishRun(db, fetchedAt);
 		finishRun(db, new Date(fetchedAt.getTime() + 15 * 60_000), 2);
-		expect(statusAt(db, imageOf(run))).toEqual({ ready: false });
+		expect(statusAt(db, imageOf(run))).toEqual({ state: 'not-ready' });
 	});
 
 	it('stays ready while a later Fetch Run has no status yet', () => {
@@ -93,7 +93,7 @@ describe('dashboardImageStatus', () => {
 				startedAt: new Date(fetchedAt.getTime() + 60_000)
 			})
 			.run();
-		expect(statusAt(db, imageOf(run)).ready).toBe(true);
+		expect(statusAt(db, imageOf(run)).state).toBe('ready');
 	});
 
 	it('is not ready while no Forecast Set is on show, though the image shows the latest run', () => {
@@ -111,7 +111,7 @@ describe('dashboardImageStatus', () => {
 			.all();
 		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(dashboard).toMatchObject({ latestFinishedRunId: id, forecastSet: null });
-		expect(statusAt(db, imageOf(id))).toEqual({ ready: false });
+		expect(statusAt(db, imageOf(id))).toEqual({ state: 'not-ready' });
 	});
 
 	it('follows the run that finished last, even an older attempt that finished after a newer one', () => {
@@ -122,14 +122,14 @@ describe('dashboardImageStatus', () => {
 			.returning({ id: fetchRun.id })
 			.all();
 		const newer = finishRun(db, new Date(fetchedAt.getTime() + 15 * 60_000), 2);
-		expect(statusAt(db, imageOf(newer)).ready).toBe(true);
+		expect(statusAt(db, imageOf(newer)).state).toBe('ready');
 
 		db.update(fetchRun)
 			.set({ status: 'partial', finishedAt: new Date(fetchedAt.getTime() + 20 * 60_000) })
 			.where(eq(fetchRun.id, older))
 			.run();
-		expect(statusAt(db, imageOf(newer))).toEqual({ ready: false });
-		expect(statusAt(db, imageOf(older)).ready).toBe(true);
+		expect(statusAt(db, imageOf(newer))).toEqual({ state: 'not-ready' });
+		expect(statusAt(db, imageOf(older)).state).toBe('ready');
 	});
 });
 
@@ -139,13 +139,15 @@ describe('the 24-hour edge of the Forecast Set', () => {
 	it('is ready at exactly the expiry of the Forecast Set', () => {
 		const db = openDb(tempDbPath());
 		const run = finishRun(db, fetchedAt);
-		expect(statusAt(db, imageOf(run), expiry).ready).toBe(true);
+		expect(statusAt(db, imageOf(run), expiry).state).toBe('ready');
 	});
 
 	it('is not ready 1 ms after it', () => {
 		const db = openDb(tempDbPath());
 		const run = finishRun(db, fetchedAt);
-		expect(statusAt(db, imageOf(run), new Date(expiry.getTime() + 1))).toEqual({ ready: false });
+		expect(statusAt(db, imageOf(run), new Date(expiry.getTime() + 1))).toEqual({
+			state: 'not-ready'
+		});
 	});
 });
 
@@ -157,6 +159,22 @@ const brokenMeta = {
 		writeFileSync(join(dir, META_FILE), JSON.stringify({ ...imageOf(1), fileName: '../x.jpg' }))
 };
 
+describe('imageOnShow', () => {
+	it('is off when no image folder is set, whatever the database holds', () => {
+		const db = openDb(tempDbPath());
+		finishRun(db, fetchedAt);
+		expect(
+			imageOnShow(
+				loadDashboard(db, () => now, FORECAST_DAYS),
+				null,
+				now
+			)
+		).toEqual({
+			state: 'off'
+		});
+	});
+});
+
 describe('metadata the server cannot use', () => {
 	for (const [name, breakIt] of Object.entries(brokenMeta)) {
 		it(`is not ready, and the download answers 404, when the metadata is ${name}`, async () => {
@@ -167,7 +185,7 @@ describe('metadata the server cannot use', () => {
 			writeFileSync(join(dir, imageFileName(slot)), 'jpg');
 			breakIt(dir);
 			const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
-			expect(imageOnShow(dashboard, dir, now)).toEqual({ ready: false });
+			expect(imageOnShow(dashboard, dir, now)).toEqual({ state: 'not-ready' });
 			const locals = {
 				db,
 				now: () => now,
@@ -200,8 +218,8 @@ describe('/health', () => {
 				loadDashboard(db, () => now, FORECAST_DAYS),
 				dir,
 				now
-			).ready
-		).toBe(true);
+			).state
+		).toBe('ready');
 		expect(await answer(dir)).toEqual(await answer(null));
 	});
 });
@@ -216,7 +234,6 @@ describe('readImageMeta', () => {
 	it('reads back what the job wrote, and nothing from a folder without an image or with none set', () => {
 		const dir = dirname(tempDbPath());
 		expect(readImageMeta(dir)).toBeNull();
-		expect(readImageMeta(null)).toBeNull();
 		writeFileSync(join(dir, META_FILE), JSON.stringify(imageOf(7)));
 		expect(readImageMeta(dir)).toEqual(imageOf(7));
 	});

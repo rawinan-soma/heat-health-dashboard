@@ -7,6 +7,8 @@ import { explore, describePath, type Choose } from './explore.ts';
 import { DAY, HOUR, MINUTE, SECOND } from './units.ts';
 import { writeSets, type SetSeed } from './data-state.ts';
 import {
+	COMPLETE_HISTORY,
+	dayHours,
 	setCounts,
 	simulateSlot,
 	sinceSlot,
@@ -41,6 +43,10 @@ const FAILED: AnswerOption = {
 	label: 'HTTP 500',
 	answer: () => ({ kind: 'failed', message: 'HTTP 500' })
 };
+const HISTORY_FAILED: AnswerOption = {
+	label: 'HTTP 500 to history',
+	answer: () => ({ kind: 'failed', message: 'HTTP 500' })
+};
 const QUOTA: AnswerOption = {
 	label: '403 code 2007',
 	answer: () => ({ kind: 'quota-exceeded', message: 'HTTP 403 code 2007' })
@@ -50,7 +56,7 @@ const rateLimited = (retryAfterMs: number | null): AnswerOption => ({
 	answer: () => ({ kind: 'rate-limited', retryAfterMs, message: 'HTTP 429 code 2012' })
 });
 
-type Sim = SimResult & { jobs: JobSpec[]; seeded: SetCount[] };
+type Sim = SimResult & { jobs: JobSpec[]; seeded: SetCount[]; seededHistory: Map<string, number> };
 
 /**
  * Sets of earlier slots in the database when the job starts. The one from 36 h before has expired
@@ -63,18 +69,44 @@ const earlierSets: SetSeed[] = [36, 24, 12].map((hoursBefore) => ({
 	humidity: 50
 }));
 
+/** The slot's yesterday, whose history its attempts complete, and an older recorded day. */
+const YESTERDAY = '2026-04-13';
+const OLD_DAY = '2026-04-10';
+
+/** History rows already stored when the job starts: `hours` of `date` for a Point. */
+type HistoryStart = { pointId: string; date: string; hours: number }[];
+
 async function run(
 	choose: Choose,
 	jobs: JobSpec[],
-	answers: (attempt: number) => AnswerOption[]
+	answers: (attempt: number) => AnswerOption[],
+	history: { answers?: (attempt: number) => AnswerOption[]; start?: HistoryStart } = {}
 ): Promise<Sim> {
 	const db = openDb(':memory:');
 	writeSets(db, earlierSets);
 	const seeded = setCounts(db);
+	const insert = db.$client.prepare(
+		'INSERT INTO history_hour (point_id, time_epoch, date_bkk, fetched_at, temp_c, humidity, heatindex_c) VALUES (?, ?, ?, 0, 30, 60, 0)'
+	);
+	const seededHistory = new Map<string, number>();
+	for (const { pointId, date, hours } of history.start ?? []) {
+		const answer = dayHours(date, hours);
+		if (answer.kind !== 'hours') throw new Error('unreachable');
+		for (const hour of answer.hours) insert.run(pointId, hour.timeEpoch, date);
+		seededHistory.set(`${pointId} ${date}`, hours);
+	}
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
-		const sim = await simulateSlot({ db, slot, points, jobs, answers, choose });
-		return { ...sim, jobs, seeded };
+		const sim = await simulateSlot({
+			db,
+			slot,
+			points,
+			jobs,
+			answers,
+			historyAnswers: history.answers,
+			choose
+		});
+		return { ...sim, jobs, seeded, seededHistory };
 	} finally {
 		log.mockRestore();
 		db.$client.close();
@@ -230,6 +262,72 @@ function checkLoneJob(sim: Sim) {
 	}
 }
 
+/**
+ * #20: an attempt that is not stopped asks yesterday's history of exactly the Points without all
+ * 24 hours of it, after its forecasts; only a complete answer is written, once; history never
+ * touches another day.
+ */
+function checkHistory(sim: Sim) {
+	const complete = new Set(
+		points
+			.map((p) => p.dist_code)
+			.filter((id) => (sim.seededHistory.get(`${id} ${YESTERDAY}`) ?? 0) >= 24)
+	);
+	for (const job of sim.jobs) {
+		const requests = sim.requests.filter((r) => r.job === job.name);
+		(sim.results.get(job.name) ?? []).forEach((result, i) => {
+			const asked = requests.filter((r) => r.attempt === i + 1);
+			const history = asked.filter((r) => r.endpoint === 'history');
+			const firstHistory = asked.findIndex((r) => r.endpoint === 'history');
+			assert(
+				firstHistory === -1 || asked.slice(firstHistory).every((r) => r.endpoint === 'history'),
+				`${job.name} attempt ${result.attempt} asks for a forecast after history`
+			);
+			for (const request of history) {
+				assert(
+					request.historyRowsBefore! < 24,
+					`${job.name} attempt ${result.attempt} asks history for ${request.pointId}, whose yesterday has ${request.historyRowsBefore} hours already`
+				);
+			}
+			const forecastQuota = asked.some(
+				(r) => r.endpoint === 'forecast' && r.answer === QUOTA.label
+			);
+			if (forecastQuota) {
+				assert(history.length === 0, `${job.name} asks history after 403 code 2007`);
+			}
+			if (result.stoppedBy === null) {
+				const expected = points.map((p) => p.dist_code).filter((id) => !complete.has(id));
+				const got = history.map((r) => r.pointId);
+				assert(
+					sameList(got, expected),
+					`${job.name} attempt ${result.attempt} asks history for [${got}], not for the incomplete [${expected}]`
+				);
+			}
+			const written = history.filter((r) => r.answer === COMPLETE_HISTORY.label);
+			assert(
+				result.historyPoints === written.length,
+				`${job.name} attempt ${result.attempt} records ${result.historyPoints} history Points for ${written.length} complete answers`
+			);
+			for (const request of written) complete.add(request.pointId);
+		});
+	}
+	for (const point of points) {
+		const key = `${point.dist_code} ${YESTERDAY}`;
+		const expected = complete.has(point.dist_code) ? 24 : (sim.seededHistory.get(key) ?? 0);
+		const stored = sim.historyRows.get(key) ?? 0;
+		assert(
+			stored === expected,
+			`${point.dist_code} has ${stored} hours of yesterday, not ${expected}: a short or failed answer wrote, or an hour was written twice`
+		);
+	}
+	for (const [key, hours] of sim.seededHistory) {
+		assert(
+			sim.historyRows.get(key) === hours || key.endsWith(YESTERDAY),
+			`history of ${key} lost hours: ${sim.historyRows.get(key) ?? 0} of ${hours} left`
+		);
+	}
+}
+
 function assert(ok: boolean, message: string): asserts ok {
 	if (!ok) throw new Error(message);
 }
@@ -340,6 +438,73 @@ describe('two jobs on one Scheduled Slot', () => {
 			`shortest with requests:\n${describePath(asking.shortest!.path, asking.shortest!.error)}`
 		);
 		expect([...messages]).toEqual(['the slot has N attempts, more than 4']);
+	}, 120_000);
+});
+
+const SHORT_HISTORY: AnswerOption = {
+	label: 'a history day of 23 hours',
+	answer: (date) => dayHours(date, 23)
+};
+
+const [first, second] = points.map((p) => p.dist_code);
+
+/** What the database holds of history when the job starts, the old day always among it. */
+const historyStarts: { label: string; start: HistoryStart }[] = [
+	{ label: 'no history of yesterday', start: [] },
+	{
+		label: `${first} has all of yesterday`,
+		start: [{ pointId: first, date: YESTERDAY, hours: 24 }]
+	},
+	{
+		label: `${first} has 23 hours of yesterday`,
+		start: [{ pointId: first, date: YESTERDAY, hours: 23 }]
+	}
+].map(({ label, start }) => ({
+	label,
+	start: [...start, { pointId: second, date: OLD_DAY, hours: 24 }]
+}));
+
+describe('the history of yesterday', () => {
+	it('is asked only for incomplete Points, kept only when complete, and never written twice', async () => {
+		const { runs } = await explore(async (choose) => {
+			const { start } =
+				historyStarts[choose(historyStarts.map((h) => `the job starts with ${h.label}`))];
+			const sim = await run(
+				choose,
+				[{ name: 'job', startsAt: at(0) }],
+				(attempt) => (attempt === 1 ? [FORECAST, FAILED] : [FORECAST]),
+				{
+					start,
+					answers: (attempt) =>
+						attempt === 1
+							? [COMPLETE_HISTORY, SHORT_HISTORY, HISTORY_FAILED, QUOTA]
+							: [COMPLETE_HISTORY, SHORT_HISTORY, QUOTA]
+				}
+			);
+			checkSlot(sim);
+			checkLoneJob(sim);
+			checkHistory(sim);
+		});
+		console.info(`history, one job: ${runs} paths`);
+		expect(runs).toBeGreaterThan(100);
+	}, 120_000);
+
+	it('keeps every rule when a second job runs the slot again', async () => {
+		const { runs } = await explore(async (choose) => {
+			const sim = await run(
+				choose,
+				[
+					{ name: 'timer job', startsAt: at(0) },
+					{ name: 'manual job', startsAt: at(59 * MINUTE) }
+				],
+				(attempt) => (attempt === 1 ? [FORECAST, FAILED] : [FORECAST]),
+				{ start: historyStarts[0].start, answers: () => [COMPLETE_HISTORY, SHORT_HISTORY] }
+			);
+			checkSlot(sim);
+			checkHistory(sim);
+		});
+		console.info(`history, a second job: ${runs} paths`);
+		expect(runs).toBeGreaterThan(20);
 	}, 120_000);
 });
 

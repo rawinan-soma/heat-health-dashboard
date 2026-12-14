@@ -51,7 +51,7 @@ export type SimResult = {
 	setPoints: string[];
 	/** Points that got a forecast answer, over every attempt of the slot. */
 	answeredPoints: Set<string>;
-	/** `history_hour` rows per Point when the jobs end. */
+	/** `history_hour` rows per Point and Asia/Bangkok day, keyed `<dist_code> <date>`, at the end. */
 	historyRows: Map<string, number>;
 	/** Every Forecast Set in the database right after each attempt committed, in order. */
 	setsAfter: { finishedAt: number; sets: SetCount[] }[];
@@ -195,8 +195,13 @@ export async function simulateSlot(options: {
 		.map((row) => row.pointId)
 		.sort();
 	const historyRows = new Map<string, number>();
-	for (const { pointId } of db.select({ pointId: historyHour.pointId }).from(historyHour).all()) {
-		historyRows.set(pointId, (historyRows.get(pointId) ?? 0) + 1);
+	const stored = db
+		.select({ pointId: historyHour.pointId, dateBkk: historyHour.dateBkk })
+		.from(historyHour)
+		.all();
+	for (const { pointId, dateBkk } of stored) {
+		const key = `${pointId} ${dateBkk}`;
+		historyRows.set(key, (historyRows.get(key) ?? 0) + 1);
 	}
 	return { requests, results, attempts, setPoints, answeredPoints, setsAfter, historyRows };
 }

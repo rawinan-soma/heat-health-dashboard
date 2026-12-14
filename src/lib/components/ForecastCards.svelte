@@ -1,12 +1,14 @@
 <script lang="ts">
+	import { celsius } from '../map-level.ts';
 	import type { NationalDay } from '../server/dashboard.ts';
 	import { forecastDayName, thaiShortDate } from '../thai-date.ts';
+	import Card from './Card.svelte';
 	import LevelBadge from './LevelBadge.svelte';
 
 	let { forecast }: { forecast: NationalDay[] } = $props();
 </script>
 
-<section class="forecast" aria-labelledby="forecast-heading">
+<Card tag="section" class="forecast" aria-labelledby="forecast-heading">
 	<h2 id="forecast-heading">
 		การคาดการณ์ {forecast.length} วันข้างหน้า <small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ</small>
 	</h2>
@@ -15,21 +17,15 @@
 			<li class="day" data-date={day.date}>
 				<span class="name">{forecastDayName(index + 1)} {thaiShortDate(day.date)}</span>
 				<span class="value">
-					{day.reading ? `${day.reading.nationalHeatIndex.toFixed(1)} °C` : '—'}
+					{day.reading ? celsius(day.reading.nationalHeatIndex) : '—'}
 				</span>
 				<LevelBadge reading={day.reading} />
 			</li>
 		{/each}
 	</ol>
-</section>
+</Card>
 
 <style>
-	.forecast {
-		padding: 0.75rem 1rem;
-		border: 1px solid #dde1e6;
-		border-radius: 0.625rem;
-		background: #fff;
-	}
 	h2 {
 		margin: 0 0 0.5rem;
 		font-size: 1rem;

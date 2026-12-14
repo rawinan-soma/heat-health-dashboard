@@ -2,7 +2,8 @@
 const DEFAULT_FORECAST_DAYS = 2;
 
 /** The forecast days after today from FORECAST_DAYS, which the fetch job and the page both read. */
-export function forecastDaysFromEnv(value = process.env.FORECAST_DAYS): number {
+export function forecastDaysFromEnv(env: Record<string, string | undefined> = process.env): number {
+	const value = env.FORECAST_DAYS;
 	if (!value) return DEFAULT_FORECAST_DAYS;
 	const days = Number(value);
 	if (!Number.isInteger(days) || days < 0) {

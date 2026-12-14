@@ -25,7 +25,8 @@ const colors: Record<MapLevel, string> = {
 	'no-data': '#8f969e'
 };
 
-const celsius = (value: number) => `${value.toFixed(1)} °C`;
+/** A value in °C as the page shows it, with one decimal place. */
+export const celsius = (value: number) => `${value.toFixed(1)} °C`;
 
 /** Each band's range runs from its minimum to just below the next band, at the 0.1 °C rounding. */
 function bandRange(index: number): string {

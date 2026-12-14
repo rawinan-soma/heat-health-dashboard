@@ -41,7 +41,10 @@ export function roundHeatIndex(heatIndex: number): RoundedHeatIndex {
 	return roundTenth(heatIndex) as RoundedHeatIndex;
 }
 
-/** Rounds half up to one decimal place, as every value on the page is shown. */
+/**
+ * Rounds half up to one decimal place, for values the page computes: Heat Indexes and national
+ * means. Temperatures read from WeatherAPI already come in tenths and are shown as they are.
+ */
 export function roundTenth(value: number): number {
 	// toPrecision drops binary noise such as 32.95 * 10 = 329.49999999999994 before rounding.
 	return Math.floor(Number((value * 10).toPrecision(12)) + 0.5) / 10;

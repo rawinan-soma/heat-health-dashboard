@@ -1,4 +1,4 @@
-import { heatIndexC, riskLevel, roundHeatIndex } from '../../../heat-index.ts';
+import { heatIndexC, type RiskLevel, type RoundedHeatIndex } from '../../../heat-index.ts';
 import { points, provinces } from '../../../reference/index.ts';
 import type { Dashboard } from '../../dashboard.ts';
 import Database from 'better-sqlite3';
@@ -11,8 +11,22 @@ import type { Health } from '../../health.ts';
 /**
  * The rules of #14, #18 and #19 for what the page and /health show, written from the tickets and not
  * from dashboard.ts: they read the rows straight from SQLite and share no code with the read model
- * except the Heat Index formula and the reference data.
+ * except the Heat Index formula, the reference data and the types. The rounding and the Risk Level
+ * bands are written again here from GLOSSARY.md.
  */
+
+/** Half up to one decimal place. toPrecision drops binary noise such as 32.95 * 10 = 329.4999…. */
+const round1 = (value: number) => Math.round(Number((value * 10).toPrecision(12))) / 10;
+const rounded = (heatIndex: number) => round1(heatIndex) as RoundedHeatIndex;
+
+/** The Department of Health bands on a rounded Heat Index; below 27.0 there is no Risk Level. */
+function level(heatIndex: number): RiskLevel | null {
+	if (heatIndex >= 52) return 'extreme-danger';
+	if (heatIndex >= 42) return 'danger';
+	if (heatIndex >= 33) return 'warning';
+	if (heatIndex >= 27) return 'watch';
+	return null;
+}
 
 const TTL = DAY;
 
@@ -77,13 +91,13 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 		provinces: provinces.map((province, i) => {
 			const hottest = hottestToday[i];
 			if (!hottest) return { provCode: province.prov_code, name: province.prov_th, reading: null };
-			const provinceHeatIndex = roundHeatIndex(hottest.hi);
+			const provinceHeatIndex = rounded(hottest.hi);
 			return {
 				provCode: province.prov_code,
 				name: province.prov_th,
 				reading: {
 					provinceHeatIndex,
-					riskLevel: riskLevel(provinceHeatIndex),
+					riskLevel: level(provinceHeatIndex),
 					maxTempC: hottest.temp
 				}
 			};
@@ -127,11 +141,11 @@ function hottestPerProvince(rows: Row[], date: string) {
 function national(hottest: ({ hi: number; temp: number } | null)[]) {
 	const read = hottest.filter((h) => h !== null);
 	if (read.length === 0) return null;
-	const nationalHeatIndex = roundHeatIndex(read.reduce((s, h) => s + h.hi, 0) / read.length);
+	const nationalHeatIndex = rounded(read.reduce((s, h) => s + h.hi, 0) / read.length);
 	return {
 		nationalHeatIndex,
-		riskLevel: riskLevel(nationalHeatIndex),
-		maxTempC: roundHeatIndex(read.reduce((s, h) => s + h.temp, 0) / read.length) as number
+		riskLevel: level(nationalHeatIndex),
+		maxTempC: round1(read.reduce((s, h) => s + h.temp, 0) / read.length)
 	};
 }
 

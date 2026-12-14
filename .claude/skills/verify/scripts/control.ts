@@ -247,12 +247,12 @@ function instant(value: string | undefined, flag: string): Date | undefined {
 }
 
 /** The page's and the fetch's default when FORECAST_DAYS is unset. */
-const DEFAULT_FORECAST_DAYS = forecastDaysFromEnv('');
+const DEFAULT_FORECAST_DAYS = forecastDaysFromEnv({});
 
 function days(value: string | undefined, flag: string): number | undefined {
 	if (value === undefined) return undefined;
 	try {
-		return forecastDaysFromEnv(value);
+		return forecastDaysFromEnv({ FORECAST_DAYS: value });
 	} catch {
 		fail(`${flag} is not a whole number of days: ${value}`);
 	}

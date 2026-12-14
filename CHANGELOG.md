@@ -4,6 +4,24 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#41](https://github.com/rawinan-soma/heat-health-dashboard/pull/41) · ปิด / closes #36 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Fixed
+
+- หน้าเว็บเก็บผลที่คำนวณแล้วไว้ใช้ซ้ำ (cache) และคำนวณใหม่เมื่องานดึงข้อมูลจบรอบใหม่ ตอนนี้หน้าเว็บนับรอบที่จบแล้วในการอ่านครั้งเดียวกับข้อมูลที่แสดง ผลที่เก็บไว้จึงตรงกับรอบที่ใช้เป็นป้ายของมันเสมอ แม้งานดึงข้อมูลจะบันทึกเสร็จระหว่างที่หน้าเว็บกำลังอ่าน
+- `/health` ไม่ตอบ 503 เพียงเพราะงานดึงข้อมูลบันทึกเสร็จระหว่างที่กำลังอ่าน มีการทดสอบใหม่ที่ยืนยันเรื่องนี้
+- ไม่เปลี่ยนฐานข้อมูลและไม่มี migration ผู้ดูแลระบบไม่ต้องทำอะไรเพิ่ม
+
+**English**
+
+Fixed
+
+- The page keeps the result it worked out (a cache) and works it out again when the fetch job finishes a new run. The page now counts the finished runs in the same read as the data it shows. So the stored result always matches the run it is stored under, even when the fetch job commits while the page reads.
+- `/health` does not answer 503 only because the fetch job committed while it was reading. New tests prove this.
+- No database change and no migration. Operators have nothing to do.
+
 ### 2026-12-14 · [#40](https://github.com/rawinan-soma/heat-health-dashboard/pull/40) · ปิด / closes #35 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

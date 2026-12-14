@@ -1,0 +1,105 @@
+<mxfile host="Electron">
+  <diagram id="state-province-details" name="State: Province details on the map (one Province at a time)">
+    <mxGraphModel grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="0" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ttl" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontStyle=1;fontSize=15;" value="State: Province details on the map (one Province at a time)" vertex="1">
+          <mxGeometry height="30" width="900" x="92.66499999999998" as="geometry" />
+        </mxCell>
+        <mxCell id="i" parent="1" style="ellipse;html=1;fillColor=#000000;strokeColor=none;" value="" vertex="1">
+          <mxGeometry height="30" width="30" x="198.67" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="h" parent="1" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" value="Hidden" vertex="1">
+          <mxGeometry height="60" width="170" x="128.67" y="179" as="geometry" />
+        </mxCell>
+        <mxCell id="s" parent="1" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" value="Shown" vertex="1">
+          <mxGeometry height="60" width="170" x="815" y="362" as="geometry" />
+        </mxCell>
+        <mxCell id="p" parent="1" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" value="Pinned" vertex="1">
+          <mxGeometry height="60" width="170" x="786.67" y="515" as="geometry" />
+        </mxCell>
+        <mxCell id="g" parent="1" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" value="Highlighted" vertex="1">
+          <mxGeometry height="60" width="170" x="100.33" y="362" as="geometry" />
+        </mxCell>
+        <mxCell id="e0" edge="1" parent="1" source="i" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="h" value="page loaded">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="213.67" y="134.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="h" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.8333;exitY=1;entryX=0.6666;entryY=0;" target="s" value="point at or tap a Province · General public · FR-14">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="283.5" y="60.5" as="offset" />
+            <Array as="points">
+              <mxPoint x="270.33" y="255" />
+              <mxPoint x="1186.67" y="255" />
+              <mxPoint x="1186.67" y="346" />
+              <mxPoint x="928.33" y="346" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="s" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.3334;exitY=0;entryX=0.6666;entryY=1;" target="h" value="pointer or finger leaves, not pinned · General public · FR-14 (#14 story 3)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="279.33" y="50.5" as="offset" />
+            <Array as="points">
+              <mxPoint x="871.67" y="265" />
+              <mxPoint x="242" y="265" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="s" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.6666;exitY=1;entryX=0.75;entryY=0;" target="p" value="tap the same Province again · General public · FR-14">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-7.08" as="offset" />
+            <Array as="points">
+              <mxPoint x="928.33" y="438" />
+              <mxPoint x="1172.67" y="438" />
+              <mxPoint x="1172.67" y="499" />
+              <mxPoint x="914.17" y="499" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="p" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.25;exitY=0;entryX=0.5;entryY=1;" target="h" value="tap the same Province again · General public · FR-14">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="28.58" y="117" as="offset" />
+            <Array as="points">
+              <mxPoint x="829.17" y="499" />
+              <mxPoint x="652" y="499" />
+              <mxPoint x="652" y="275" />
+              <mxPoint x="213.67" y="275" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="p" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=0;entryX=0.3334;entryY=1;" target="s" value="tap another Province · General public · FR-14 (rule: OQ-47)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="871.67" y="468.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="h" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.3333;exitY=1;entryX=0.6667;entryY=0;" target="g" value="tap a name in the dangerous-Province list · General public · FR-18">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="29.17" as="offset" />
+            <Array as="points">
+              <mxPoint x="185.33" y="285" />
+              <mxPoint x="477" y="285" />
+              <mxPoint x="477" y="346" />
+              <mxPoint x="213.67" y="346" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="g" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.3334;exitY=0;entryX=0.1666;entryY=1;" target="h" value="highlight clears (how: OQ-47) · General public · FR-18">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="15" as="offset" />
+            <Array as="points">
+              <mxPoint x="157" y="300.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

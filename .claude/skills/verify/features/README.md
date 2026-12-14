@@ -1,0 +1,43 @@
+# heat-health-dashboard verification map
+
+This directory is the maintained source for verifying what a user of heat-health-dashboard can see and do. Read this index before driving the app, then use the matching feature file as the recipe. `C` below stands for `./.claude/skills/verify/scripts/control.ts`, run from the repository root.
+
+## Baseline preconditions
+
+- A run launched with `C launch --run <id>` (scenario `e2e`, server clock 2026-12-13 12:00 Asia/Bangkok, fetch clock 06:01 the same day).
+- `C doctor --run <id>` passes and shows four `fetch_run` rows (attempts 1 to 4 of the 06:00 slot), each `partial` with 125 points.
+- Never drive an instance this verification did not launch.
+- The real WeatherAPI is never called. All data comes from the fake.
+
+## Driving conventions
+
+- Start every recipe from the baseline unless its preconditions name another scenario or clock.
+- Prefer roles and accessible names (`role=alert`, `role=tooltip`, the list named `ระดับความเสี่ยง`) and the map's `data-prov-code`, `data-level` and `data-highlighted` attributes over coordinates.
+- Run browser actions through `C drive <recipe>`. Use `--browser firefox` for a second engine. WebKit cannot start on this machine.
+- Run another fetch through `C fetch --run <id>`, never through `pnpm fetch`.
+
+## Proof and skip reporting
+
+- Capture the user action and the resulting state: the screenshot after the click, not only the first load.
+- UI proof is the recipe's `result.json` and its screenshot, plus an ARIA snapshot for page structure.
+- Data proof pairs what the page shows with the `fetch_run` rows `C doctor` prints and the `fetch-<n>.log`.
+- Record the run id, recipe, browser and viewport with every artifact.
+- Do not report a journey as verified through another entry point than the one it names.
+
+## Feature entry contract
+
+Each feature file starts with an H1 title and one paragraph describing the user-visible behavior. It then has four H2 sections in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with control.ts` (starting with `Preconditions:`), and `Gotchas`.
+
+## Features
+
+- [Risk Level map](./province-map.md) covers the 77 coloured Provinces and the legend.
+- [Province tooltip](./province-tooltip.md) covers the tooltip a click or tap on a Province opens.
+- [Dangerous Provinces and map interaction](./dangerous-provinces.md) covers the lists at อันตรายมาก and อันตราย, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
+- [National cards](./national-cards.md) covers the data time under the heading, today's national cards and the forecast cards.
+- [No-data banner](./no-data-banner.md) covers the page with no forecast left to show: first deploy, failed fetch, expired set.
+- [Health endpoint](./health.md) covers `/health` for uptime monitoring: no forecast, stale set, missing Provinces.
+- [Trend](./trend.md) covers the 5-day National Heat Index chart from history: points, the gap of a day without history, labels and the table.
+- [Layout, advice and footer](./layout.md) covers where each part sits at 360 px and on a wide screen, the Department of Health advice as a table or as cards, the footer lines, the absence of links, and tooltips at the map's edges.
+- [Fetch job](./fetch-job.md) covers the scheduled fetch that fills the database: retries, rate limit, quota, malformed answers, expiry, yesterday's history.
+- [Deploy](./deploy.md) covers the production Compose project: the fetch container writing the volume web serves, a refused manual fetch, the backup while writing and the restore, the timers and the secret scan.
+- [Quality gates](./quality-gates.md) covers the CI gates of #24: the page's gzip size, the render time of `/` on all 126 Points and axe-core's WCAG 2.2 AA rules.

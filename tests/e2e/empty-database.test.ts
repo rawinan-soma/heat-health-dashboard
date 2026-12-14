@@ -1,0 +1,25 @@
+import { expect, test } from '@playwright/test';
+import { APP_TABLES, appTablesIn } from '../../src/lib/server/testing/tables.ts';
+import { E2E_DATABASE_PATH } from './database.ts';
+import { expectNoForecastPage } from './no-forecast.ts';
+
+test('the page warns at the top that fetching failed, and every Province is grey', async ({
+	page
+}) => {
+	await expectNoForecastPage(page);
+});
+
+test('/health is unavailable while there is no forecast set', async ({ request }) => {
+	const response = await request.get('/health');
+	expect(response.status()).toBe(503);
+	expect(await response.json()).toEqual({
+		status: 'unavailable',
+		problems: ['no-forecast', 'missing-provinces'],
+		fetchedAt: null,
+		missingProvinces: 77
+	});
+});
+
+test('the web server created the tables when it started', () => {
+	expect(appTablesIn(E2E_DATABASE_PATH)).toEqual(APP_TABLES);
+});

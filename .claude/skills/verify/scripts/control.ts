@@ -1,0 +1,1433 @@
+#!/usr/bin/env node
+import { chromium, firefox, type Locator, type Page } from '@playwright/test';
+import Database from 'better-sqlite3';
+import { spawn, spawnSync, type ChildProcess, type SpawnSyncReturns } from 'node:child_process';
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
+import { createServer } from 'node:net';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { mapLevels } from '../../../../src/lib/map-level.ts';
+import { points, provinces } from '../../../../src/lib/reference/index.ts';
+import { scheduledSlotAt } from '../../../../src/lib/server/bangkok-time.ts';
+import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
+import {
+	FAKE_WEATHERAPI_KEY,
+	QUOTA_EXCEEDED,
+	startFakeWeatherApi,
+	type FakeAnswer,
+	type FakeWeatherApi,
+	type Respond
+} from '../../../../src/lib/server/testing/fake-weatherapi.ts';
+import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
+import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
+import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
+import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
+import {
+	adviceCardText,
+	boxOf,
+	EDGE_PROVINCES,
+	expectedAdvice,
+	expectedFooterLines,
+	inside,
+	layoutBoxes,
+	layoutProblems,
+	mapCanvas,
+	pageSections,
+	PHONE_MAX_WIDTH
+} from '../../../../tests/e2e/page-layout.ts';
+import { tabToProvince } from '../../../../tests/e2e/keyboard.ts';
+import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
+import {
+	axeViolations,
+	JS_BUDGET,
+	loadWeighed,
+	PAGE_BUDGET
+} from '../../../../tests/gates/measure.ts';
+import {
+	expectedForecastCards,
+	expectedNational,
+	expectedProvinces,
+	expectedTodayCards,
+	expectedTooltip,
+	expectedTrend,
+	legendColour,
+	PARTIAL_TREND_DAY,
+	respond as e2eRespond,
+	trendRespond,
+	trendRespondLacking
+} from '../../../../tests/e2e/scenario.ts';
+
+const usage =
+	() => `control.ts: drive heat-health-dashboard for verification (see .claude/skills/verify/SKILL.md)
+
+  launch  [--run <id>] [--target node|compose] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
+  fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
+  doctor  --run <id>
+  backup  --run <id>                 (a --target compose run: backup while writing, then restore)
+  drive   <page|layout|map|tooltip|provinces|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  stop    --run <id>
+  list
+
+Scenarios: ${Object.entries(scenarios)
+		.map(([name, s]) => `\n  ${name}: ${s.description}`)
+		.join('')}`;
+
+const ROOT = resolve(import.meta.dirname, '../../../..');
+const RUNS = join(ROOT, '.verify');
+const TITLE = 'ดัชนีความร้อนรายจังหวัด';
+
+type Scenario = {
+	description: string;
+	/** What the fake WeatherAPI answers for each Point. null means no fetch runs at launch. */
+	respond: Respond | null;
+	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
+	expectFailure?: boolean;
+	/** Launch fetches at each of these instants, in order, unless --fetch-at names one. */
+	fetchesAt?: Date[];
+	/** Values the page must show, which the map, tooltip and cards recipes check. */
+	pinned?: {
+		levels: Record<string, string>;
+		tooltip?(provCode: string): string;
+		/** The national cards, for a page showing `shown` forecast days of a set fetched with `fetched`. */
+		cards?(shown: number, fetched: number): PinnedCards;
+		/** The trend's days, oldest first, as `<date> <value or ->`. */
+		trend?: string[];
+		/** The dangerous-Province section: each level heading, then its names or its empty note. */
+		dangerous?: string[];
+	};
+};
+
+type PinnedCards = {
+	stamp: string;
+	maxTemp: string;
+	heatIndex: string;
+	forecastHeading: string;
+	forecast: string[];
+};
+
+const SERVER_ERROR: FakeAnswer = {
+	kind: 'error',
+	status: 500,
+	code: 0,
+	message: 'Internal application error.'
+};
+
+const provinceName = (code: string) => provinces.find((p) => p.prov_code === code)?.prov_th ?? code;
+
+const pointAt = (at: Coordinates) => points.find((p) => p.lat === at.lat && p.lon === at.lon);
+
+/** The recorded sample for every Point, except `answer` for the Points of the given Provinces. */
+function provincesAnswer(provCodes: string[], answer: (nth: number) => FakeAnswer | null): Respond {
+	return (at, nth) =>
+		(provCodes.includes(pointAt(at)?.prov_code ?? '') && answer(nth)) || { kind: 'sample' };
+}
+
+/** Pins the listed Provinces as no data, with the no-data tooltip. */
+function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
+	return {
+		levels: Object.fromEntries(provCodes.map((code) => [code, 'no-data'])),
+		tooltip: (code) => `${provinces.find((p) => p.prov_code === code)?.prov_th} ไม่มีข้อมูล`
+	};
+}
+
+const MALFORMED_PROVINCES = ['95', '96'];
+const FIRST_SIX_KHET = points
+	.filter((p) => p.prov_code === '10')
+	.slice(0, 6)
+	.map((p) => p.dist_code);
+const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
+
+const scenarios: Record<string, Scenario> = {
+	e2e: {
+		description:
+			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data (125 of 126 Points)',
+		respond: e2eRespond,
+		pinned: {
+			levels: Object.fromEntries(
+				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
+			),
+			tooltip: expectedTooltip,
+			cards: (shown, fetched) => ({
+				stamp: `ข้อมูลล่าสุด: ${expectedNational.fetchedAt}`,
+				...expectedTodayCards(),
+				forecastHeading: `การคาดการณ์ ${shown} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`,
+				forecast: expectedForecastCards(shown, fetched)
+			}),
+			dangerous: [
+				'อันตรายมาก 1 จังหวัด',
+				`${expectedProvinces['10'].name} ${expectedProvinces['10'].heatIndex} °C`,
+				'อันตราย 1 จังหวัด',
+				`${expectedProvinces['20'].name} ${expectedProvinces['20'].heatIndex} °C`
+			]
+		}
+	},
+	full: {
+		description:
+			'every Point answers the recorded sample, so all 126 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
+		respond: () => ({ kind: 'sample' }),
+		pinned: {
+			levels: { '10': 'warning' },
+			dangerous: [
+				'อันตรายมาก 0 จังหวัด',
+				'ไม่มีจังหวัดระดับอันตรายมาก',
+				'อันตราย 0 จังหวัด',
+				'ไม่มีจังหวัดระดับอันตราย'
+			]
+		}
+	},
+	'all-fail': {
+		description:
+			'every Point answers HTTP 500 on every attempt, so the slot ends failed with nothing stored',
+		respond: () => SERVER_ERROR,
+		expectFailure: true
+	},
+	retry: {
+		description:
+			'Phitsanulok answers HTTP 500 twice, so attempts 1 and 2 are partial and attempt 3 completes the set',
+		respond: provincesAnswer(['65'], (nth) => (nth <= 2 ? SERVER_ERROR : null))
+	},
+	'rate-limit': {
+		description:
+			'Phitsanulok and Chiang Mai answer HTTP 429 with Retry-After 2 once, then the sample: one ok attempt',
+		respond: provincesAnswer(['65', '50'], (nth) =>
+			nth === 1 ? { kind: 'rate-limited', retryAfterS: 2 } : null
+		)
+	},
+	'rate-limit-stop': {
+		description:
+			'six Bangkok khet answer HTTP 429 with Retry-After 1 on their first request, so attempt 1 stops at the sixth 429 and attempt 2 completes the set',
+		respond: (at, nth, endpoint) =>
+			endpoint.name === 'forecast' &&
+			nth === 1 &&
+			FIRST_SIX_KHET.includes(pointAt(at)?.dist_code ?? '')
+				? { kind: 'rate-limited', retryAfterS: 1 }
+				: { kind: 'sample' }
+	},
+	quota: {
+		description:
+			'every Point answers HTTP 403 code 2007, so the first request stops the attempt and no retry follows',
+		respond: () => QUOTA_EXCEEDED,
+		expectFailure: true
+	},
+	malformed: {
+		description:
+			'Yala and Narathiwat answer a malformed body on every attempt, so four partial attempts and two Provinces with no data',
+		respond: provincesAnswer(MALFORMED_PROVINCES, () => ({ kind: 'malformed' })),
+		pinned: pinnedNoData(MALFORMED_PROVINCES)
+	},
+	'many-missing': {
+		description: '11 Provinces answer HTTP 500, one more than /health allows',
+		respond: provincesAnswer(MANY_MISSING_PROVINCES, () => SERVER_ERROR),
+		pinned: pinnedNoData(MANY_MISSING_PROVINCES)
+	},
+	'chiang-mai-missing': {
+		description:
+			'only Chiang Mai answers HTTP 500, for a later partial set that must not fall back to the earlier one',
+		respond: provincesAnswer(['50'], () => SERVER_ERROR),
+		pinned: {
+			levels: { '50': 'no-data', '96': 'warning' },
+			tooltip: (code) => {
+				if (code === '50') return pinnedNoData(['50']).tooltip!(code);
+				const { heatIndex, maxTemp } = expectedProvinces['65'];
+				return `นราธิวาส ดัชนีความร้อน ${heatIndex} °C ระดับ เตือนภัย อุณหภูมิสูงสุด ${maxTemp} °C`;
+			}
+		}
+	},
+	trend: {
+		description:
+			'fetches at 06:01 on 2026-12-09, 12-10, 12-12 and 12-13 with history warmer or cooler by the day, so the trend of 12-13 has four points and none for 12-10; 10 Provinces lack the history of 12-11, which keeps its point (tests/e2e/scenario.ts)',
+		respond: trendRespond,
+		fetchesAt: TREND_FETCHES_AT,
+		pinned: {
+			levels: {},
+			trend: expectedTrend.map((day) => `${day.date} ${day.heatIndex ?? '-'}`)
+		}
+	},
+	'trend-few': {
+		description:
+			'the trend scenario with 11 Provinces lacking the history of 12-11, more than the 10 a trend day may lack, so 12-11 has no point either',
+		respond: trendRespondLacking(11),
+		fetchesAt: TREND_FETCHES_AT,
+		pinned: {
+			levels: {},
+			trend: expectedTrend.map(
+				(day) => `${day.date} ${day.date === PARTIAL_TREND_DAY ? '-' : (day.heatIndex ?? '-')}`
+			)
+		}
+	},
+	'history-short': {
+		description:
+			'every history answer has 13 of 24 hours, so the fetch writes no history and the trend has no point',
+		respond: (_, __, endpoint) =>
+			endpoint.name === 'history' ? { kind: 'short' } : { kind: 'sample' },
+		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
+	},
+	'history-quota': {
+		description:
+			'every history answer is HTTP 403 code 2007, so the attempt stops at the first history request, stays ok for its complete Forecast Set and retries no more',
+		respond: (_, __, endpoint) =>
+			endpoint.name === 'history' ? QUOTA_EXCEEDED : { kind: 'sample' },
+		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
+	},
+	empty: {
+		description: 'no fetch at all, as on a first deploy',
+		respond: null,
+		pinned: { levels: {}, dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล'] }
+	}
+};
+
+type Run = {
+	id: string;
+	dir: string;
+	url: string;
+	port: number;
+	pid: number | null;
+	/** The server's stopped clock (FIXED_NOW), or null when it runs on the real clock. */
+	now: string | null;
+	/** The scenario of the latest fetch, whose pinned values the recipes check. */
+	scenario: string;
+	revision: { commit: string; dirty: boolean };
+	fetches: number;
+	/** The server's FORECAST_DAYS. */
+	forecastDays: number;
+	/** The FORECAST_DAYS of the latest fetch, which sets how many days its set holds. */
+	fetchForecastDays: number;
+	/** The Compose project of a `--target compose` run; absent for a `node build` run. */
+	compose?: { project: string; image: string };
+};
+
+const paths = (dir: string) => ({
+	run: join(dir, 'run.json'),
+	composeEnv: join(dir, 'compose.env'),
+	build: join(dir, 'build'),
+	db: join(dir, 'heat-health.db'),
+	evidence: join(dir, 'evidence')
+});
+
+function fail(message: string): never {
+	console.error(`control: ${message}`);
+	process.exit(1);
+}
+
+function readRun(id: string | undefined): Run {
+	if (!id) fail('--run <id> is required');
+	const file = paths(join(RUNS, id)).run;
+	if (!existsSync(file)) fail(`no run ${id} under ${RUNS}`);
+	return JSON.parse(readFileSync(file, 'utf8')) as Run;
+}
+
+function writeRun(run: Run) {
+	writeFileSync(paths(run.dir).run, JSON.stringify(run, null, '\t') + '\n');
+}
+
+function scenarioOf(name: string | undefined, fallback: string): string {
+	const chosen = name ?? fallback;
+	if (!(chosen in scenarios)) fail(`unknown scenario ${chosen}`);
+	return chosen;
+}
+
+function instant(value: string | undefined, flag: string): Date | undefined {
+	if (value === undefined) return undefined;
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) fail(`${flag} is not an ISO time: ${value}`);
+	return date;
+}
+
+/** The page's and the fetch's default when FORECAST_DAYS is unset. */
+const DEFAULT_FORECAST_DAYS = forecastDaysFromEnv({});
+
+function days(value: string | undefined, flag: string): number | undefined {
+	if (value === undefined) return undefined;
+	try {
+		return forecastDaysFromEnv({ FORECAST_DAYS: value });
+	} catch {
+		fail(`${flag} is not a whole number of days: ${value}`);
+	}
+}
+
+const VERIFY_COMPOSE_FILE = 'compose.yaml:.claude/skills/verify/compose.verify.yaml';
+
+type Rows = Record<string, unknown>[];
+
+const firstCell = (rows: Rows) => Object.values(rows[0] ?? {})[0];
+
+/** Collects a child process's output and waits for it to exit. */
+function collect(child: ChildProcess): Promise<ProcessResult> {
+	let stdout = '';
+	let stderr = '';
+	child.stdout?.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
+	child.stderr?.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
+	return new Promise((done) => child.on('close', (status) => done({ status, stdout, stderr })));
+}
+
+/**
+ * Where a run's server lives: `node <run>/build` on a SQLite file, or the web service of the
+ * production Compose project on its `data` volume. launch picks it with --target; every command
+ * after that reads it from run.json through targetOf.
+ */
+type Target = {
+	/** doctor's line for a live server. */
+	describe: string;
+	start(options: { build: boolean; now: Date | null; forecastDays: number }): void;
+	isUp(): boolean;
+	serverLog(): string;
+	hasDatabase(): boolean;
+	sql(statement: string): Rows;
+	fetch(
+		respond: Respond,
+		at: Date | undefined,
+		forecastDays: number
+	): Promise<ProcessResult & { requests: number }>;
+	stop(): Promise<void>;
+};
+
+const targetOf = (run: Run): Target => (run.compose ? composeTarget(run) : nodeTarget(run));
+
+function nodeTarget(run: Run): Target {
+	const p = paths(run.dir);
+	/** True only if `pid` is alive and is the `node <run>/build` server this run started. */
+	const isUp = () => {
+		if (run.pid === null) return false;
+		try {
+			return readFileSync(`/proc/${run.pid}/cmdline`, 'utf8').split('\0').includes(p.build);
+		} catch {
+			return false;
+		}
+	};
+	return {
+		describe: `pid ${run.pid} is node ${p.build}`,
+		start({ build, now, forecastDays }) {
+			if (build) {
+				const result = spawnSync('pnpm', ['build'], {
+					cwd: ROOT,
+					stdio: ['ignore', 'ignore', 'inherit']
+				});
+				if (result.status !== 0) fail('pnpm build failed');
+			}
+			if (!existsSync(join(ROOT, 'build/index.js'))) fail('no build/ yet; drop --no-build');
+			cpSync(join(ROOT, 'build'), p.build, { recursive: true });
+			const log = openSync(join(p.evidence, 'server.log'), 'a');
+			// A clean environment: the server never needs, and must never see, the WeatherAPI key.
+			const server = spawn(process.execPath, [p.build], {
+				cwd: ROOT,
+				detached: true,
+				stdio: ['ignore', log, log],
+				env: {
+					PATH: process.env.PATH,
+					HOST: '127.0.0.1',
+					PORT: String(run.port),
+					DATABASE_PATH: p.db,
+					FORECAST_DAYS: String(forecastDays),
+					...(now ? { FIXED_NOW: now.toISOString() } : {})
+				}
+			});
+			server.unref();
+			run.pid = server.pid ?? null;
+		},
+		isUp,
+		serverLog: () => readFileSync(join(p.evidence, 'server.log'), 'utf8'),
+		hasDatabase: () => existsSync(p.db),
+		sql(statement) {
+			const sqlite = new Database(p.db);
+			try {
+				const prepared = sqlite.prepare(statement);
+				if (prepared.reader) return prepared.all() as Rows;
+				prepared.run();
+				return [];
+			} finally {
+				sqlite.close();
+			}
+		},
+		fetch: (respond, at, forecastDays) =>
+			runFetchEntry({
+				databasePath: p.db,
+				respond,
+				now: at,
+				env: { FORECAST_DAYS: String(forecastDays) }
+			}),
+		async stop() {
+			if (isUp()) {
+				process.kill(-run.pid!, 'SIGTERM');
+				const deadline = Date.now() + 10_000;
+				while (isUp() && Date.now() < deadline) await new Promise((d) => setTimeout(d, 100));
+				if (isUp()) process.kill(-run.pid!, 'SIGKILL');
+			}
+			for (const file of [p.build, p.db, `${p.db}-wal`, `${p.db}-shm`]) {
+				rmSync(file, { recursive: true, force: true });
+			}
+			run.pid = null;
+		}
+	};
+}
+
+function composeTarget(run: Run): Target {
+	const p = paths(run.dir);
+	const { project, image } = run.compose!;
+	const isUp = () => compose(run, ['ps', '--status', 'running', '-q', 'web']).stdout.trim() !== '';
+	return {
+		describe: `web of Compose project ${project} is running`,
+		start({ build, now, forecastDays }) {
+			// Made-up values only: the fake key, and the variables compose.verify.yaml reads.
+			writeFileSync(
+				p.composeEnv,
+				[
+					`WEATHERAPI_KEY=${FAKE_WEATHERAPI_KEY}`,
+					`FORECAST_DAYS=${forecastDays}`,
+					'CLOUDFLARE_TUNNEL_TOKEN=',
+					`VERIFY_RUN=${image.split(':verify-')[1]}`,
+					`VERIFY_PORT=${run.port}`,
+					`VERIFY_NOW=${now?.toISOString() ?? ''}`
+				].join('\n') + '\n'
+			);
+			if (build) {
+				const result = compose(run, ['build', 'web']);
+				writeFileSync(join(p.evidence, 'image-build.log'), result.stdout + result.stderr);
+				if (result.status !== 0) {
+					fail(`docker compose build failed; see ${p.evidence}/image-build.log`);
+				}
+			}
+			composeOrFail(run, ['up', '-d', '--wait', 'web']);
+		},
+		isUp,
+		serverLog: () => compose(run, ['logs', '--no-color', 'web']).stdout,
+		hasDatabase: isUp,
+		sql(statement) {
+			// DATABASE_PATH is the image's own, so the path is written once, in the Dockerfile.
+			const script = 'sqlite3 -json "$DATABASE_PATH" "$1"';
+			const out = composeOrFail(run, ['exec', '-T', 'web', 'sh', '-c', script, 'sh', statement]);
+			return out.trim() ? (JSON.parse(out) as Rows) : [];
+		},
+		async fetch(respond, at, forecastDays) {
+			const fake = await fakeForContainers(respond, at);
+			try {
+				const result = await collect(composeFetch(run, fake, at, forecastDays));
+				return { ...result, requests: fake.requests.length };
+			} finally {
+				await fake.close();
+			}
+		},
+		async stop() {
+			// The project's containers, network and volumes, then its image: all made by this run.
+			composeOrFail(run, ['--profile', 'jobs', 'down', '--volumes', '--remove-orphans']);
+			spawnSync('docker', ['image', 'rm', image], { encoding: 'utf8' });
+			rmSync(p.composeEnv, { force: true });
+		}
+	};
+}
+
+/**
+ * Runs `docker compose` on a compose run's project. The environment is built from nothing, so a
+ * WEATHERAPI_KEY in your shell or a .env in the repository root never reaches a container: Compose
+ * reads only the run's compose.env, which holds the fake key.
+ */
+function compose(run: Run, args: string[]): SpawnSyncReturns<string> {
+	return spawnSync('docker', ['compose', ...args], {
+		cwd: ROOT,
+		encoding: 'utf8',
+		env: composeEnv(run)
+	});
+}
+
+function composeEnv(run: Run): Record<string, string> {
+	const pass = ['PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG'];
+	return {
+		...Object.fromEntries(
+			pass.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : []))
+		),
+		COMPOSE_PROJECT_NAME: run.compose!.project,
+		COMPOSE_FILE: VERIFY_COMPOSE_FILE,
+		COMPOSE_ENV_FILES: paths(run.dir).composeEnv
+	};
+}
+
+function composeOrFail(run: Run, args: string[]): string {
+	const result = compose(run, args);
+	if (result.status !== 0) fail(`docker compose ${args.join(' ')} failed:\n${result.stderr}`);
+	return result.stdout;
+}
+
+/**
+ * The fake WeatherAPI on the Docker bridge's gateway, which host.docker.internal names in the
+ * fetch container (compose.verify.yaml).
+ */
+async function fakeForContainers(respond: Respond, at: Date | undefined) {
+	const result = spawnSync(
+		'docker',
+		['network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}'],
+		{ encoding: 'utf8' }
+	);
+	const gateway = result.stdout.trim();
+	if (result.status !== 0 || !gateway) fail(`no Docker bridge gateway: ${result.stderr}`);
+	return startFakeWeatherApi({ respond, now: at ? () => at : undefined, host: gateway });
+}
+
+/**
+ * Starts `docker compose run --rm fetch`, as the systemd timer does, against `fake` in place of
+ * the real WeatherAPI.
+ */
+function composeFetch(
+	run: Run,
+	fake: FakeWeatherApi,
+	at: Date | undefined,
+	forecastDays: number
+): ChildProcess {
+	const env = {
+		WEATHERAPI_BASE_URL: `http://host.docker.internal:${new URL(fake.baseUrl).port}`,
+		FORECAST_DAYS: String(forecastDays),
+		...(at ? { FIXED_NOW: at.toISOString() } : {})
+	};
+	const flags = Object.entries(env).flatMap(([name, value]) => ['-e', `${name}=${value}`]);
+	return spawn('docker', ['compose', 'run', '--rm', '-T', ...flags, 'fetch'], {
+		cwd: ROOT,
+		env: composeEnv(run)
+	});
+}
+
+function revision() {
+	const git = (...args: string[]) =>
+		spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+	return { commit: git('rev-parse', 'HEAD'), dirty: git('status', '--porcelain') !== '' };
+}
+
+function freePort(): Promise<number> {
+	return new Promise((done, reject) => {
+		const server = createServer();
+		server.on('error', reject);
+		server.listen(0, '127.0.0.1', () => {
+			const { port } = server.address() as { port: number };
+			server.close(() => done(port));
+		});
+	});
+}
+
+async function waitReady(run: Run, timeoutMs = 60_000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (!targetOf(run).isUp()) break;
+		try {
+			const response = await fetch(`${run.url}/`);
+			const heading = new RegExp(`<h1[^>]*>${TITLE}</h1>`);
+			if (response.status === 200 && heading.test(await response.text())) return;
+		} catch {
+			// Not listening yet.
+		}
+		await new Promise((done) => setTimeout(done, 250));
+	}
+	const log = targetOf(run).serverLog();
+	fail(`server did not become ready; last log lines:\n${log.slice(-2000)}`);
+}
+
+async function runFetch(run: Run, scenario: string, at: Date | undefined, forecastDays: number) {
+	const { respond } = scenarios[scenario];
+	if (!respond) return null;
+	const result = await targetOf(run).fetch(respond, at, forecastDays);
+	run.fetches += 1;
+	run.scenario = scenario;
+	run.fetchForecastDays = forecastDays;
+	writeRun(run);
+	const log = join(paths(run.dir).evidence, `fetch-${run.fetches}.log`);
+	writeFileSync(
+		log,
+		`scenario ${scenario}, at ${at?.toISOString() ?? 'real clock'}, FORECAST_DAYS ${forecastDays}, exit ${result.status}, ` +
+			`${result.requests} requests to the fake WeatherAPI\n${result.stdout}${result.stderr}`
+	);
+	const lines = result.stdout.trim().split('\n');
+	return { exit: result.status, requests: result.requests, log, lastLines: lines.slice(-2) };
+}
+
+async function launch(args: string[]) {
+	const { values } = parseArgs({
+		args,
+		options: {
+			run: { type: 'string' },
+			target: { type: 'string', default: 'node' },
+			scenario: { type: 'string' },
+			now: { type: 'string' },
+			'live-clock': { type: 'boolean' },
+			'fetch-at': { type: 'string' },
+			'forecast-days': { type: 'string' },
+			'fetch-forecast-days': { type: 'string' },
+			port: { type: 'string' },
+			'no-build': { type: 'boolean' }
+		}
+	});
+	if (values.now && values['live-clock']) fail('--now and --live-clock exclude each other');
+	if (values.target !== 'node' && values.target !== 'compose') fail('--target is node or compose');
+	const id = values.run ?? `run-${new Date().toISOString().replace(/[-:.TZ]/g, '')}`;
+	const dir = join(RUNS, id);
+	if (existsSync(dir)) fail(`run ${id} exists; stop it or pick another --run`);
+	const scenario = scenarioOf(values.scenario, 'e2e');
+	const now = values['live-clock'] ? null : (instant(values.now, '--now') ?? FETCHED_NOW);
+	const fetchAt = instant(values['fetch-at'], '--fetch-at') ?? (now ? FETCH_AT : undefined);
+	const forecastDays = days(values['forecast-days'], '--forecast-days') ?? DEFAULT_FORECAST_DAYS;
+	const fetchForecastDays =
+		days(values['fetch-forecast-days'], '--fetch-forecast-days') ?? forecastDays;
+
+	const p = paths(dir);
+	mkdirSync(p.evidence, { recursive: true });
+	const port = values.port ? Number(values.port) : await freePort();
+	const run: Run = {
+		id,
+		dir,
+		url: `http://127.0.0.1:${port}`,
+		port,
+		pid: null,
+		now: now?.toISOString() ?? null,
+		scenario,
+		revision: revision(),
+		fetches: 0,
+		forecastDays,
+		fetchForecastDays
+	};
+	if (values.target === 'compose') {
+		const name = id.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+		run.compose = {
+			project: `heat-health-verify-${name}`,
+			image: `heat-health-dashboard:verify-${name}`
+		};
+	}
+	writeRun(run);
+	targetOf(run).start({ build: !values['no-build'], now, forecastDays });
+	writeRun(run);
+	await waitReady(run);
+	const instants = (values['fetch-at'] === undefined && now && scenarios[scenario].fetchesAt) || [
+		fetchAt
+	];
+	const fetched = [];
+	for (const at of instants) fetched.push(await runFetch(run, scenario, at, fetchForecastDays));
+	console.log(JSON.stringify({ ...run, fetched, evidence: p.evidence }, null, '\t'));
+	for (const result of fetched) {
+		if (result && (result.exit !== 0) !== Boolean(scenarios[scenario].expectFailure)) {
+			fail(`the fetch entry exited ${result.exit}, not as scenario ${scenario} expects`);
+		}
+	}
+}
+
+async function fetchAgain(args: string[]) {
+	const { values } = parseArgs({
+		args,
+		options: {
+			run: { type: 'string' },
+			scenario: { type: 'string' },
+			at: { type: 'string' },
+			'forecast-days': { type: 'string' },
+			'unfinished-since': { type: 'string' }
+		}
+	});
+	const run = readRun(values.run);
+	const scenario = scenarioOf(values.scenario, run.scenario);
+	if (!scenarios[scenario].respond) fail(`scenario ${scenario} has no fetch`);
+	const at = instant(values.at, '--at') ?? (run.now ? FETCH_AT : undefined);
+	const forecastDays = days(values['forecast-days'], '--forecast-days') ?? run.fetchForecastDays;
+	const unfinishedSince = instant(values['unfinished-since'], '--unfinished-since');
+	if (unfinishedSince) recordUnfinishedAttempt(run, at ?? new Date(), unfinishedSince);
+	console.log(JSON.stringify(await runFetch(run, scenario, at, forecastDays), null, '\t'));
+}
+
+/**
+ * Records the next attempt of the slot the fetch at `at` belongs to as started at `since` with no
+ * status, as a fetch job killed mid-attempt leaves it.
+ */
+function recordUnfinishedAttempt(run: Run, at: Date, since: Date) {
+	const slot = scheduledSlotAt(at).getTime() / 1000;
+	const started = Math.floor(since.getTime() / 1000);
+	targetOf(run).sql(
+		`INSERT INTO fetch_run (scheduled_slot, attempt, started_at) ` +
+			`SELECT ${slot}, count(*) + 1, ${started} FROM fetch_run WHERE scheduled_slot = ${slot}`
+	);
+}
+
+async function doctor(args: string[]) {
+	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const run = readRun(values.run);
+	let healthy = true;
+	const report = (ok: boolean, what: string) => {
+		healthy &&= ok;
+		console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+	};
+
+	const target = targetOf(run);
+	report(target.isUp(), target.describe);
+	try {
+		const page = await fetch(`${run.url}/`);
+		const html = await page.text();
+		report(page.status === 200 && html.includes(`<title>${TITLE}</title>`), `GET / ${page.status}`);
+		const health = await fetch(`${run.url}/health`);
+		console.log(`info /health ${health.status} ${await health.text()}`);
+	} catch (error) {
+		report(false, `${run.url} answers: ${String(error)}`);
+	}
+	const current = revision();
+	const sameBuild = current.commit === run.revision.commit && !current.dirty && !run.revision.dirty;
+	console.log(
+		`${sameBuild ? 'ok  ' : 'warn'} built from ${run.revision.commit.slice(0, 7)}` +
+			`${run.revision.dirty ? ' (dirty)' : ''}; worktree is ${current.commit.slice(0, 7)}` +
+			`${current.dirty ? ' (dirty)' : ''}`
+	);
+	console.log(`info clock ${run.now ?? 'real'}; scenario ${run.scenario}; ${run.fetches} fetches`);
+	if (target.hasDatabase()) {
+		const rows = target.sql(
+			'SELECT id, attempt, status, forecast_points, fetched_points, history_points, scheduled_slot, started_at, error FROM fetch_run ORDER BY id'
+		);
+		const history = target.sql(
+			'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM history_hour GROUP BY date_bkk ORDER BY date_bkk'
+		);
+		console.log(`info fetch_run ${JSON.stringify(rows)}`);
+		console.log(`info history_hour by day ${JSON.stringify(history)}`);
+	}
+	if (!healthy) process.exit(1);
+}
+
+type RecipeContext = { page: Page; run: Run; out: string; codes: string[] };
+/** `detail` goes to result.json only, to keep the printed summary short. */
+type RecipeResult = { ok: boolean; detail?: unknown; [key: string]: unknown };
+
+const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>> = {
+	async page({ page, run, out }) {
+		const transfers: { url: string; type: string; bytes: number }[] = [];
+		page.on('requestfinished', async (request) => {
+			const sizes = await request.sizes();
+			transfers.push({
+				url: request.url().replace(run.url, ''),
+				type: request.resourceType(),
+				bytes: sizes.responseBodySize
+			});
+		});
+		const response = await page.goto('/', { waitUntil: 'networkidle' });
+		await page.screenshot({ path: join(out, 'page.png'), fullPage: true });
+		writeFileSync(join(out, 'page.aria.yml'), await page.locator('body').ariaSnapshot());
+		const overflowX = await page.evaluate(
+			() => document.documentElement.scrollWidth > document.documentElement.clientWidth
+		);
+		const alerts = await page.getByRole('alert').allInnerTexts();
+		const bytesBy = (type: string) =>
+			transfers.filter((t) => type === 'all' || t.type === type).reduce((n, t) => n + t.bytes, 0);
+		return {
+			ok: response?.status() === 200,
+			status: response?.status(),
+			title: await page.title(),
+			alerts,
+			overflowX,
+			encodedBytes: { script: bytesBy('script'), all: bytesBy('all') },
+			detail: { transfers }
+		};
+	},
+
+	async layout({ page, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const width = page.viewportSize()!.width;
+		const phone = width <= PHONE_MAX_WIDTH;
+		const sections = pageSections(page);
+		const collapse = (texts: string[]) => texts.map((t) => t.replace(/\s+/g, ' ').trim());
+		const problems = layoutProblems(await layoutBoxes(page), width);
+		const overflowX = await page.evaluate(
+			() => document.documentElement.scrollWidth > document.documentElement.clientWidth
+		);
+		if (overflowX) problems.push('the page scrolls sideways');
+
+		const footer = collapse(await sections.footer.locator('p').allInnerTexts());
+		if (JSON.stringify(footer) !== JSON.stringify(expectedFooterLines))
+			problems.push('the footer lines differ from #14');
+		const links = await page.locator('body a, body [href], [role="link"]').count();
+		if (links) problems.push(`${links} links on the page`);
+
+		const adviceForm = phone ? 'cards' : 'table';
+		const advice = collapse(
+			phone
+				? await sections.advice.getByRole('listitem').allInnerTexts()
+				: await sections.advice.locator('tbody tr').allInnerTexts()
+		);
+		const expectedRows = expectedAdvice.map((row) =>
+			phone ? adviceCardText(row) : `${row.level} ${row.public} ${row.atRisk}`
+		);
+		if (JSON.stringify(advice) !== JSON.stringify(expectedRows))
+			problems.push(`the advice ${adviceForm} differs from the mockup`);
+		const otherForm = phone
+			? await sections.advice.getByRole('table').count()
+			: await sections.advice.getByRole('listitem').count();
+		if (otherForm) problems.push(`the advice shows both forms`);
+
+		const canvas = mapCanvas(page);
+		const tooltips: { code: string; inside: boolean }[] = [];
+		for (const code of EDGE_PROVINCES) {
+			const point = await pointInsideProvince(page, code);
+			if (!point) {
+				problems.push(`no clickable point in ${code}`);
+				continue;
+			}
+			await page.mouse.click(point.x, point.y);
+			const tooltip = page.getByRole('tooltip');
+			await tooltip.waitFor();
+			const ok = inside((await boxOf(tooltip))!, (await boxOf(canvas))!);
+			if (!ok) problems.push(`the tooltip of ${code} leaves the map`);
+			await sections.map.screenshot({ path: join(out, `tooltip-edge-${code}.png`) });
+			tooltips.push({ code, inside: ok });
+			await page.keyboard.press('Escape');
+		}
+
+		await page.screenshot({ path: join(out, 'layout.png'), fullPage: true });
+		await sections.advice.screenshot({ path: join(out, 'advice.png') });
+		await sections.footer.screenshot({ path: join(out, 'footer.png') });
+		writeFileSync(join(out, 'layout.aria.yml'), await page.locator('body').ariaSnapshot());
+		return { ok: problems.length === 0, width, adviceForm, overflowX, links, tooltips, problems };
+	},
+
+	async map({ page, run, out }) {
+		await page.goto('/');
+		const provinces = page.locator('svg path[data-prov-code]');
+		const count = await provinces.count();
+		const levels: Record<string, string> = Object.fromEntries(
+			await provinces.evaluateAll((nodes) =>
+				nodes.map((n) => [n.getAttribute('data-prov-code'), n.getAttribute('data-level')])
+			)
+		);
+		const legend = await page
+			.getByRole('list', { name: 'ระดับความเสี่ยง' })
+			.getByRole('listitem')
+			.allInnerTexts();
+		const mismatches: string[] = [];
+		if (count !== 77) mismatches.push(`${count} Province paths, expected 77`);
+		for (const [code, level] of Object.entries(levels)) {
+			const fill = await page
+				.locator(`path[data-prov-code="${code}"]`)
+				.evaluate((n) => getComputedStyle(n).fill);
+			const swatch = await legendColour(page, level);
+			if (fill !== swatch) mismatches.push(`${code} fill ${fill} is not legend ${level} ${swatch}`);
+		}
+		const pinned = scenarios[run.scenario].pinned;
+		for (const [code, level] of Object.entries(pinned?.levels ?? {})) {
+			if (levels[code] !== level) mismatches.push(`${code} is ${levels[code]}, expected ${level}`);
+		}
+		await page.locator('figure.map').screenshot({ path: join(out, 'map.png') });
+		const tally: Record<string, number> = {};
+		for (const level of Object.values(levels)) tally[level] = (tally[level] ?? 0) + 1;
+		return { ok: mismatches.length === 0, count, tally, legend, mismatches, detail: { levels } };
+	},
+
+	async tooltip({ page, run, out, codes }) {
+		await page.goto('/');
+		const pinned = scenarios[run.scenario].pinned;
+		const chosen = codes.length ? codes : pinned ? Object.keys(pinned.levels) : ['10'];
+		const tooltips: { code: string; text: string; expected?: string; ok: boolean }[] = [];
+		for (const code of chosen) {
+			const point = await pointInsideProvince(page, code);
+			if (!point) {
+				tooltips.push({ code, text: '', expected: 'a clickable point', ok: false });
+				continue;
+			}
+			await page.mouse.click(point.x, point.y);
+			const tooltip = page.getByRole('tooltip');
+			await tooltip.waitFor();
+			const text = (await tooltip.innerText()).replace(/\s+/g, ' ').trim();
+			const expected = pinned && code in pinned.levels ? pinned.tooltip?.(code) : undefined;
+			await page.locator('figure.map').screenshot({ path: join(out, `tooltip-${code}.png`) });
+			tooltips.push({ code, text, expected, ok: expected === undefined || text === expected });
+		}
+		return { ok: tooltips.every((t) => t.ok), tooltips };
+	},
+
+	async provinces({ page, run, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const section = page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
+		const lines = await section
+			.locator('h3, button, p.none')
+			.evaluateAll((nodes) =>
+				nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+			);
+		const mismatches: string[] = [];
+		const expected = scenarios[run.scenario].pinned?.dangerous;
+		if (expected && JSON.stringify(lines) !== JSON.stringify(expected)) {
+			mismatches.push(`lists ${JSON.stringify(lines)}, expected ${JSON.stringify(expected)}`);
+		}
+
+		const steps: { step: string; highlighted: (string | null)[]; tooltip: unknown; ok: boolean }[] =
+			[];
+		const expectShown = async (
+			target: Page,
+			step: string,
+			code: string | null,
+			pinned: 'true' | 'false' | null,
+			screenshot?: string
+		) => {
+			await target.waitForTimeout(100);
+			const highlighted = await target
+				.locator('svg path[data-highlighted]')
+				.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-prov-code')));
+			const box = target.getByRole('tooltip');
+			const tooltip = (await box.count())
+				? {
+						text: (await box.innerText()).replace(/\s+/g, ' ').trim(),
+						pinned: await box.getAttribute('data-pinned')
+					}
+				: null;
+			const ok =
+				JSON.stringify(highlighted) === JSON.stringify(code ? [code] : []) &&
+				(tooltip?.pinned ?? null) === pinned &&
+				(code === null || tooltip?.text.startsWith(provinceName(code)) === true);
+			if (screenshot) await target.screenshot({ path: join(out, screenshot), fullPage: true });
+			steps.push({ step, highlighted, tooltip, ok });
+		};
+
+		const buttons = section.getByRole('button');
+		const first = (await buttons.count()) ? buttons.first() : null;
+		const code = (first && (await first.getAttribute('data-prov-code'))) ?? '10';
+		if (first) {
+			await first.click();
+			await expectShown(
+				page,
+				`click the name ${code} in the list`,
+				code,
+				'true',
+				'list-pinned.png'
+			);
+			await first.click();
+			await expectShown(page, `click the name ${code} again`, null, null);
+		}
+
+		const point = await pointInsideProvince(page, code);
+		if (point) {
+			await page.mouse.move(point.x, point.y);
+			await expectShown(page, `hover ${code} on the map`, code, 'false');
+			await page.mouse.down();
+			await page.mouse.up();
+			await expectShown(page, `click ${code} on the map`, code, 'true', 'map-pinned.png');
+			await page.mouse.move(1, 1);
+			await expectShown(page, 'move the mouse off the map', code, 'true');
+			await page.mouse.move(point.x, point.y);
+			await page.mouse.down();
+			await page.mouse.up();
+			await expectShown(page, `click ${code} again`, code, 'false');
+			await page.mouse.move(1, 1);
+			await expectShown(page, 'move the mouse off the map again', null, null);
+		} else mismatches.push(`no clickable point inside ${code}`);
+
+		if (first) {
+			await page.goto('/', { waitUntil: 'networkidle' });
+			if (!(await tabToProvince(page, code, 30))) {
+				mismatches.push(`Tab never reached the name ${code}`);
+			}
+			await page.keyboard.press('Enter');
+			await expectShown(page, `keyboard: Enter on ${code}`, code, 'true', 'keyboard-pinned.png');
+			await page.keyboard.press('Space');
+			await expectShown(page, `keyboard: Space on ${code}`, null, null);
+			await page.keyboard.press('Enter');
+			await page.keyboard.press('Escape');
+			await expectShown(page, 'keyboard: Enter, then Escape', null, null);
+		}
+
+		// Playwright emulates touch in Chromium only on this machine (no WebKit, none in Firefox).
+		const browser = page.context().browser()!;
+		if (browser.browserType().name() === 'chromium') {
+			const touch = await browser.newContext({
+				baseURL: run.url,
+				hasTouch: true,
+				isMobile: true,
+				viewport: { width: 393, height: 852 },
+				locale: 'th-TH',
+				timezoneId: 'Asia/Bangkok'
+			});
+			const phone = await touch.newPage();
+			await phone.goto('/', { waitUntil: 'networkidle' });
+			const tap = await pointInsideProvince(phone, code);
+			if (tap) {
+				await phone.touchscreen.tap(tap.x, tap.y);
+				await expectShown(phone, `touch: tap ${code}`, code, 'false');
+				await phone.touchscreen.tap(tap.x, tap.y);
+				await expectShown(phone, `touch: tap ${code} again`, code, 'true', 'touch-pinned.png');
+				await phone.touchscreen.tap(tap.x, tap.y);
+				await expectShown(phone, `touch: tap ${code} a third time`, null, null);
+			} else mismatches.push(`no tappable point inside ${code}`);
+			await touch.close();
+		}
+
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const tree = await page.locator('body').ariaSnapshot();
+		writeFileSync(join(out, 'provinces.aria.yml'), tree);
+		const table = await page.getByRole('table', { name: 'ระดับความเสี่ยงวันนี้รายจังหวัด' }).ariaSnapshot();
+		const rows = [...table.matchAll(/- row "([^"]+)"/g)].map((match) => match[1]);
+		const labels = mapLevels.map((entry) => entry.label);
+		for (const province of provinces) {
+			const row = rows.find((r) => r.startsWith(`${province.prov_th} `));
+			const level = row?.slice(province.prov_th.length + 1).split(' ')[0];
+			if (!level || !labels.includes(level)) {
+				mismatches.push(`${province.prov_th} has no level in the accessibility tree: ${row}`);
+			}
+		}
+		if (/- (img|graphics)/.test(tree)) mismatches.push('the map is in the accessibility tree');
+		for (const step of steps) if (!step.ok) mismatches.push(`step failed: ${step.step}`);
+		return {
+			ok: mismatches.length === 0,
+			pinned: Boolean(expected),
+			lines,
+			steps: steps.map((s) => `${s.ok ? 'ok' : 'FAIL'} ${s.step}`),
+			treeRows: rows.length,
+			mismatches,
+			detail: { steps, rows }
+		};
+	},
+
+	async cards({ page, run, out }) {
+		await page.goto('/');
+		const text = async (locator: Locator) =>
+			(await locator.count()) ? (await locator.innerText()).replace(/\s+/g, ' ').trim() : null;
+		const shown = {
+			stamp: await text(page.getByText('ข้อมูลล่าสุด:')),
+			maxTemp: await text(page.locator('[data-card="max-temp"]')),
+			heatIndex: await text(page.locator('[data-card="heat-index"]')),
+			forecastHeading: await text(page.locator('#forecast-heading')),
+			forecast: await page
+				.locator('.forecast li')
+				.evaluateAll((nodes) =>
+					nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+				),
+			badges: await page.locator('.badge').allInnerTexts()
+		};
+		const expected = scenarios[run.scenario].pinned?.cards?.(
+			run.forecastDays,
+			run.fetchForecastDays
+		);
+		const mismatches = expected
+			? (Object.keys(expected) as (keyof PinnedCards)[])
+					.filter((key) => JSON.stringify(shown[key]) !== JSON.stringify(expected[key]))
+					.map(
+						(key) =>
+							`${key}: ${JSON.stringify(shown[key])}, expected ${JSON.stringify(expected[key])}`
+					)
+			: [];
+		const labels = new Set(mapLevels.map((entry) => entry.label));
+		for (const badge of shown.badges) {
+			if (!labels.has(badge)) mismatches.push(`badge ${JSON.stringify(badge)} names no level`);
+		}
+		await page.locator('main').screenshot({ path: join(out, 'cards.png') });
+		writeFileSync(join(out, 'cards.aria.yml'), await page.locator('main').ariaSnapshot());
+		return {
+			ok: mismatches.length === 0,
+			forecastDays: run.forecastDays,
+			fetchForecastDays: run.fetchForecastDays,
+			pinned: Boolean(expected),
+			shown,
+			mismatches
+		};
+	},
+
+	async trend({ page, run, out }) {
+		await page.goto('/');
+		const section = page.getByRole('region', { name: /แนวโน้ม 5 วันที่ผ่านมา/ });
+		const points = await section.locator('circle[data-date]').evaluateAll((nodes) =>
+			nodes.map((n) => ({
+				date: n.getAttribute('data-date'),
+				value: n.getAttribute('data-value'),
+				level: n.getAttribute('data-level')
+			}))
+		);
+		// SVG text has no innerText.
+		const svgText = async (selector: string) =>
+			(await section.locator(selector).allTextContents()).map((t) => t.trim());
+		const labels = await svgText('text.day');
+		const values = await svgText('text.value');
+		const dates = await section
+			.locator('tbody tr')
+			.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-date')));
+		const shown = dates.map((date) => {
+			const point = points.find((p) => p.date === date);
+			return `${date} ${point?.value ?? '-'}`;
+		});
+		const table = (await section.locator('tbody tr').allInnerTexts()).map((t) =>
+			t.replace(/\s+/g, ' ').trim()
+		);
+		const lines = await section.locator('path.line').count();
+		const expected = scenarios[run.scenario].pinned?.trend;
+		const mismatches: string[] = [];
+		if (expected && JSON.stringify(shown) !== JSON.stringify(expected)) {
+			mismatches.push(`trend ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
+		}
+		values.forEach((value, i) => {
+			const point = points.find((p) => p.date === dates[i]);
+			if (value !== (point?.value ?? '—')) {
+				mismatches.push(`${dates[i]} labelled ${value}, marker ${point?.value ?? 'none'}`);
+			}
+		});
+		if (labels.length !== 5) mismatches.push(`${labels.length} day labels, expected 5`);
+		await section.screenshot({ path: join(out, 'trend.png') });
+		writeFileSync(join(out, 'trend.aria.yml'), await section.ariaSnapshot());
+		return {
+			ok: mismatches.length === 0,
+			pinned: Boolean(expected),
+			points: points.length,
+			lines,
+			shown,
+			labels,
+			table,
+			mismatches,
+			detail: { points, values }
+		};
+	},
+
+	async health({ page }) {
+		const response = await page.request.get('/health');
+		return { ok: true, status: response.status(), body: await response.json() };
+	},
+
+	async weight({ page }) {
+		const { loaded, javaScript, page: all } = await loadWeighed(page);
+		return {
+			ok: javaScript <= JS_BUDGET && all <= PAGE_BUDGET,
+			gzipBytes: { javaScript, page: all },
+			budget: { javaScript: JS_BUDGET, page: PAGE_BUDGET },
+			detail: { loaded }
+		};
+	},
+
+	async a11y({ page, out, codes }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const [pin] = codes;
+		if (pin) {
+			if (!(await tabToProvince(page, pin, 30))) {
+				return { ok: false, pinned: null, problem: `Tab never reached the name ${pin}` };
+			}
+			await page.keyboard.press('Enter');
+			await page.locator('[role="tooltip"][data-pinned="true"]').waitFor();
+		}
+		const violations = await axeViolations(page);
+		await page.screenshot({ path: join(out, 'a11y.png'), fullPage: true });
+		writeFileSync(join(out, 'a11y.aria.yml'), await page.locator('body').ariaSnapshot());
+		return { ok: violations.length === 0, pinned: pin ?? null, violations };
+	}
+};
+
+async function drive(args: string[]) {
+	const { values, positionals } = parseArgs({
+		args,
+		allowPositionals: true,
+		options: {
+			run: { type: 'string' },
+			browser: { type: 'string', default: 'chromium' },
+			viewport: { type: 'string', default: '1280x900' }
+		}
+	});
+	const [name, ...codes] = positionals;
+	const recipe = recipes[name];
+	if (!recipe) fail(`unknown recipe ${name}; one of ${Object.keys(recipes).join(', ')}`);
+	const run = readRun(values.run);
+	if (!targetOf(run).isUp()) fail(`run ${run.id} has no live server; run doctor`);
+	const engine = { chromium, firefox }[values.browser];
+	if (!engine) fail('--browser is chromium or firefox (WebKit cannot start on this machine)');
+	const [width, height] = values.viewport.split('x').map(Number);
+	const out = join(paths(run.dir).evidence, `${name}-${values.browser}-${values.viewport}`);
+	mkdirSync(out, { recursive: true });
+
+	const browser = await engine.launch();
+	try {
+		const context = await browser.newContext({
+			baseURL: run.url,
+			viewport: { width, height },
+			locale: 'th-TH',
+			timezoneId: 'Asia/Bangkok'
+		});
+		const page = await context.newPage();
+		const result = await recipe({ page, run, out, codes });
+		const summary = { recipe: name, run: run.id, browser: values.browser, out, ...result };
+		writeFileSync(join(out, 'result.json'), JSON.stringify(summary, null, '\t') + '\n');
+		console.log(
+			JSON.stringify(summary, (key, value) => (key === 'detail' ? undefined : value), '\t')
+		);
+		if (!result.ok) process.exitCode = 1;
+	} finally {
+		await browser.close();
+	}
+}
+
+/** Writes rows to the live database from the web container for `ms`, then prints how many. */
+const WRITER = `import Database from 'better-sqlite3';
+const db = new Database('/data/heat-health.db');
+db.pragma('busy_timeout = 5000');
+db.exec('CREATE TABLE IF NOT EXISTS verify_write (n INTEGER PRIMARY KEY, at INTEGER NOT NULL)');
+const insert = db.prepare('INSERT INTO verify_write (at) VALUES (?)');
+const end = Date.now() + Number(process.argv[1]);
+let rows = 0;
+while (Date.now() < end) {
+	insert.run(Date.now());
+	rows += 1;
+	await new Promise((done) => setTimeout(done, 5));
+}
+console.log(rows);`;
+
+/**
+ * The backup and restore of a compose run, through ops/backup.sh and ops/restore.sh in the order
+ * docs/runbook.md gives. A writer in the web container inserts rows into a verify_write table for
+ * 6 s, and the backup runs 1.5 s into it. The copy must pass integrity_check and hold some of the
+ * rows but not all. Then restore must refuse while web runs, while a fetch runs (one whose fake
+ * WeatherAPI never answers, as a timer job mid-attempt) and while the data volume holds a
+ * database, and restore into an emptied volume, after which web serves the restored Fetch Runs.
+ */
+async function backup(args: string[]) {
+	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const run = readRun(values.run);
+	if (!run.compose) fail('backup needs a --target compose run');
+	const target = targetOf(run);
+	if (!target.isUp()) fail(`run ${run.id} has no running web; run doctor`);
+	const out = join(paths(run.dir).evidence, 'backup');
+	mkdirSync(out, { recursive: true });
+	const script = (name: string, ...rest: string[]) => {
+		const result = spawnSync(join(ROOT, 'ops', name), rest, {
+			cwd: ROOT,
+			encoding: 'utf8',
+			env: composeEnv(run)
+		});
+		const text = `$ ops/${name} ${rest.join(' ')}\nexit ${result.status}\n${result.stdout}${result.stderr}`;
+		writeFileSync(join(out, `${name}-${readdirSync(out).length + 1}.log`), text);
+		return { exit: result.status, output: (result.stdout + result.stderr).trim() };
+	};
+	const count = (statement: string) => Number(firstCell(target.sql(statement)));
+	const fetchRuns = count('SELECT count(*) FROM fetch_run');
+
+	const writer = collect(
+		spawn(
+			'docker',
+			['compose', 'exec', '-T', 'web', 'node', '--input-type=module', '-e', WRITER, '6000'],
+			{ cwd: ROOT, env: composeEnv(run) }
+		)
+	);
+	await new Promise((done) => setTimeout(done, 1500));
+	const made = script('backup.sh');
+	const written = await writer;
+	const rowsWritten = Number(written.stdout.trim());
+	const name = /^backup: (\S+)$/m.exec(made.output)?.[1];
+	if (!name) fail(`ops/backup.sh named no file:\n${made.output}\nwriter: ${written.stderr}`);
+
+	const inCopy = (statement: string) =>
+		composeOrFail(run, [
+			'run',
+			'--rm',
+			'--no-deps',
+			'-T',
+			'backup',
+			'sqlite3',
+			'-readonly',
+			`/backups/${name}`,
+			statement
+		]).trim();
+	const copy = {
+		integrity: inCopy('PRAGMA integrity_check'),
+		journalMode: inCopy('PRAGMA journal_mode'),
+		fetchRuns: Number(inCopy('SELECT count(*) FROM fetch_run')),
+		rowsWritten: Number(inCopy('SELECT count(*) FROM verify_write'))
+	};
+
+	const whileRunning = script('restore.sh', name);
+	composeOrFail(run, ['stop', 'web']);
+	composeOrFail(run, ['rm', '-f', 'web']);
+
+	// 18:01 on the day of the run's clock: the 18:00 slot has no attempt yet, so the fetch starts
+	// one and then waits on the fake for good.
+	const hangAt = new Date('2026-12-13T11:01:00Z');
+	const hang = await fakeForContainers(() => ({ kind: 'hang' }), hangAt);
+	const hanging = collect(composeFetch(run, hang, hangAt, run.fetchForecastDays));
+	// `ps -a`, as ops/restore.sh: `ps fetch` misses the one-off container once web is stopped.
+	const fetchIds = () =>
+		compose(run, ['ps', '-a', '--format', '{{.Service}} {{.ID}} {{.State}}'])
+			.stdout.split('\n')
+			.filter((line) => /^fetch \S+ running$/.test(line))
+			.map((line) => line.split(' ')[1]);
+	const waitUntil = Date.now() + 60_000;
+	while (hang.requests.length === 0 && Date.now() < waitUntil) {
+		await new Promise((done) => setTimeout(done, 250));
+	}
+	const fetchRunning = fetchIds().length > 0 && hang.requests.length > 0;
+	const whileFetching = script('restore.sh', name);
+	for (const id of fetchIds()) spawnSync('docker', ['rm', '-f', id], { encoding: 'utf8' });
+	await hanging;
+	await hang.close();
+
+	const overData = script('restore.sh', name);
+	const volume = `${run.compose.project}_data`;
+	const removed = spawnSync('docker', ['volume', 'rm', volume], { encoding: 'utf8' });
+	if (removed.status !== 0) fail(`docker volume rm ${volume} failed: ${removed.stderr}`);
+	const restored = script('restore.sh', name);
+	composeOrFail(run, ['up', '-d', '--wait', 'web']);
+	const health = await fetch(`${run.url}/health`);
+	const after = {
+		health: { status: health.status, body: await health.json() },
+		fetchRuns: count('SELECT count(*) FROM fetch_run'),
+		rowsWritten: count('SELECT count(*) FROM verify_write'),
+		journalMode: String(firstCell(target.sql('PRAGMA journal_mode')))
+	};
+
+	const checks = {
+		'backup.sh exits 0': made.exit === 0,
+		'the writer ran through the backup': written.status === 0 && rowsWritten > 0,
+		'the copy passes integrity_check': copy.integrity === 'ok',
+		'the copy is one file in rollback-journal mode': copy.journalMode === 'delete',
+		'the copy holds every Fetch Run': copy.fetchRuns === fetchRuns,
+		'the copy holds some written rows but not all':
+			copy.rowsWritten > 0 && copy.rowsWritten < rowsWritten,
+		'restore refuses while web runs, with exit 3': whileRunning.exit === 3,
+		'a fetch was running and asking the fake': fetchRunning,
+		'restore refuses while a fetch runs, with exit 3':
+			whileFetching.exit === 3 && whileFetching.output.includes('a fetch is running'),
+		'restore refuses over a database, with exit 3': overData.exit === 3,
+		'restore into an empty volume exits 0': restored.exit === 0,
+		'web serves the restored Fetch Runs': after.fetchRuns === fetchRuns,
+		'web reads the copy as it was': after.rowsWritten === copy.rowsWritten,
+		'web turns WAL back on': after.journalMode === 'wal'
+	};
+	const ok = Object.values(checks).every(Boolean);
+	const summary = {
+		recipe: 'backup',
+		run: run.id,
+		ok,
+		checks,
+		backup: { name, output: made.output },
+		rowsWritten,
+		copy,
+		restore: { whileRunning, whileFetching, overData, restored },
+		after,
+		out
+	};
+	writeFileSync(join(out, 'result.json'), JSON.stringify(summary, null, '\t') + '\n');
+	console.log(JSON.stringify(summary, null, '\t'));
+	if (!ok) process.exitCode = 1;
+}
+
+async function stop(args: string[]) {
+	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const run = readRun(values.run);
+	await targetOf(run).stop();
+	writeRun(run);
+	console.log(`stopped ${run.id}; evidence kept in ${paths(run.dir).evidence}`);
+}
+
+function list() {
+	if (!existsSync(RUNS)) return;
+	for (const id of readdirSync(RUNS)) {
+		if (!existsSync(paths(join(RUNS, id)).run)) continue;
+		const run = readRun(id);
+		const state = targetOf(run).isUp() ? `live ${run.url}` : 'stopped';
+		console.log(`${id}\t${state}\t${run.scenario}`);
+	}
+}
+
+const [command, ...rest] = process.argv.slice(2);
+const commands: Record<string, (args: string[]) => unknown> = {
+	launch,
+	fetch: fetchAgain,
+	doctor,
+	backup,
+	drive,
+	stop,
+	list
+};
+if (!command || !commands[command]) {
+	console.log(usage());
+	process.exit(command ? 1 : 0);
+}
+await commands[command](rest);

@@ -2,3 +2,13 @@
 .env.*
 !.env.example
 .claude/worktrees/
+node_modules
+/build
+/.svelte-kit
+/test-results
+/playwright-report
+*.db
+*.db-shm
+*.db-wal
+/.e2e
+/.verify

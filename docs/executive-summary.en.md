@@ -1,0 +1,97 @@
+# Executive Summary: Heat Health Dashboard
+
+| | |
+|---|---|
+| **Prepared for** | The project owner and the producing division named on the page |
+| **Prepared by** | Document-writer (AI agent), from the finished system on the `dev` branch |
+| **Date** | 2026-12-14 |
+| **Version** | Version 1.0.0 of the system |
+| **Full documentation** | Product and technical specifications in `docs/specs/`, operator runbook in `docs/runbook.md`, change history in `CHANGELOG.md` |
+
+---
+
+## 1. Overview
+
+The Heat Health Dashboard is a free, public web page in Thai that shows how dangerous today's heat is for health in each of Thailand's 77 Provinces.
+It uses the Department of Health's heat index levels, so the warning on the page matches the Department's advice.
+Anyone can open it on a computer or a phone, with no login.
+Version 1.0.0 is built and tested. It is not yet running on the real server.
+
+## 2. Problem and Need
+
+During hot weather, people and public health staff have no single place to see, at a glance, which Provinces are at risk today by the Department of Health's levels.
+
+- **Numbers do not match the advice.** The "feels like" figure in weather apps uses a different formula, so its level can differ from the Department's.
+- **The information is scattered.** No page shows the most dangerous Provinces together with what to do about them.
+- **Scale of the problem.** No source yet gives figures on how many people this affects.
+
+## 3. Objectives and Scope
+
+**Objectives**
+
+1. Show each Province's heat risk today, worked out the same way the Thai Meteorological Department works out its heat index.
+2. Tell people what to do at each level, and how to call for help.
+
+**In scope:** one public Thai page; today's map; national figures; a short forecast; a 5-day trend; the list of the most dangerous Provinces; the Department of Health advice; the emergency number 1669.
+
+**Out of scope:** logins or staff-only tools; a separate view for each Bangkok district; saving the page as an image; zooming the map or choosing another day on it; a forecast further than 2 days ahead (the free weather plan does not allow it).
+
+## 4. How the System Works
+
+**Primary users:** the general public, and public health staff who need to explain a level.
+Operators keep it running.
+
+1. Twice a day, at 06:00 and 18:00 Thai time, the system collects the hourly weather forecast for 126 places: the main district of each Province and the 50 districts of Bangkok.
+2. It works out each Province's highest heat index of the day and gives it one of four levels: watch, warning, danger and extreme danger. Below the lowest level, the Province shows as normal. Bangkok takes its hottest district.
+3. The page colours the map by level and shows the national average for today and the next 2 days. It also shows a 5-day trend from recorded weather, not forecasts.
+4. It lists the Provinces at danger and extreme danger, and shows the advice for each level and the number 1669.
+5. A Province with no data shows as "no data", never as safe. If no recent forecast is left, a banner at the top says so.
+
+## 5. Expected Benefits
+
+| Type | Benefit | Evidence / baseline |
+|---|---|---|
+| Quantitative | The page loads quickly on a phone. | Measured at about 235 KB compressed. Every release is blocked if it grows past set limits. |
+| Quantitative | The level shown always matches the number shown. | Checked against published reference values and the official heat index chart. |
+| Qualitative | Staff can explain every level when asked. | Each rule is fixed in writing: the formula, the daily highest value, and Bangkok's hottest district. |
+| Qualitative | People who use a screen reader or a keyboard get the same information. | Checked automatically to the international accessibility standard before every release. |
+| Usage and health impact | Not yet known. | Baseline not yet measured. |
+
+## 6. Security and Compliance
+
+The page collects no personal data and has no login.
+
+- **Secret keys stay off the record.** The weather service key is kept only on the server, never in the project files or the logs.
+- **Data terms are kept.** Forecasts are deleted 24 hours after they are collected, as the weather service's terms require. The page names its data sources and states that the values are forecasts.
+- **Map licence.** The Province boundaries come from the Royal Thai Survey Department through the United Nations OCHA data service, and their licence is credited.
+
+## 7. Resources and Timeline
+
+**Resources:** the weather service's free plan; one small server on the in-house virtual machine host; a free uptime monitor that emails operators when the page has no usable data.
+
+| Milestone | Target date |
+|---|---|
+| Version 1.0.0 built and tested | 2026-12 (done) |
+| Final review and approval to release | Not yet set |
+| First install on the real server | Not yet set |
+
+## 8. Key Risks
+
+| Risk | Level | Response |
+|---|---|---|
+| The setup has never run on the real server. | High | The first install follows the runbook step by step, with every check it lists. |
+| The free weather plan's monthly limit runs out. | Medium | The system paces its requests, asks again only for the places it is missing, and stops a round as soon as the weather service says the limit is reached. |
+| Forecasts differ from real conditions. | Medium | The page says the values are forecasts and points to official announcements. |
+| Keyboard users cannot open the details of a Province that is not on the danger lists. | Low | Accepted for now. The owner will choose a design later. |
+
+## 9. Decisions and Support Requested
+
+- [ ] Approve merging the finished work into the main version of the project. The installable package of the system is produced only from the main version, so nothing can be installed before this merge.
+- [ ] Assign an operator to do the first install and the release checklist in the runbook.
+- [ ] Set the success measures (for example visits during heat waves), so benefits can be reported.
+
+## 10. Current Status and Next Steps
+
+All planned work for version 1.0.0 is finished and tested, and is waiting for approval to merge into the main version.
+After the merge, an operator installs it on the server by following the runbook, then runs the release checklist.
+The next decision is the approval of that merge.

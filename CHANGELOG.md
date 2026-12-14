@@ -1,0 +1,503 @@
+# Changelog
+
+สิ่งที่เปลี่ยนในแต่ละ PR ของ heat-health-dashboard / What changed in each pull request of heat-health-dashboard.
+
+## Unreleased
+
+## heat-health-dashboard เวอร์ชัน 1.0.0 / version 1.0.0 · 2026-12-14 · [#44](https://github.com/rawinan-soma/heat-health-dashboard/pull/44) · ปิด / closes #14
+
+**ภาษาไทย**
+
+- เวอร์ชัน 1.0.0 ของ Heat Health Dashboard ตาม spec #14: หน้าเว็บสาธารณะภาษาไทยหน้าเดียว ไม่ต้องล็อกอิน บอกระดับความเสี่ยงต่อสุขภาพจากความร้อนของวันนี้ทั้ง 77 จังหวัด ตามเกณฑ์ดัชนีความร้อนของกรมอนามัย
+- หน้าเว็บมีแผนที่ระบายสีตามระดับ การ์ดค่าระดับประเทศของวันนี้ คาดการณ์อีก 2 วัน แนวโน้มย้อนหลัง 5 วัน รายชื่อจังหวัดระดับอันตรายและอันตรายมาก ตารางคำแนะนำของกรมอนามัย และ "กรณีฉุกเฉิน โทร 1669"
+- งานดึงข้อมูลดึงพยากรณ์รายชั่วโมงของ 126 Point จาก WeatherAPI วันละ 2 รอบ (06:00 และ 18:00 น.) แล้วคำนวณ Heat Index เองด้วยสูตร NWS ลองใหม่เมื่อได้ข้อมูลไม่ครบ และลบพยากรณ์ที่อายุเกิน 24 ชั่วโมง
+- เมื่อไม่มีข้อมูลที่ใช้ได้ หน้าเว็บบอกตรง ๆ และ `/health` ตอบ 503 ให้ UptimeRobot แจ้งผู้ดูแล
+- repo มีทุกอย่างสำหรับติดตั้งบนเครื่องจริงพร้อมคู่มือผู้ดูแล (`docs/runbook.md`) แต่ยังไม่เคยติดตั้งบนเครื่องจริง image ของแอปเผยแพร่จาก `main` เท่านั้น จึงต้อง merge `dev` เข้า `main` ก่อนติดตั้ง
+- รายละเอียดของแต่ละ PR อยู่ด้านล่าง บทสรุปผู้บริหารอยู่ที่ `docs/executive-summary.th.md` และสไลด์อยู่ที่ `docs/slides/`
+
+**English**
+
+- Version 1.0.0 of the Heat Health Dashboard, as spec #14 describes: one public Thai web page, with no login, that shows today's heat-health Risk Level of all 77 Provinces by the Department of Health heat index criteria.
+- The page has a map coloured by level, national cards for today, a forecast for the next 2 days, a 5-day trend, the lists of Provinces at อันตราย and อันตรายมาก, the Department of Health advice table, and "กรณีฉุกเฉิน โทร 1669".
+- The fetch job pulls the hourly forecast of 126 Points from WeatherAPI twice a day (06:00 and 18:00) and works out the Heat Index itself with the NWS formula. It retries when data is missing, and deletes forecasts older than 24 hours.
+- When no usable data is left, the page says so plainly, and `/health` answers 503 so UptimeRobot alerts the operator.
+- The repository holds everything needed to install on the real server, with the operator runbook (`docs/runbook.md`), but it has not been installed there yet. The app's image is published only from `main`, so `dev` must be merged into `main` before the install.
+- Each PR's details are below. The executive summary is in `docs/executive-summary.en.md` and the slides are in `docs/slides/`.
+
+### 2026-12-14 · [#43](https://github.com/rawinan-soma/heat-health-dashboard/pull/43) · ปิด / closes #24 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- CI มีงานใหม่ชื่อ `gates` ที่ตรวจหน้าเว็บสามเรื่องก่อนเผยแพร่ image ของแอป ถ้าข้อใดไม่ผ่าน CI ล้มและไม่เผยแพร่ image
+- ขนาด: หน้าเว็บที่บีบอัดแบบ gzip ต้องมี JavaScript ไม่เกิน 150 KB และรวมทั้งหน้าไม่เกิน 400 KB (นับ HTML ที่มีแผนที่ ฟอนต์ที่ใช้จริง และ CSS ด้วย)
+- ความเร็ว: เซิร์ฟเวอร์ต้องสร้างหน้า `/` เสร็จภายใน 500 ms เมื่อมีข้อมูลครบทั้ง 126 Point ใช้ค่ากลางของหลายครั้ง เครื่อง CI ที่ช้าชั่วขณะจึงไม่ทำให้ล้มเอง
+- การเข้าถึง: axe-core ต้องไม่พบจุดที่ผิด WCAG 2.2 AA ทั้งบนจอใหญ่และจอกว้าง 360 px ในห้าสถานะ: มีข้อมูลทุกระดับความเสี่ยง, มีข้อมูลครบ 126 Point, ปักหมุดจังหวัดจากรายการด้วยคีย์บอร์ด และแถบเตือนดึงข้อมูลไม่สำเร็จทั้งตอนฐานข้อมูลว่างและตอนข้อมูลหมดอายุ
+- การตรวจใช้ข้อมูลทดสอบและ WeatherAPI จำลอง ไม่เรียก WeatherAPI จริง รันเองได้ด้วย `pnpm test:gates`
+- หน้าเว็บผ่านทุกข้อตั้งแต่ก่อนเริ่ม (JavaScript ประมาณ 101 KB, ทั้งหน้าประมาณ 235 KB) จึงไม่มีการแก้หน้าเว็บและไม่ได้ขยับเกณฑ์ ผู้ใช้หน้าเว็บไม่เห็นอะไรเปลี่ยน
+- การตรวจ Lighthouse และการทดสอบด้วยโปรแกรมอ่านหน้าจอใน checklist ก่อน release ยังต้องทำเอง
+
+**English**
+
+Added
+
+- CI has a new `gates` job that checks the page on three points before the app's image is published. If any check fails, CI fails and no image is published.
+- Size: gzipped, the page may load at most 150 KB of JavaScript and 400 KB in all (this counts the HTML with its map, the fonts it uses and the CSS).
+- Speed: the server must build `/` within 500 ms with data for all 126 Points. The check uses the median of several requests, so one slow moment on a CI machine does not fail it.
+- Accessibility: axe-core must find no WCAG 2.2 AA violation, on a large screen and at 360 px wide, in five states: data at every risk level, all 126 Points, a Province pinned from the list with the keyboard, and the fetch-failed banner on an empty database and on expired data.
+- The checks use test data and a fake WeatherAPI, never the real WeatherAPI. Run them yourself with `pnpm test:gates`.
+- The page already passed every check (about 101 KB of JavaScript, about 235 KB in all), so no page code changed and no limit moved. People using the page see no change.
+- The Lighthouse check and the screen-reader test in the release checklist are still done by hand.
+
+### 2026-12-14 · [#42](https://github.com/rawinan-soma/heat-health-dashboard/pull/42) · ปิด / closes #23 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- ตอนนี้ repo มีทุกอย่างที่ต้องใช้รันแดชบอร์ดบนเซิร์ฟเวอร์จริงแล้ว: Docker Compose รันหน้าเว็บ งานดึงข้อมูล งาน backup และ Cloudflare Tunnel ของแดชบอร์ดนี้เอง
+- ยังติดตั้งจริงไม่ได้จนกว่า `dev` จะ merge เข้า `main` เพราะ image ของแอปเผยแพร่จาก `main` เท่านั้น
+- ผู้ดูแลระบบทำตามคู่มือ "Operator runbook" (`docs/runbook.md`) ทีละขั้น: ติดตั้งครั้งแรก, Cloudflare Tunnel, UptimeRobot เช็ก `/health`, งานดึงข้อมูล, deploy และ upgrade, backup และกู้คืน, checklist ก่อน release และการตรวจรายสัปดาห์
+- systemd timer สั่งดึงข้อมูลตอน 06:00 และ 18:00 และ backup ฐานข้อมูลทุกวันตอน 02:00 (เวลา Asia/Bangkok) ถ้างานดึงข้อมูลรันเกิน 90 นาที timer จะหยุดงานนั้นและลบ container ที่ค้างทิ้ง
+- backup แต่ละไฟล์ผ่านการตรวจความสมบูรณ์ก่อนเก็บ และเก็บไว้ 7 ไฟล์ล่าสุด
+- สคริปต์กู้คืนจะไม่ทำงานถ้าหน้าเว็บหรืองานดึงข้อมูลยังรันอยู่ หรือถ้ามีฐานข้อมูลอยู่แล้ว คู่มือบอกให้หยุด timer ทั้งสองก่อนกู้คืน
+- สั่งดึงข้อมูลเองได้ข้างงานของ timer คู่มือหัวข้อ 3 แสดงว่าการรันที่ถูกปฏิเสธมีหน้าตาอย่างไร (จบแบบปกติ ไม่เรียก WeatherAPI)
+- `pnpm smoke:fetch` ยิง WeatherAPI จริงหนึ่งครั้งเพื่อตรวจ key ผู้ดูแลระบบสั่งรันเองตาม checklist ก่อน release
+- WeatherAPI key และ token ของ tunnel อยู่ในไฟล์ `.env` บนเซิร์ฟเวอร์เท่านั้น ไม่อยู่ใน repo `.env.example` มีแต่ชื่อค่า ไม่มีค่าจริง
+- ยังไม่เคยรันบน Proxmox, Cloudflare หรือ UptimeRobot จริง การติดตั้งครั้งแรกคือการรันจริงครั้งแรก ให้ทำทุกการตรวจที่คู่มือระบุ
+
+**English**
+
+Added
+
+- The repository now holds everything needed to run the dashboard on the real server: Docker Compose runs the web app, the fetch job, the backup job and this dashboard's own Cloudflare Tunnel.
+- Nothing can be deployed until `dev` is merged into `main`, because the app's image is published only from `main`.
+- Operators follow the "Operator runbook" (`docs/runbook.md`) step by step: first install, Cloudflare Tunnel, UptimeRobot checking `/health`, the fetch job, deploy and upgrade, backup and restore, the release checklist and the weekly check.
+- systemd timers run the fetch at 06:00 and 18:00 and back up the database every day at 02:00 (Asia/Bangkok time). If a fetch runs longer than 90 minutes, the timer stops it and removes the container left behind.
+- Each backup passes an integrity check before it is kept, and the newest 7 are kept.
+- The restore script refuses while the web app or a fetch is running, or when a database already exists. The runbook says to stop both timers before a restore.
+- You can run a fetch by hand next to the timer. Runbook section 3 shows what a refused run looks like (it ends normally and does not call WeatherAPI).
+- `pnpm smoke:fetch` makes one real WeatherAPI call to check the key. Operators run it by hand as part of the release checklist.
+- The WeatherAPI key and the tunnel token live only in the `.env` file on the server, never in the repository. `.env.example` lists the names with no values.
+- None of this has run on the real Proxmox, Cloudflare or UptimeRobot yet. The first install is the first real run, so do every check the runbook lists.
+
+### 2026-12-14 · [#41](https://github.com/rawinan-soma/heat-health-dashboard/pull/41) · ปิด / closes #36 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Fixed
+
+- หน้าเว็บเก็บผลที่คำนวณแล้วไว้ใช้ซ้ำ (cache) และคำนวณใหม่เมื่องานดึงข้อมูลจบรอบใหม่ ตอนนี้หน้าเว็บนับรอบที่จบแล้วในการอ่านครั้งเดียวกับข้อมูลที่แสดง ผลที่เก็บไว้จึงตรงกับรอบที่ใช้เป็นป้ายของมันเสมอ แม้งานดึงข้อมูลจะบันทึกเสร็จระหว่างที่หน้าเว็บกำลังอ่าน
+- `/health` ไม่ตอบ 503 เพียงเพราะงานดึงข้อมูลบันทึกเสร็จระหว่างที่กำลังอ่าน มีการทดสอบใหม่ที่ยืนยันเรื่องนี้
+- ไม่เปลี่ยนฐานข้อมูลและไม่มี migration ผู้ดูแลระบบไม่ต้องทำอะไรเพิ่ม
+
+**English**
+
+Fixed
+
+- The page keeps the result it worked out (a cache) and works it out again when the fetch job finishes a new run. The page now counts the finished runs in the same read as the data it shows. So the stored result always matches the run it is stored under, even when the fetch job commits while the page reads.
+- `/health` does not answer 503 only because the fetch job committed while it was reading. New tests prove this.
+- No database change and no migration. Operators have nothing to do.
+
+### 2026-12-14 · [#40](https://github.com/rawinan-soma/heat-health-dashboard/pull/40) · ปิด / closes #35 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Fixed
+
+- ชุดพยากรณ์ที่หมดอายุแล้ว (ครบ 24 ชั่วโมงหลังดึงจาก WeatherAPI) ไม่แสดงบนหน้าเว็บอีกต่อไป แม้เพียง 1 มิลลิวินาทีหลังหมดอายุ ก่อนหน้านี้ยังแสดงต่อได้นานสูงสุดเกือบ 1 วินาที ซึ่งเกินเวลาที่เงื่อนไขของ WeatherAPI อนุญาต
+- ณ เวลาหมดอายุพอดี ชุดพยากรณ์ยังแสดงอยู่ตามกติกาเดิม
+- `/health` ใช้กติกาเดียวกัน เมื่อไม่มีชุดพยากรณ์ที่ยังไม่หมดอายุเหลืออยู่ จะรายงาน `no-forecast` ตั้งแต่ 1 มิลลิวินาทีหลังหมดอายุ
+- งานดึงข้อมูลตัดสินว่าชุดไหนหมดอายุตามกติกาเดียวกับหน้าเว็บ การดึงข้อมูลที่จบหลังเวลาหมดอายุแม้ 1 มิลลิวินาที จึงลบชุดนั้นทิ้ง ไม่ปล่อยค้างไว้อีก
+- ไม่เปลี่ยนฐานข้อมูลและไม่มี migration ผู้ดูแลระบบไม่ต้องทำอะไรเพิ่ม
+
+**English**
+
+Fixed
+
+- An expired forecast set (24 hours after it was fetched from WeatherAPI) no longer shows on the page, even 1 ms after it expires. Before, it could still show for up to almost 1 second, longer than WeatherAPI's terms allow.
+- At the exact moment it expires, the set still shows, as before.
+- `/health` follows the same rule. When no unexpired set is left, it reports `no-forecast` from 1 ms after expiry.
+- The fetch job decides which sets have expired by the same rule as the page. An attempt that finishes even 1 ms after a set expires now deletes it instead of keeping it.
+- No database change and no migration. Operators have nothing to do.
+
+### 2026-12-14 · [#39](https://github.com/rawinan-soma/heat-health-dashboard/pull/39) · ปิด / closes #34 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Fixed
+
+- เมื่องานดึงข้อมูลสองงานทำงานในรอบเดียวกัน (งานตามเวลาของ timer กับงานที่สั่งรันเอง) รอบนั้นไม่ลองเกิน 4 ครั้งอีกต่อไป และไม่ขอข้อมูลจุดเดียวกันจาก WeatherAPI ซ้ำ จึงไม่เปลืองโควตารายเดือน
+- รอบหนึ่งลองได้ทีละครั้ง ถ้ามีครั้งที่ยังไม่จบและเริ่มมาไม่ถึง 15 นาที งานอีกงานจะไม่เริ่ม ครั้งที่ค้างเกิน 15 นาที (เช่น container ถูกปิดกลางคัน) ถือว่าล้ม งานใหม่จึงลองต่อได้ แต่ครั้งที่ล้มยังนับรวมใน 4 ครั้ง
+- ยังลองได้เฉพาะภายในหนึ่งชั่วโมงหลังเวลาของรอบเหมือนเดิม
+- งานที่ถูกปฏิเสธเพราะรอบเต็ม อยู่นอกชั่วโมง หรือมีครั้งอื่นกำลังทำอยู่ จะเขียน log หนึ่งบรรทัดบอกเหตุผล แล้วจบโดยไม่เรียก WeatherAPI และไม่นับเป็นข้อผิดพลาด (exit 0) งานจบด้วย exit 1 เฉพาะเมื่องานนั้นไม่ถูกปฏิเสธ และครั้งสุดท้ายที่งานนั้นทำเองล้มเหลว
+
+Changed
+
+- คำขอแต่ละครั้งไป WeatherAPI หมดเวลาหลัง 30 วินาที และนับเป็นคำขอที่ล้มเหลว log ของคำขอที่หมดเวลาไม่มี URL
+- การลองแต่ละครั้งหยุดขอข้อมูลเพิ่มหลังเริ่มไป 10 นาที แล้วปล่อยส่วนที่เหลือให้ครั้งถัดไป การลองหนึ่งครั้งจึงจบภายในราว 11.5 นาที ก่อนครบ 15 นาที
+- ไม่เปลี่ยนฐานข้อมูลและไม่มี migration ผู้ดูแลระบบไม่ต้องทำอะไรเพิ่ม
+
+**English**
+
+Fixed
+
+- When two fetch jobs run on the same slot (the timer's job and a manual run), the slot no longer gets more than 4 attempts and no longer asks WeatherAPI twice for the same Point. This keeps the monthly quota safe.
+- A slot runs one attempt at a time. While an unfinished attempt is less than 15 minutes old, another job does not start one. An unfinished attempt older than 15 minutes (for example, its container was killed) counts as crashed, so a new attempt may start. The crashed attempt still counts toward the 4.
+- Attempts still start only within the hour after the slot.
+- A job turned away because the slot is full, outside its hour, or busy logs one line that says why, then ends without calling WeatherAPI. This is not an error (exit 0). A job exits 1 only when it was not turned away and its own last attempt failed.
+
+Changed
+
+- Each WeatherAPI request times out after 30 seconds and counts as a failed request. Its log line has no URL.
+- An attempt asks for nothing more 10 minutes after it started and leaves the rest to the next attempt. So an attempt ends within about 11.5 minutes, inside the 15.
+- No database change and no migration. Operators have nothing to do.
+
+### 2026-12-14 · [#38](https://github.com/rawinan-soma/heat-health-dashboard/pull/38) · ปิด / closes #22 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- หน้าเว็บมีหน้าตาตาม mockup ของเจ้าของโปรเจกต์: ฟอนต์ Kanit สีหลักน้ำเงินกรมท่า และไอคอน lucide มีโหมดสว่างอย่างเดียว
+- ฟอนต์ Kanit โหลดจากเว็บไซต์เอง ไม่เรียกบริการฟอนต์ภายนอก และมีไฟล์สัญญาอนุญาต (SIL OFL) ให้เปิดดูที่ `/licenses/kanit-OFL.txt`
+- สีแดง ส้ม เหลือง เขียว ใช้บอกระดับความเสี่ยงเท่านั้น ส่วนอื่นของหน้าไม่ใช้สีเหล่านี้ ป้ายระดับทุกป้ายอ่านง่ายตามเกณฑ์ WCAG AA ป้ายอันตรายจึงใช้ตัวหนังสือสีเข้มแทนสีขาวใน mockup
+- ตารางคำแนะนำของกรมอนามัยตามแต่ละระดับ ข้อความตรงกับ mockup ทุกคำ บนมือถือแสดงเป็นการ์ดทีละระดับ พร้อมหน้าคนสีตามระดับ
+- ท้ายหน้ามีผู้จัดทำ แหล่งข้อมูล และข้อความเตือนตาม #14 ไม่มีลิงก์ "กรณีฉุกเฉิน โทร 1669" เป็นข้อความสีแดงของตัวเอง ไม่ใช่ปุ่ม และไม่ใช่สีของระดับใด
+
+Changed
+
+- จอกว้างแสดงเป็น grid 4 คอลัมน์ จอกว้าง 761–1023 px แสดง 2 คอลัมน์ และมือถือ (ไม่เกิน 760 px) แสดงคอลัมน์เดียวตามลำดับใน #14 โดยไม่มี scroll แนวนอน
+- บนมือถือ คำอธิบายสีอยู่ใต้แผนที่ จอกว้างกว่า 760 px ย้ายไปอยู่ข้างแผนที่
+- ทุกส่วนข้อมูล (แผนที่ แถบแจ้งเตือน การ์ดระดับประเทศและการ์ดคาดการณ์ กราฟแนวโน้ม และรายชื่อจังหวัดอันตราย) อยู่ใน grid นี้
+- หน้าเว็บมีขนาดราว 235 KB เมื่อบีบอัด (JavaScript ราว 100 KB วัดบนเครื่องของผู้พัฒนา)
+- deploy ครั้งนี้ไม่เปลี่ยนเซิร์ฟเวอร์ งานดึงข้อมูล หรือฐานข้อมูล
+
+Fixed
+
+- tooltip ที่ปักหมุดไว้ของจังหวัดที่อยู่ใกล้ขอบแผนที่ ไม่ล้นออกนอกแผนที่อีกต่อไป
+
+**English**
+
+Added
+
+- The page now has the look of the owner's mockup: the Kanit font, a navy main colour and lucide icons. It is light only.
+- The Kanit font is served by the site itself, with no call to an outside font service. Its licence (SIL OFL) is served at `/licenses/kanit-OFL.txt`.
+- Red, orange, yellow and green mark Risk Levels only. Nothing else on the page uses them. Every level badge is easy to read by WCAG AA, so the อันตราย badge uses dark text instead of the mockup's white.
+- The Department of Health advice table, one row per level, word for word from the mockup. On a phone it becomes one card per level, with a face in the level's colour.
+- The footer gives the publisher, the data sources and the notice from #14, with no links. "กรณีฉุกเฉิน โทร 1669" is plain text in its own red, not a button, and not a level colour.
+
+Changed
+
+- A wide screen uses a 4-column grid. Screens from 761 to 1023 px wide use 2 columns. Phones (760 px or less) use one column in the order #14 gives, with no sideways scroll.
+- On a phone, the legend sits under the map. Above 760 px it moves beside the map.
+- Every data part (the map, the warning bar, the national and forecast cards, the trend chart and the dangerous-Province lists) sits in this grid.
+- The page weighs about 235 KB compressed (JavaScript about 100 KB, measured on the developer's machine).
+- This deploy does not change the server, the fetch job or the database.
+
+Fixed
+
+- A pinned tooltip for a Province near the map's edge no longer spills outside the map.
+
+### 2026-12-14 · [#37](https://github.com/rawinan-soma/heat-health-dashboard/pull/37) · ปิด / closes #21 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- ใต้แผนที่มีรายชื่อจังหวัดระดับอันตรายมากและอันตรายของวันนี้ แยกตามระดับ เรียงจากจังหวัดที่ดัชนีความร้อนสูงสุดก่อน พร้อมค่าดัชนีความร้อนของแต่ละจังหวัด
+- ระดับที่ไม่มีจังหวัดจะบอกว่าไม่มีจังหวัดในระดับนั้น ถ้าวันนี้ไม่มีข้อมูลเลยจะแสดงว่าไม่มีข้อมูล
+- แตะหรือคลิกชื่อจังหวัดในรายชื่อ จังหวัดนั้นจะไฮไลต์และปักหมุด tooltip บนแผนที่ กดชื่อเดิมอีกครั้งเพื่อเลิกปักหมุด
+- บนแผนที่ คลิกด้วยเมาส์จะปักหมุดทันที ส่วนการแตะบนจอสัมผัส แตะครั้งแรกแสดง tooltip แตะครั้งที่สองปักหมุด กดอีกครั้งเพื่อเลิกปักหมุด และกด Escape เพื่อปิด
+- ผู้ใช้คีย์บอร์ดปักหมุดจังหวัดได้ผ่านรายชื่อ
+- ตารางที่ซ่อนไว้สำหรับโปรแกรมอ่านหน้าจอ บอกระดับความเสี่ยง ดัชนีความร้อน และอุณหภูมิสูงสุดของทุกจังหวัด จึงอ่านได้ครบโดยไม่ต้องใช้แผนที่
+- รายชื่ออ่านจากข้อมูลชุดเดียวกับส่วนอื่นของหน้าในครั้งเดียว จึงตรงกับแผนที่และการ์ดเสมอ
+- deploy ครั้งนี้ไม่เปลี่ยนฐานข้อมูล
+
+ยังไม่รองรับ: ผู้ใช้คีย์บอร์ดยังเปิด tooltip ของจังหวัดที่ไม่อยู่ในรายชื่อไม่ได้ เจ้าของโปรเจกต์จะเลือกแนวทางภายหลัง
+
+**English**
+
+Added
+
+- Under the map, the page lists today's Provinces at อันตรายมาก and อันตราย, one list per level, hottest first, with each Province's Heat Index.
+- A level with no Province says so. When there is no data today, the lists say there is no data.
+- Tap or click a name in the list to highlight that Province and pin its tooltip on the map. Press the same name again to unpin it.
+- On the map, a mouse click pins at once. On a touch screen, the first tap shows the tooltip and the second tap pins it. The next press unpins it, and Escape closes it.
+- Keyboard users pin a Province through the list.
+- A hidden table gives screen readers every Province's Risk Level, Heat Index and highest temperature, so they get all of it without the map.
+- The lists come from the same single read as the rest of the page, so they always match the map and the cards.
+- This deploy does not change the database.
+
+Not yet supported: keyboard users cannot open the tooltip of a Province that is not in the lists. The owner will choose the design later.
+
+### 2026-12-14 · [#33](https://github.com/rawinan-soma/heat-health-dashboard/pull/33) · ปิด / closes #20 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- หน้าแรกมีกราฟแนวโน้ม National Heat Index ของ 5 วันก่อนวันนี้ เรียงจากวันเก่าไปวันใหม่
+- กราฟใช้เฉพาะข้อมูลที่วัดได้จริง (history) ไม่ใช้ค่าคาดการณ์ ค่าของแต่ละวันคิดแบบเดียวกับการ์ด National Heat Index
+- วันที่ไม่มีข้อมูล หรือมีจังหวัดที่ไม่มีข้อมูลเกิน 10 จังหวัด จะไม่มีจุดบนกราฟ และเส้นจะขาดตรงวันนั้น เกณฑ์ 10 จังหวัดเป็นเกณฑ์เดียวกับ `/health`
+- กราฟมีตารางค่าเดียวกันซ่อนไว้สำหรับโปรแกรมอ่านหน้าจอ
+- กราฟยังแสดงอยู่แม้ไม่มีชุดข้อมูลคาดการณ์เหลืออยู่
+- งานดึงข้อมูลขอข้อมูลที่วัดได้ของเมื่อวานทุกรอบ เฉพาะจุดที่ยังเก็บไม่ครบ 24 ชั่วโมงของวันนั้น คำตอบที่ไม่ครบ 24 ชั่วโมงจะถูกทิ้งและรอขอใหม่รอบถัดไป ข้อมูลที่เก็บแล้วไม่ถูกบันทึกซ้ำ
+
+Changed
+
+- สำหรับผู้ดูแลระบบ: งานดึงข้อมูลส่งคำขอไปที่ WeatherAPI มากขึ้น (ขอ history เพิ่มต่อจุดที่ยังไม่ครบ) จึงใช้โควตามากขึ้น คำขอเหล่านี้ใช้การเว้นจังหวะและการรอเมื่อเจอ 429 แบบเดียวกับคำขอคาดการณ์
+- ถ้าโควตาหมดระหว่างขอ history งานจะหยุดรอบนั้นและบันทึกเหตุไว้ในข้อผิดพลาดของรอบ แต่สถานะของรอบยังบอกผลของชุดข้อมูลคาดการณ์ตามเดิม และ history ที่ขอไม่สำเร็จไม่ทำให้ลองใหม่
+- deploy ครั้งนี้ไม่เปลี่ยนฐานข้อมูล
+
+Fixed
+
+- หน้าเว็บอ่านข้อมูลทั้งหมดในครั้งเดียว จึงไม่เกิดกรณีที่เปิดหน้าตรงจังหวะที่งานดึงข้อมูลกำลังบันทึก แล้วเห็นชุดข้อมูลที่ถูกลบไปแล้ว ทุกจังหวัดไม่มีข้อมูล และไม่มีแถบแจ้งเตือน
+
+**English**
+
+Added
+
+- The home page has a trend chart of the National Heat Index for the 5 days before today, oldest first.
+- The chart uses only recorded data (history), never forecasts. Each day's value is worked out the same way as the National Heat Index card.
+- A day with no data, or with more than 10 Provinces lacking data, has no point on the chart, and the line breaks at that day. The 10-Province limit is the same one `/health` uses.
+- A hidden table with the same values serves screen readers.
+- The chart still shows when no Forecast Set is left.
+- On every run, the fetch job asks for yesterday's recorded data, only for Points that do not yet have all 24 hours of that day. An answer with fewer than 24 hours is dropped and asked for again on the next run. Data already stored is not written twice.
+
+Changed
+
+- For operators: the fetch job now sends more requests to WeatherAPI (one extra history request per incomplete Point), so it uses more quota. These requests share the same pacing and 429 waits as forecast requests.
+- If the quota runs out while asking for history, the job stops that slot and records why in the run's error. The run status still describes the Forecast Set, and a failed history request causes no retry.
+- This deploy does not change the database.
+
+Fixed
+
+- The page now reads all its data at once. A request that lands while the fetch job is saving can no longer show a deleted set, with every Province missing and no banner.
+
+### 2026-12-14 · [#32](https://github.com/rawinan-soma/heat-health-dashboard/pull/32) · ปิด / closes #19 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- หน้าแรกแสดงการ์ดภาพรวมทั้งประเทศของวันนี้ 2 ใบ: อุณหภูมิสูงสุด และดัชนีความร้อนสูงสุด พร้อมป้ายระดับความเสี่ยง ทั้งสองใบเป็นค่าเฉลี่ยทั้งประเทศ
+- การ์ดดัชนีความร้อนใช้ National Heat Index: เฉลี่ยดัชนีความร้อนของแต่ละจังหวัดจากค่าก่อนปัด แล้วจึงปัดผลเป็นทศนิยม 1 ตำแหน่ง การ์ดอุณหภูมิเฉลี่ยอุณหภูมิสูงสุดของแต่ละจังหวัดแบบเดียวกัน
+- จังหวัดที่ไม่มีข้อมูลไม่ถูกนับในค่าเฉลี่ย ไม่ได้นับเป็นศูนย์
+- การ์ดคาดการณ์ National Heat Index และระดับความเสี่ยง วันละใบ สำหรับวันหลังจากวันนี้ ตามจำนวนวันใน `FORECAST_DAYS`
+- วันที่ชุดข้อมูลล่าสุดไม่มีข้อมูล การ์ดจะแสดง "—" และ "ไม่มีข้อมูล" และไม่ย้อนไปใช้ข้อมูลของชุดก่อน
+- ใต้หัวเรื่องแสดงเวลาของข้อมูลที่แสดงอยู่ เช่น "ข้อมูลล่าสุด: 13 ธ.ค. 2569 06:01 น." (เวลาไทย ปี พ.ศ.)
+- ป้ายระดับทุกอันเขียนชื่อระดับเป็นตัวหนังสือ จึงอ่านได้โดยไม่ต้องดูสี
+
+Changed
+
+- สำหรับผู้ดูแลระบบ: ตอนนี้ทั้งงานดึงข้อมูลและเว็บอ่าน `FORECAST_DAYS` (ค่าเริ่มต้น 2) ให้ตั้งค่าเดียวกันทั้งสองที่ เปลี่ยนเป็น 3 ได้โดยไม่ต้องแก้โค้ด ถ้าค่าไม่ใช่จำนวนเต็มตั้งแต่ 0 ขึ้นไป เว็บจะเริ่มทำงานไม่ได้ เหมือนที่งานดึงข้อมูลทำอยู่แล้ว
+- deploy ครั้งนี้ไม่เปลี่ยนฐานข้อมูล
+- ชุดตรวจสำหรับนักพัฒนา (skill `verify` และ `forecast-lifecycle`) ตรวจการ์ดใหม่ด้วย
+
+**English**
+
+Added
+
+- The home page shows two national cards for today: the highest temperature and the highest Heat Index, with a Risk Level badge. Both are national means.
+- The Heat Index card uses the National Heat Index: the mean of the Province Heat Indexes before rounding, then rounded to one decimal place. The temperature card takes the mean of each Province's highest temperature the same way.
+- A Province with no data is left out of the mean. It is not counted as zero.
+- Forecast cards show the National Heat Index and its Risk Level, one card per day after today, for the number of days in `FORECAST_DAYS`.
+- When the latest set has no data for a day, its card shows "—" and "ไม่มีข้อมูล" (no data). The page does not fall back to an earlier set.
+- The time of the data on show appears under the heading, for example "ข้อมูลล่าสุด: 13 ธ.ค. 2569 06:01 น." (latest data, Thai time, Buddhist-era year).
+- Every level badge names its level in text, so it reads without the colour.
+
+Changed
+
+- For operators: the fetch job and the web app now both read `FORECAST_DAYS` (default 2). Set the same value for both. You can change it to 3 without a code change. If the value is not a whole number of 0 or more, the web app fails to start, as the fetch job already does.
+- This deploy does not change the database.
+- The developer checks (the `verify` and `forecast-lifecycle` skills) now cover the new cards.
+
+### 2026-12-14 · [#31](https://github.com/rawinan-soma/heat-health-dashboard/pull/31) · ส่วนหนึ่งของ / part of #14 (ไม่ได้ปิด ticket / closes no ticket)
+
+**ภาษาไทย**
+
+Added
+
+- ชุดตรวจสำหรับนักพัฒนาและ agent (skill `forecast-lifecycle`) ที่ไล่ตรวจกฎของงานดึงข้อมูล หน้าเว็บ และ `/health` จาก #18 ครบทุกกรณีภายในขอบเขตที่กำหนด ไม่ใช่แค่กรณีที่มีคนเขียนเทสต์ไว้ จึงบอกได้ว่าการแก้โค้ดครั้งต่อไปทำให้กฎข้อไหนเสีย
+- ตรวจงานดึงข้อมูลตัวจริงกับทุกแบบคำตอบของ WeatherAPI (สำเร็จ, 500, 429, 403 โควตาหมด) และทุกลำดับเมื่อมีงานดึงข้อมูลหนึ่งหรือสองงานในรอบเดียวกัน: จำนวนครั้งที่ลอง ระยะห่างระหว่างครั้ง การรอเมื่อเจอ 429 การหยุดเมื่อเจอ 403 และการลบ forecast ที่หมดอายุ
+- ตรวจสิ่งที่หน้าเว็บและ `/health` แสดงใน 125 สภาพข้อมูล ในทุกจังหวะที่กฎเปลี่ยนผล
+- ตรวจหน้าเว็บที่อ่านฐานข้อมูลขณะงานดึงข้อมูลกำลังบันทึก ในทุกจังหวะที่การบันทึกแทรกเข้ามาได้
+- ทุกการตรวจใช้ SQLite จริงกับ WeatherAPI ปลอม ไม่เรียก WeatherAPI จริง และรันไปกับ `pnpm test` ตามปกติ จึงรันใน CI ด้วย
+- มีสคริปต์ที่ทำให้โค้ดผิดทีละกฎ 18 แบบ เพื่อพิสูจน์ว่าการตรวจจับความผิดของแต่ละกฎได้จริง
+
+Changed
+
+- `pnpm test` ใช้เวลานานขึ้น จากราว 4 วินาทีเป็นราว 17 วินาที บนเครื่องที่ใช้พัฒนา
+- ผู้ใช้หน้าเว็บไม่เห็นอะไรเปลี่ยน Docker image ไม่มีอะไรใหม่ และผู้ดูแลระบบไม่ต้องทำอะไรเพิ่ม
+
+**English**
+
+Added
+
+- Checks for developers and agents (the `forecast-lifecycle` skill) that test the #18 rules of the fetch job, the page and `/health` in every case within stated bounds, not only the cases someone wrote a test for. They tell the next change which rule it breaks.
+- They run the real fetch job under every WeatherAPI answer (forecast, 500, 429, 403 quota exceeded) and every order of one or two fetch jobs on a slot. They check the number of attempts, the spacing between them, the wait after a 429, the stop after a 403, and the delete of expired forecasts.
+- They check what the page and `/health` show in 125 data states, at every instant a rule turns.
+- They check the page reading the database while the fetch job writes, at every point where a write can land.
+- Every check uses real SQLite and a fake WeatherAPI. None calls the real WeatherAPI. They run with the normal `pnpm test`, so CI runs them too.
+- A script breaks the code in 18 ways, one rule at a time, to prove each check catches a broken rule.
+
+Changed
+
+- `pnpm test` takes longer: about 17 seconds instead of about 4 on a development machine.
+- Users of the web page see no change. The Docker image has nothing new, and operators have nothing to do.
+
+### 2026-12-14 · [#30](https://github.com/rawinan-soma/heat-health-dashboard/pull/30) · ปิด / closes #18 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- งานดึงข้อมูลลองใหม่เองเมื่อได้ข้อมูลไม่ครบ: แต่ละรอบเวลาลองได้สูงสุด 4 ครั้ง ห่างกัน 15 นาที ทุกครั้งต้องเริ่มภายใน 1 ชั่วโมงหลังเวลาของรอบ และขอเฉพาะจุดที่ยังขาด
+- ส่งคำขอถึง WeatherAPI ไม่เกิน 10 ครั้งต่อวินาที
+- เมื่อ WeatherAPI ตอบ 429 งานจะรอตาม `Retry-After` แล้วขอใหม่ ถ้าในครั้งเดียวต้องรอเกิน 5 หน หรือ `Retry-After` นานเกิน 60 วินาที ครั้งนั้นจะหยุด แล้วให้ครั้งถัดไปขอจุดที่เหลือ
+- เมื่อ WeatherAPI ตอบ 403 รหัส 2007 (โควตาหมด) งานหยุดทั้งรอบ เพราะโควตารีเซ็ตเฉพาะวันที่ 1 ของเดือน
+- คำตอบที่ผิดรูปแบบนับเป็นจุดที่ดึงไม่สำเร็จ ไม่ทำให้งานล้ม
+- งานดึงข้อมูลลบ forecast ที่หมดอายุ ชุด forecast หมดอายุทั้งชุดเมื่อการดึงที่เก่าที่สุดในชุดผ่านไปเกิน 24 ชั่วโมง
+- ถ้ารันงานซ้ำหลังลองครบ 4 ครั้ง หรือรันเลยชั่วโมงของรอบไปแล้ว งานจะไม่เรียก WeatherAPI และพิมพ์ว่า `fetch: no attempt left for the slot ...`
+
+Changed
+
+- หน้าเว็บไม่แสดงชุด forecast ที่หมดอายุแล้ว ชุดที่ได้ไม่ครบยังแสดงอยู่ จังหวัดที่ขาดเป็น "ไม่มีข้อมูล" และไม่ย้อนไปใช้ข้อมูลของชุดก่อน
+- ข้อความแถบเตือนต่างจากที่ entry ของ #25 บอกไว้ ตอนนี้คือ "ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้" และขึ้นเฉพาะเมื่อไม่มี forecast ที่ยังไม่หมดอายุเหลือเลย
+- `/health` ต่างจากที่ entry ของ #25 และ #28 บอกไว้ ตอนนี้ตอบ 503 เมื่อไม่มีชุด forecast, ชุดล่าสุดเก่ากว่า 13 ชั่วโมง หรือมีมากกว่า 10 จังหวัดที่ไม่มีข้อมูล นอกนั้นตอบ 200
+- body ของ `/health` เปลี่ยนจาก `{"status":"no-forecast"}` เป็น `{"status", "problems", "fetchedAt", "missingProvinces"}`: `status` เป็น `ok` หรือ `unavailable`, `problems` บอกเหตุ (`no-forecast`, `stale`, `missing-provinces`), `fetchedAt` คือเวลาของชุดล่าสุด (`null` เมื่อไม่มี) และ `missingProvinces` คือจำนวนจังหวัดที่ไม่มีข้อมูล ระบบเฝ้าดูที่อ่าน body ต้องปรับตาม ส่วน UptimeRobot ดูแค่รหัสสถานะ
+- เวลาของชุด forecast คือเวลาของการดึงที่เก่าที่สุดในชุด การลองใหม่จึงไม่ทำให้ข้อมูลดูใหม่กว่าความจริง
+- สำหรับผู้ดูแลระบบ: deploy ครั้งนี้ปรับฐานข้อมูล โดยเพิ่มคอลัมน์ในตารางบันทึกการดึงข้อมูล เว็บและงานดึงข้อมูลปรับให้เองตอนเริ่มทำงาน ไม่ต้องรันคำสั่งเพิ่ม การปรับนี้เพิ่มอย่างเดียว image รุ่นก่อนจึงยังใช้ฐานข้อมูลที่ปรับแล้วได้
+
+**English**
+
+Added
+
+- The fetch job retries when it gets only part of the data. Each slot has at most 4 attempts, 15 minutes apart. Every attempt starts within the hour after the slot and asks only for the Points still missing.
+- It sends WeatherAPI at most 10 requests a second.
+- When WeatherAPI answers 429, the job waits as `Retry-After` says and asks again. If one attempt has to wait more than 5 times, or `Retry-After` is longer than 60 seconds, that attempt stops and the next attempt asks for the remaining Points.
+- When WeatherAPI answers 403 with code 2007 (quota exceeded), the job stops the whole slot, because the quota resets only on the 1st of the month.
+- A malformed answer counts as a failed Point. It does not crash the job.
+- The fetch job deletes expired forecasts. A Forecast Set expires as a whole once its oldest fetch is more than 24 hours old.
+- If you run the job again after 4 attempts, or after the slot's hour has passed, it does not call WeatherAPI and prints `fetch: no attempt left for the slot ...`.
+
+Changed
+
+- The page no longer shows an expired Forecast Set. A partial set still shows. Its missing Provinces are "no data", and the page does not fall back to an earlier set.
+- The banner text differs from what the #25 entry says. It is now "ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้" (fetching the weather forecast failed, so there is no heat index data right now). It shows only when no unexpired forecast is left.
+- `/health` differs from what the #25 and #28 entries say. It now returns 503 when there is no Forecast Set, when the latest set is older than 13 hours, or when more than 10 Provinces have no data. Otherwise it returns 200.
+- The `/health` body changes from `{"status":"no-forecast"}` to `{"status", "problems", "fetchedAt", "missingProvinces"}`. `status` is `ok` or `unavailable`. `problems` lists the reasons (`no-forecast`, `stale`, `missing-provinces`). `fetchedAt` is the time of the latest set (`null` when there is none). `missingProvinces` is the number of Provinces with no data. Update any monitor that reads the body. UptimeRobot checks only the status code.
+- A Forecast Set is dated by its oldest fetch, so a retry never makes the data look newer than it is.
+- For operators: this deploy updates the database by adding a column to the table that records each fetch. The web app and the fetch job apply it when they start, so you run no extra command. The change only adds, so the previous image still works with the updated database.
+
+### 2026-12-14 · [#29](https://github.com/rawinan-soma/heat-health-dashboard/pull/29) · ส่วนหนึ่งของ / part of #14 (ไม่ได้ปิด ticket / closes no ticket)
+
+**ภาษาไทย**
+
+Added
+
+- เครื่องมือตรวจแอปแบบที่ผู้ใช้เห็นจริง สำหรับนักพัฒนาและ agent: build แอป เปิดบนฐานข้อมูล SQLite ชั่วคราว เติมข้อมูลด้วยงานดึงข้อมูลตัวจริงที่ชี้ไปยัง WeatherAPI ปลอม แล้วเปิดหน้าเว็บใน Chromium หรือ Firefox
+- ตรวจแผนที่ระดับความเสี่ยง กล่องข้อมูลจังหวัด แถบแจ้งเมื่อไม่มีข้อมูล และ `/health` แล้วเก็บภาพหน้าจอและผลไว้เป็นหลักฐาน
+- เลือกชุดข้อมูลทดสอบได้: ชุดเดียวกับเทสต์ e2e, ครบทั้ง 126 จุด, ดึงไม่สำเร็จทุกจุด หรือไม่ดึงเลยเหมือนตอน deploy ครั้งแรก และตรึงนาฬิกาไว้ที่เวลาที่กำหนดได้
+- ไม่เรียก WeatherAPI จริงและไม่ใช้ key จริง แม้ใน shell จะตั้ง `WEATHERAPI_KEY` ไว้ก็ตาม
+- มีคำแนะนำวิธีต่อยอดเครื่องมือนี้สำหรับงาน #18 ถึง #24
+- ผู้ใช้หน้าเว็บไม่เห็นอะไรเปลี่ยน
+
+**English**
+
+Added
+
+- A tool for developers and agents that checks the app the way a user sees it. It builds the app, serves it on a throwaway SQLite database filled by the real fetch job against a fake WeatherAPI, and opens the page in Chromium or Firefox.
+- It checks the Risk Level map, the Province tooltip, the no-data banner and `/health`, and keeps screenshots and results as proof.
+- You can choose the test data: the same set as the e2e tests, all 126 Points, every Point failing, or no fetch at all as on a first deploy. You can also stop the clock at a chosen time.
+- It never calls the real WeatherAPI or uses a real key, even when `WEATHERAPI_KEY` is set in your shell.
+- It explains how to extend the tool for #18 to #24.
+- Users of the web page see no change.
+
+### 2026-12-14 · [#28](https://github.com/rawinan-soma/heat-health-dashboard/pull/28) · ปิด / closes #17 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- งานดึงข้อมูลเรียก WeatherAPI จริงแล้ว: ดึง forecast รายชั่วโมงของทั้ง 126 จุด สำหรับวันนี้และอีก `FORECAST_DAYS` วัน (ค่าเริ่มต้น 2 ซึ่งเป็นค่าที่แพ็กเกจฟรีให้) แล้วเก็บลงฐานข้อมูล
+- ทุกครั้งที่ดึงจะบันทึกผลไว้: สำเร็จครบทุกจุด, สำเร็จบางจุด หรือล้มเหลว เมื่อไม่ได้ข้อมูลเลยงานจะจบด้วยรหัสผิดพลาด
+- ต้องตั้ง `WEATHERAPI_KEY` ใน environment ก่อนรันงานดึงข้อมูล ถ้าไม่ได้ตั้ง งานจะหยุดพร้อมข้อความ "WEATHERAPI_KEY is not set" key ไม่ถูกพิมพ์ลง log
+- หน้าแรกแสดงแผนที่ประเทศไทย ระบายสีแต่ละจังหวัดตามระดับความเสี่ยงของวันนี้ พร้อมคำอธิบายสี 6 แบบ: 4 ระดับความเสี่ยง, "ปกติ" (ต่ำกว่า 27.0 °C) และ "ไม่มีข้อมูล"
+- ชี้หรือแตะจังหวัดเพื่อดูดัชนีความร้อน ระดับความเสี่ยง และอุณหภูมิสูงสุดของวันนี้
+- กรุงเทพฯ ใช้ค่าของเขตที่ดัชนีความร้อนสูงสุดของวันนี้ และแสดงอุณหภูมิสูงสุดของเขตเดียวกันนั้น
+- หลังดึงข้อมูลสำเร็จ `/health` ตอบ 200
+- สีบนแผนที่ยังเป็นสีชั่วคราว จะเปลี่ยนเมื่อมีระบบดีไซน์ ยังไม่มีการลองใหม่เมื่อดึงไม่สำเร็จ ส่วนนั้นอยู่ใน #18
+
+Changed
+
+- CI ตรวจว่า image ที่ build แล้วหยุดที่ key ที่หายไป เพราะ CI ไม่มี key และเทสต์ทั้งหมดใช้ WeatherAPI ปลอม จึงไม่เรียก API จริง
+
+**English**
+
+Added
+
+- The fetch job now calls WeatherAPI. It pulls the hourly forecast of all 126 Points for today plus `FORECAST_DAYS` days (default 2, which the free plan allows) and stores it in the database.
+- Each fetch is recorded as ok (all Points), partial (some Points) or failed. When it gets no data at all, the job exits with an error code.
+- Set `WEATHERAPI_KEY` in the environment before you run the fetch job. Without it the job stops with "WEATHERAPI_KEY is not set". The key is never written to the log.
+- The home page shows a map of Thailand with each Province coloured by today's Risk Level, and a legend of 6 entries: the 4 Risk Levels, "ปกติ" (normal, below 27.0 °C) and "ไม่มีข้อมูล" (no data).
+- Point at or tap a Province to see its Heat Index, Risk Level and today's highest temperature.
+- Bangkok takes the khet with the highest Heat Index today, and shows the highest temperature of that same khet.
+- `/health` returns 200 after a successful fetch.
+- The map colours are placeholders until the design system comes. A failed fetch is not retried yet; that is in #18.
+
+Changed
+
+- CI checks that the built image stops at the missing key, because CI holds no key. All tests use a fake WeatherAPI, so they never call the real API.
+
+### 2026-12-14 · [#27](https://github.com/rawinan-soma/heat-health-dashboard/pull/27) · ปิด / closes #16 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- คำนวณดัชนีความร้อนเป็น °C จากอุณหภูมิและความชื้นสัมพัทธ์ ด้วยวิธีของ NWS แบบเต็มตาม ADR 0001 และปัดครึ่งขึ้นเป็นทศนิยม 1 ตำแหน่งครั้งเดียวตอนท้าย
+- จัดระดับความเสี่ยงตามเกณฑ์กรมอนามัยจากค่าที่ปัดแล้ว ระดับจึงตรงกับตัวเลขที่แสดงเสมอ: เฝ้าระวัง 27.0–32.9, เตือนภัย 33.0–41.9, อันตราย 42.0–51.9, อันตรายมาก ตั้งแต่ 52.0 ขึ้นไป ค่าต่ำกว่า 27.0 ไม่มีระดับ
+- ข้อมูลอ้างอิงที่ทั้งระบบใช้ร่วมกัน: 126 จุด (อำเภอเมือง 76 แห่ง และเขตของกรุงเทพฯ 50 เขต) และ 77 จังหวัด
+- ขอบเขตจังหวัดสำหรับแผนที่ จากชุดข้อมูล `tha_admin1` ของ OCHA HDX (กรมแผนที่ทหาร, สัญญาอนุญาต CC BY-IGO) ขนาดราว 80 KB หรือ 29 KB เมื่อบีบอัด
+- ทดสอบกับค่าอ้างอิงที่เผยแพร่และตารางดัชนีความร้อนของ NWS: 128 ช่องต้องคลาดไม่เกิน 0.6 °F อีก 7 ช่องที่สูตรของ NWS เองให้ค่าไม่ตรงตาราง เจ้าของโปรเจกต์ตัดสินให้ตรึงไว้ที่ค่าที่คำนวณได้ ซึ่งห่างจากตารางไม่เกิน 2.3 °F
+- หน้าเว็บและงานดึงข้อมูลยังไม่ได้ใช้ส่วนนี้ หน้าเว็บจึงยังเหมือนเดิม
+
+**English**
+
+Added
+
+- The Heat Index in °C from air temperature and relative humidity, by the full NWS algorithm as ADR 0001 says. It is rounded half up to one decimal place once, at the end.
+- The Risk Level by the Department of Health bands, taken from the rounded value, so the level always matches the number shown: watch 27.0–32.9, warning 33.0–41.9, danger 42.0–51.9, extreme danger 52.0 and above. A value below 27.0 has no level.
+- Reference data that the whole system shares: 126 Points (76 Mueang districts and 50 Bangkok khet) and 77 Provinces.
+- Province boundaries for the map, from the OCHA HDX `tha_admin1` data set (Royal Thai Survey Department, CC BY-IGO licence). About 80 KB, or 29 KB compressed.
+- Tested against published reference values and the NWS heat index chart. 128 chart cells must be within 0.6 °F. The other 7 are cells that the NWS formula itself misses; by the owner's decision they are pinned at their computed values, each within 2.3 °F of the chart.
+- The web page and the fetch job do not use this yet, so the page looks the same as before.
+
+### 2026-12-14 · [#25](https://github.com/rawinan-soma/heat-health-dashboard/pull/25) · ปิด / closes #15 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- โครงแรกของแดชบอร์ด: เว็บที่ build, ทดสอบ และส่งเป็น Docker image ได้ ยังไม่มีข้อมูลดัชนีความร้อนจริง
+- หน้าแรกแสดงแถบเตือนบนสุดว่า "ไม่มีข้อมูลดัชนีความร้อนในขณะนี้" เมื่อยังไม่มีชุด forecast ที่ใช้ได้
+- `/health` ตอบ 503 พร้อม `{"status":"no-forecast"}` เมื่อไม่มีชุด forecast ที่ดึงมาไม่เกิน 24 ชั่วโมง เมื่อมีจะตอบ 200 พร้อมเวลาที่ดึงข้อมูล
+- ฐานข้อมูล SQLite ไฟล์เดียว ระบุตำแหน่งด้วย `DATABASE_PATH` (ใน image คือ `/data/heat-health.db`)
+- งานดึงข้อมูลแบบรันครั้งเดียวแล้วจบ ใช้ image เดียวกับเว็บ ตอนนี้แค่เตรียมฐานข้อมูล ยังไม่เรียก WeatherAPI
+- เว็บและงานดึงข้อมูลสร้างตารางในฐานข้อมูลเองตอนเริ่มทำงาน เริ่มพร้อมกันบนฐานข้อมูลใหม่ได้โดยไม่ชนกัน
+- CI ตรวจโค้ดและรันเทสต์ทุก push และทุก PR และส่ง image ขึ้น GHCR เฉพาะ push เข้า `main` ที่ผ่านทุกขั้น branch `dev` และ PR ไม่ส่ง image
+
+**English**
+
+Added
+
+- The first skeleton of the dashboard: a web app that builds, runs its tests and ships as a Docker image. It has no real heat index data yet.
+- The home page shows a banner at the top, "ไม่มีข้อมูลดัชนีความร้อนในขณะนี้" (no heat index data right now), when there is no usable forecast set.
+- `/health` returns 503 with `{"status":"no-forecast"}` when no forecast set was fetched in the last 24 hours. When one was, it returns 200 with the fetch time.
+- One SQLite database file, set by `DATABASE_PATH` (`/data/heat-health.db` in the image).
+- A fetch job that runs once and exits, from the same image as the web app. For now it only prepares the database and does not call WeatherAPI.
+- The web app and the fetch job each create the database tables when they start. They can start at the same time on a new database without a clash.
+- CI checks the code and runs the tests on every push and pull request. It publishes the image to GHCR only for a push to `main` that passes every step. The `dev` branch and pull requests publish nothing.

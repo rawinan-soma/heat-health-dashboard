@@ -1,0 +1,162 @@
+# Checks every push and pull request, and publishes the tested image from main. The workflow never
+# deploys and holds no WeatherAPI key: tests use a fake API. The only secret it uses is the run's
+# own GITHUB_TOKEN, with packages: write in the publish job alone.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+# A newer push cancels the older run on the same branch or pull request. On main each commit gets a
+# group of its own, so every commit on main gets its sha- image once its checks pass.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  # Server code takes its clock and time zone explicitly; UTC catches code that relies on the
+  # machine's time zone.
+  TZ: UTC
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - &corepack
+        run: corepack enable pnpm
+      # The Dockerfile installs the same way. better-sqlite3 ships its prebuilt binaries in the
+      # package, so no build script is needed.
+      - &install
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm check
+      - run: pnpm lint
+      - run: pnpm test
+
+  # Playwright on the built app: Chromium, Firefox and WebKit on an emulated iPhone.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *setup-node
+      - *corepack
+      - *install
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell firefox webkit
+      - run: pnpm test:e2e
+
+  # The quality gates of #24 on the built app: the page's gzip size, the server render time of / on
+  # all 126 Points and axe-core's WCAG 2.2 AA rules. They run in a job of their own, one test at a
+  # time, so no other test competes with the render-time measure.
+  gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *setup-node
+      - *corepack
+      - *install
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell
+      - run: pnpm test:gates
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      publish: ${{ steps.tag.outputs.publish }}
+    steps:
+      - *checkout
+      - id: tag
+        run: |
+          echo "tag=sha-${GITHUB_SHA::7}" >>"$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >>"$GITHUB_OUTPUT"
+        env:
+          PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - name: Build the image
+        run: >-
+          docker build
+          --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+          --label "org.opencontainers.image.revision=$GITHUB_SHA"
+          --tag "$IMAGE:$TAG" .
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+      # The fetch entry ships as TypeScript source, so run it once on an empty database to prove the
+      # image holds everything it imports. CI holds no WeatherAPI key, so the entry must load, migrate
+      # and then stop at the missing key.
+      - name: Run the fetch entry in the image
+        run: |
+          if output=$(docker run --rm --tmpfs /data:uid=1000,gid=1000 "$IMAGE:$TAG" node src/lib/server/fetch/main.ts 2>&1); then
+            echo "::error::the fetch entry ran without a WeatherAPI key"
+            exit 1
+          fi
+          grep -q 'WEATHERAPI_KEY is not set' <<<"$output" || { echo "$output"; exit 1; }
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+      # Only a push to main hands its image on, so publish pushes the image this job built.
+      - name: Save the image for publish
+        if: steps.tag.outputs.publish == 'true'
+        run: docker save "$IMAGE:$TAG" | gzip >image.tar.gz
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+      - if: steps.tag.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  # Runs only for a push to main, and only when check, e2e, gates and image all passed. The if has no
+  # status function, so GitHub adds success(): a failed or cancelled job it needs skips it.
+  publish:
+    needs: [check, e2e, gates, image]
+    if: needs.image.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - run: gunzip -c image.tar.gz | docker load
+      # A tag names one tested version. A re-run rebuilds the image, and the floating base image can
+      # make it differ, so a tag that already exists is never pushed again.
+      - name: Push to GHCR
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          if found=$(docker manifest inspect "$IMAGE:$TAG" 2>&1); then
+            echo "::notice::$IMAGE:$TAG is already published; it is not pushed again"
+          # GHCR answers denied while the package does not exist yet, before the first push.
+          elif grep -qi 'manifest unknown\|not found\|denied' <<<"$found"; then
+            docker push "$IMAGE:$TAG"
+          else
+            echo "::error::could not tell whether $IMAGE:$TAG exists: $found"
+            exit 1
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.image.outputs.tag }}

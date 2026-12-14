@@ -1,0 +1,364 @@
+%% beamerthememorakot.sty
+%% "มรกตและดินเผา" (Morakot): ธีม Beamer ส่วนตัว เขียวมรกตและส้มดินเผา
+%%
+%% วิธีใช้
+%%   \documentclass[aspectratio=169,10pt]{beamer}
+%%   \usetheme{morakot}
+%% คอมไพล์ด้วย LuaLaTeX (ธีมตั้ง babel ตัดคำไทยให้เอง) หรือ XeLaTeX และติดตั้งฟอนต์ Noto Sans Thai (แบบ static) ไว้ในเครื่อง
+%%
+%% ตัวเลือกของธีม
+%%   \usetheme[font=Sarabun]{morakot}      เปลี่ยนฟอนต์
+%%   \usetheme[nosectionpage]{morakot}     ไม่สร้างสไลด์คั่นบทอัตโนมัติ
+%%
+%% คำสั่งที่ธีมเพิ่มให้
+%%   \mktitleframe                          สไลด์ปก (ใช้ \title \subtitle \institute \author \date)
+%%   \mksectionnote{...}                    คำอธิบายใต้ชื่อบท ใส่ก่อน \section
+%%   \mkquoteframe{ข้อความ}{ผู้กล่าว}        สไลด์ข้อความเน้น
+%%   \mkclosingframe{หัวเรื่อง}{คำรอง}{\mkcontact{..}{..} ...}   สไลด์ปิดท้าย
+%%   \begin{mkcard}[mkdark|mksoft] ... \tcblower บรรทัดท้ายการ์ด \end{mkcard}   การ์ดมุมมน
+%%   \mkh{หัวข้อในการ์ด}  \mktag{ป้าย}  \mknum{1}  \mknote{สรุป}{ข้อความ}
+%%   \mkkpi[mkdark]{00\%}{ชื่อตัวชี้วัด}{คำอธิบาย}
+%%   \mkstep{1}{ชื่อขั้นตอน}{รายละเอียด}{ช่วงเวลา}
+%%   \mkthead \mkth{หัวตาราง} \mkalt        สีหัวตารางและแถวสลับ
+%%   \mkimage[ความกว้าง]{ไฟล์}  \mkplaceholder{กว้าง}{สูง}{ข้อความ}
+%%   pgfplots: \begin{axis}[mk bar, ...] \addplot[mk main] ... \addplot[mk accent] ...
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthememorakot}[2026/11/14 v1.0 Morakot: emerald and clay Beamer theme]
+
+\RequirePackage{iftex}
+\RequirePackage{tikz}
+\RequirePackage{colortbl}
+\RequirePackage{tcolorbox}
+\tcbuselibrary{skins}
+
+\mode<presentation>
+
+%% ---------- ตัวเลือก ----------
+\newcommand\mk@fontname{Noto Sans Thai}
+\newif\ifmk@sectionpage \mk@sectionpagetrue
+\DeclareOptionBeamer{font}{\renewcommand\mk@fontname{#1}}
+\DeclareOptionBeamer{nosectionpage}{\mk@sectionpagefalse}
+\ProcessOptionsBeamer
+
+%% ---------- สี (ค่าเดียวกับธีมในสไลด์ต้นแบบ) ----------
+\definecolor{mkDeep}{HTML}{1D4A3C}        % เขียวมรกต พื้นเข้ม
+\definecolor{mkDeepTwo}{HTML}{27604E}     % เขียวอ่อนลงหนึ่งขั้น ใช้กับวงกลมบนพื้นเข้ม
+\definecolor{mkInk}{HTML}{16382D}         % สีตัวอักษรหัวเรื่อง
+\definecolor{mkSoft}{HTML}{44564D}        % สีตัวอักษรเนื้อหา
+\definecolor{mkPaper}{HTML}{F4F6F1}       % พื้นหลังสไลด์
+\definecolor{mkPaperTwo}{HTML}{E2EADF}    % พื้นหลังรอง กล่องหมายเหตุ แถวสลับ
+\definecolor{mkCard}{HTML}{FDFEFB}        % พื้นการ์ด
+\definecolor{mkTint}{HTML}{D3DFD0}        % วงกลมประกอบบนพื้นอ่อน
+\definecolor{mkLine}{HTML}{CBD6C9}        % เส้นคั่น
+\definecolor{mkAccent}{HTML}{C2693A}      % ส้มดินเผา ใช้กับรูปทรงและแท่งเน้น
+\definecolor{mkAccentInk}{HTML}{964A24}   % ส้มเข้ม ใช้กับตัวอักษรบนพื้นอ่อน
+\definecolor{mkAccentOnDark}{HTML}{F0B48E}% ส้มอ่อน ใช้กับตัวอักษรบนพื้นเข้ม
+\definecolor{mkSoftOnDark}{HTML}{CFDDD4}  % ตัวอักษรเนื้อหาบนพื้นเข้ม
+
+%% ---------- ฟอนต์และการตัดคำไทย ----------
+\let\mk@light\relax
+\let\mk@medium\relax
+\ifPDFTeX
+  \PackageError{beamerthememorakot}{This theme needs LuaLaTeX or XeLaTeX}%
+    {Compile with lualatex so that Noto Sans Thai and Thai line breaking work.}
+\else
+  \RequirePackage{fontspec}
+  \IfFontExistsTF{\mk@fontname}{%
+    \setsansfont{\mk@fontname}[Script=Thai]%
+    \IfFontExistsTF{\mk@fontname\space Light}%
+      {\newfontfamily\mk@light{\mk@fontname\space Light}[Script=Thai]}{}%
+    \IfFontExistsTF{\mk@fontname\space Medium}%
+      {\newfontfamily\mk@medium{\mk@fontname\space Medium}[Script=Thai]}{}%
+  }{%
+    \PackageWarningNoLine{beamerthememorakot}{Font `\mk@fontname' not found.
+      Install it, or choose another one with \string\usetheme[font=...]{morakot}}%
+  }
+\fi
+\ifXeTeX
+  \XeTeXlinebreaklocale "th"
+  \XeTeXlinebreakskip = 0pt plus 1pt
+\else\ifLuaTeX
+  % LuaLaTeX: ตัดคำไทยด้วย babel, intraspace=0 0 0 กันช่องว่างระหว่างคำเมื่อจัดชิดขอบ
+  \@ifpackageloaded{babel}{}{\RequirePackage[english]{babel}}
+  \babelprovide[import,main,intraspace=0 0 0]{thai}
+  \IfFontExistsTF{\mk@fontname}{\babelfont{sf}[Script=Thai]{\mk@fontname}}{}
+\else
+  \PackageWarningNoLine{beamerthememorakot}{Thai line breaking is only set up
+    for XeLaTeX. With another engine, load your own Thai support}
+\fi\fi
+\renewcommand{\baselinestretch}{1.25}
+
+%% ---------- หน่วยวัด: 1 หน่วย = 1 px ของสไลด์ต้นแบบ 1920 x 1080 ----------
+\newlength\mk@u
+\setlength\mk@u{\dimexpr\paperwidth/1920\relax}
+\newcommand\mk@pic[1]{%
+  \begin{tikzpicture}[x=\mk@u,y=-\mk@u]
+    \useasboundingbox (0,0) rectangle (1920,1080);
+    #1
+  \end{tikzpicture}}
+
+%% ---------- สีของ Beamer ----------
+\setbeamercolor{normal text}{fg=mkSoft,bg=mkPaper}
+\setbeamercolor{background canvas}{bg=mkPaper}
+\setbeamercolor{structure}{fg=mkDeep}
+\setbeamercolor{alerted text}{fg=mkAccentInk}
+\setbeamercolor{example text}{fg=mkDeep}
+\setbeamercolor{frametitle}{fg=mkInk}
+\setbeamercolor{framesubtitle}{fg=mkAccentInk}
+\setbeamercolor{title}{fg=mkInk}
+\setbeamercolor{subtitle}{fg=mkInk}
+\setbeamercolor{institute}{fg=mkAccentInk}
+\setbeamercolor{author}{fg=mkSoft}
+\setbeamercolor{date}{fg=mkSoft}
+\setbeamercolor{footline}{fg=mkSoft}
+\setbeamercolor{page number in head/foot}{fg=mkAccentInk}
+\setbeamercolor{itemize item}{fg=mkAccent}
+\setbeamercolor{itemize subitem}{fg=mkDeep}
+\setbeamercolor{enumerate item}{fg=mkPaper,bg=mkDeep}
+\setbeamercolor{section in toc}{fg=mkInk}
+\setbeamercolor{block title}{fg=mkInk,bg=mkCard}
+\setbeamercolor{block body}{fg=mkSoft,bg=mkCard}
+\setbeamercolor{block title alerted}{fg=mkPaper,bg=mkDeep}
+\setbeamercolor{block body alerted}{fg=mkSoftOnDark,bg=mkDeep}
+\setbeamercolor{block title example}{fg=mkAccentInk,bg=mkPaperTwo}
+\setbeamercolor{block body example}{fg=mkInk,bg=mkPaperTwo}
+\setbeamercolor{caption name}{fg=mkAccentInk}
+
+%% ---------- ขนาดตัวอักษร ----------
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\scriptsize,series=\bfseries}
+\setbeamerfont{title}{size*={24.7}{31},series=\bfseries}
+\setbeamerfont{subtitle}{size=\normalsize,series=\mdseries}
+\setbeamerfont{institute}{size=\scriptsize,series=\bfseries}
+\setbeamerfont{author}{size=\scriptsize}
+\setbeamerfont{date}{size=\scriptsize}
+\setbeamerfont{footline}{size=\tiny}
+\setbeamerfont{page number in head/foot}{size=\tiny,series=\bfseries}
+\setbeamerfont{block title}{size=\normalsize,series=\bfseries}
+\setbeamerfont{alerted text}{series=\bfseries}
+\setbeamerfont{caption}{size=\scriptsize}
+
+%% ---------- โครงสไลด์เนื้อหา ----------
+\setbeamersize{text margin left=128\mk@u,text margin right=128\mk@u}
+\setbeamertemplate{navigation symbols}{}
+\beamer@centeredfalse % เนื้อหาเริ่มจากด้านบนเหมือนสไลด์ต้นแบบ (ใส่ [c] ที่ frame ถ้าต้องการจัดกลาง)
+
+% พื้นหลัง: แถบเขียวด้านซ้าย และแท็บส้มระดับเดียวกับหัวเรื่อง
+\newcommand\mk@bg@normal{\mk@pic{%
+  \fill[mkDeep] (0,0) rectangle (56,1080);
+  \fill[mkAccent] (0,128) rectangle (56,250);}}
+\setbeamertemplate{background}{\mk@bg@normal}
+
+% หัวเรื่อง: framesubtitle แสดงเป็นป้ายเล็กสีส้มเหนือชื่อสไลด์
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth,leftskip=128\mk@u,rightskip=128\mk@u]{frametitle}%
+    \vskip 122\mk@u
+    {\usebeamerfont{framesubtitle}\usebeamercolor[fg]{framesubtitle}%
+      \strut\insertframesubtitle\par}%
+    \vskip -1.2mm
+    {\usebeamerfont{frametitle}\strut\insertframetitle\par}%
+    \vskip -3.5mm
+  \end{beamercolorbox}}
+
+% ท้ายสไลด์: ชื่อหน่วยงานและชื่อเรื่อง (แบบย่อ) ทางซ้าย เลขหน้าทางขวา
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox to\paperwidth{%
+    \hskip 128\mk@u
+    {\usebeamerfont{footline}\usebeamercolor[fg]{footline}%
+      \ifx\beamer@shortinstitute\@empty\else\insertshortinstitute\enskip|\enskip\fi
+      \insertshorttitle}%
+    \hfill
+    {\usebeamerfont{page number in head/foot}%
+      \usebeamercolor[fg]{page number in head/foot}\insertframenumber}%
+    \hskip 128\mk@u}%
+  \vskip 60\mk@u}
+
+%% ---------- รายการ ----------
+\setlength\leftmargini{1.3em}
+\setlength\leftmarginii{1.3em}
+\setbeamertemplate{itemize item}{\tikz[baseline=-0.55ex]\fill (0,0) circle[radius=0.4ex];}
+\setbeamertemplate{itemize subitem}{\tikz[baseline=-0.55ex]\fill (0,0) circle[radius=0.3ex];}
+\newcommand\mknum[1]{%
+  \tikz[baseline=(mkn.base)]\node[circle,fill=mkPaperTwo,text=mkInk,inner sep=0pt,
+    minimum size=6.4mm,font=\small\bfseries](mkn){#1};}
+\newcommand\mk@numdark[1]{%
+  \tikz[baseline=(mkn.base)]\node[circle,fill=mkDeep,text=mkPaper,inner sep=0pt,
+    minimum size=5.6mm,font=\footnotesize\bfseries](mkn){#1};}
+\setbeamertemplate{enumerate item}{\mk@numdark{\insertenumlabel}}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+%% ---------- การ์ด ป้าย กล่องหมายเหตุ ----------
+\newcommand\mk@head{mkInk}
+\newcommand\mk@numc{mkDeep}
+\tcbset{
+  mk/base/.style={enhanced,frame hidden,boxrule=0pt,arc=2.6mm,boxsep=0pt,
+    left=4mm,right=4mm,top=3.4mm,bottom=3.4mm,before skip=0pt,after skip=0pt,
+    colback=mkCard,colupper=mkSoft,halign=flush left,
+    lower separated=false,space to upper,halign lower=flush left,
+    collower=mkSoft,fontlower=\scriptsize},
+  mkdark/.style={colback=mkDeep,colupper=mkSoftOnDark,collower=mkSoftOnDark,
+    before upper={\renewcommand\mk@head{mkPaper}\renewcommand\mk@numc{mkPaper}%
+      \setbeamercolor{normal text}{fg=mkSoftOnDark}%
+      \setbeamercolor{itemize/enumerate body}{fg=mkSoftOnDark}%
+      \setbeamercolor{itemize item}{fg=mkAccentOnDark}}},
+  mksoft/.style={colback=mkPaperTwo},
+  mk/pill/.style={mk/base,arc=4mm,left=3.4mm,right=5mm,top=1.3mm,bottom=1.3mm},
+  mk/tag/.style={enhanced,frame hidden,boxrule=0pt,arc=2.1mm,boxsep=0pt,on line,
+    left=2.2mm,right=2.2mm,top=0.9mm,bottom=0.9mm,colback=mkPaperTwo,colupper=mkInk,
+    fontupper=\scriptsize\bfseries},
+}
+\newtcolorbox{mkcard}[1][]{mk/base,#1}
+\newcommand\mkh[1]{{\usebeamerfont{block title}\color{\mk@head}#1\par}}
+\newcommand\mktag[1]{\tcbox[mk/tag]{#1}}
+\newcommand\mknote[2]{%
+  \begin{tcolorbox}[mk/base,mksoft,arc=2.3mm,top=2.4mm,bottom=2.4mm]%
+    {\scriptsize\bfseries\color{mkAccentInk}#1}\quad{\color{mkInk}#2}%
+  \end{tcolorbox}}
+
+% ตัวเลขสำคัญ
+\newcommand\mkkpi[4][]{%
+  \begin{mkcard}[top=6mm,bottom=6mm,valign=center,#1]%
+    {\fontsize{30}{36}\selectfont\bfseries\color{\mk@numc}#2\par}%
+    \vskip 1mm
+    \mkh{#3}%
+    {\scriptsize #4\par}%
+  \end{mkcard}}
+
+% ขั้นตอน: วงกลมเลขลำดับ เส้นเชื่อม ชื่อ รายละเอียด ช่วงเวลา
+\newcommand\mkstep[4]{%
+  \begin{minipage}[t]{\linewidth}\raggedright
+    \tikz[baseline=(mks.center)]\node[circle,fill=mkDeep,text=mkPaper,inner sep=0pt,
+      minimum size=6mm,font=\footnotesize\bfseries](mks){#1};%
+    {\color{mkLine}\leaders\hrule height 0.2mm depth 0.2mm\hfill}\par
+    \vskip 2.4mm
+    \begin{minipage}[t]{\dimexpr\linewidth-3mm\relax}\raggedright
+      \mkh{#2}%
+      {\small #3\par}%
+      \vskip 2mm
+      {\color{mkLine}\hrule height 0.17mm}%
+      \vskip 1.2mm
+      {\scriptsize\bfseries\color{mkAccentInk}#4\par}%
+    \end{minipage}%
+  \end{minipage}}
+
+% ตาราง
+\newcommand\mkthead{\rowcolor{mkDeep}}
+\newcommand\mkth[1]{\textcolor{mkPaper}{\bfseries #1}}
+\newcommand\mkalt{\rowcolor{mkPaperTwo}}
+
+% รูปภาพมุมมน และกรอบแทนรูป
+\newcommand\mkimage[2][\linewidth]{%
+  \begin{tikzpicture}
+    \node[inner sep=0pt,outer sep=0pt](mki){\phantom{\includegraphics[width=#1]{#2}}};
+    \clip[rounded corners=2.6mm] (mki.south west) rectangle (mki.north east);
+    \node[inner sep=0pt,outer sep=0pt] at (mki.center){\includegraphics[width=#1]{#2}};
+  \end{tikzpicture}}
+\newcommand\mkplaceholder[3]{%
+  \tikz\node[rounded corners=2.6mm,fill=mkPaperTwo,text=mkSoft,inner sep=0pt,
+    minimum width=#1,minimum height=#2,font=\scriptsize]{#3};}
+
+% กราฟแท่งด้วย pgfplots (มีผลเมื่อเอกสารโหลด pgfplots)
+\AtBeginDocument{\@ifpackageloaded{pgfplots}{%
+  \pgfplotsset{
+    mk bar/.style={ybar,bar shift=0pt,bar width=13mm,ymin=0,
+      axis x line*=bottom,axis y line=none,
+      x axis line style={mkInk,line width=0.25mm},tick style={draw=none},
+      x tick label style={font=\scriptsize,text=mkSoft},
+      /pgf/number format/assume math mode=true,
+      nodes near coords,nodes near coords style={font=\small\bfseries,text=mkInk},
+      enlarge x limits=0.2},
+    mk main/.style={draw=none,fill=mkDeep,rounded corners=1mm},
+    mk accent/.style={draw=none,fill=mkAccent,rounded corners=1mm}}}{}}
+
+%% ---------- สารบัญ ----------
+\setbeamertemplate{section in toc}{%
+  \begin{tcolorbox}[mk/pill]%
+    \mk@numdark{\inserttocsectionnumber}\hspace{2.6mm}%
+    {\usebeamercolor[fg]{section in toc}\inserttocsection}%
+  \end{tcolorbox}}
+
+%% ---------- สไลด์พิเศษ: ปก คั่นบท ข้อความเน้น ปิดท้าย ----------
+% #1 ตัวเลือก frame  #2 รูปทรงพื้นหลัง  #3 ระยะจากขอบซ้าย (px)  #4 ความกว้าง (px)  #5 เนื้อหา
+\newcommand\mk@special[5][]{{%
+  \setbeamertemplate{background}{\mk@pic{#2}}%
+  \frame[plain,c,#1]{%
+    \hspace*{\dimexpr#3\mk@u-128\mk@u\relax}%
+    \begin{minipage}{#4\mk@u}\raggedright #5\end{minipage}}}}
+\newcommand\mk@bar{{\color{mkAccent}\rule{8mm}{1mm}\par}}
+
+% ปก
+\newcommand\mktitleframe{%
+  \mk@special[noframenumbering]{%
+    \fill[mkDeep] (1216,0) rectangle (1920,1080);
+    \fill[mkDeepTwo] (1568,540) circle[radius=256];
+    \fill[mkAccent] (1752,748) circle[radius=88];
+    \node[anchor=south west,inner sep=0pt,text=mkSoft,font=\scriptsize] at (128,952)
+      {\insertauthor\ifx\insertdate\@empty\else\enskip|\enskip\insertdate\fi};}%
+  {128}{960}{%
+    \mk@bar\vskip 1.5mm
+    {\usebeamerfont{institute}\usebeamercolor[fg]{institute}\insertinstitute\par}%
+    \vskip 0.5mm
+    {\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}%
+    \vskip 1.5mm
+    {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par}}}
+\renewcommand\maketitle{\ifbeamer@inframe\titlepage\else\mktitleframe\fi}
+\setbeamertemplate{title page}{%
+  {\usebeamerfont{institute}\usebeamercolor[fg]{institute}\insertinstitute\par}%
+  {\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}\vskip 1.5mm
+  {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par}\vskip 6mm
+  {\usebeamerfont{author}\usebeamercolor[fg]{author}\insertauthor\enskip|\enskip\insertdate\par}}
+
+% คั่นบท (สร้างอัตโนมัติทุก \section)
+\newcommand\mksectionlabel{หัวข้อที่}
+\newcommand\mk@secnote{}
+\newcommand\mksectionnote[1]{\gdef\mk@secnote{#1}}
+\newcommand\mksectionframe{%
+  \mk@special{%
+    \fill[mkDeep] (0,0) rectangle (1920,1080);
+    \fill[mkDeepTwo] (308,540) circle[radius=180];
+    \node[inner sep=0pt,text=mkAccentOnDark,font=\mk@light\fontsize{30}{30}\selectfont]
+      at (308,540) {\ifnum\insertsectionnumber<10 0\fi\insertsectionnumber};}%
+  {584}{1200}{%
+    {\scriptsize\bfseries\color{mkAccentOnDark}\mksectionlabel\ \insertsectionnumber\par}%
+    {\fontsize{17}{24}\selectfont\bfseries\color{mkPaper}\insertsection\par}%
+    \ifx\mk@secnote\@empty\else\vskip 1mm{\color{mkSoftOnDark}\mk@secnote\par}\fi}%
+  \gdef\mk@secnote{}}
+\ifmk@sectionpage
+  \AtBeginSection[]{\mksectionframe}
+\fi
+
+% ข้อความเน้น
+\newcommand\mkquoteframe[2]{%
+  \mk@special{%
+    \fill[mkPaperTwo] (0,0) rectangle (1920,1080);
+    \fill[mkDeep] (0,0) rectangle (56,1080);
+    \fill[mkTint] (1600,760) circle[radius=256];
+    \fill[mkAccent] (1368,896) circle[radius=88];}%
+  {128}{1120}{%
+    {\fontsize{47}{30}\selectfont\bfseries\color{mkAccent}\char"201C\par}%
+    \vskip -2mm
+    {\fontsize{14.2}{22}\selectfont\mk@medium\color{mkInk}#1\par}%
+    \vskip 3mm
+    {\small #2\par}}}
+
+% ปิดท้าย
+\newcommand\mkcontact[2]{%
+  \begin{tcolorbox}[mk/pill,left=5mm,after skip=2mm]%
+    \makebox[16mm][l]{\scriptsize\bfseries\color{mkAccentInk}#1}{\color{mkInk}#2}%
+  \end{tcolorbox}}
+\newcommand\mkclosingframe[3]{%
+  \mk@special{%
+    \fill[mkDeep] (0,0) rectangle (704,1080);
+    \fill[mkDeepTwo] (352,540) circle[radius=256];
+    \fill[mkAccent] (168,332) circle[radius=88];}%
+  {832}{960}{%
+    \mk@bar\vskip 1.5mm
+    {\usebeamerfont{title}\usebeamercolor[fg]{title}#1\par}%
+    \vskip 1mm
+    {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}#2\par}%
+    \vskip 4mm
+    #3}}
+
+\mode<all>
+\endinput

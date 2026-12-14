@@ -1,6 +1,6 @@
 # Dangerous Provinces and map interaction
 
-Under the map, the page lists today's Provinces at อันตรายมาก and at อันตราย, each with its Province Heat Index, hottest first. A tap, click or keyboard press on a name highlights that Province on the map and pins its tooltip there. A second press unpins it. A screen reader reads every Province's level from a hidden table beside the map, because the map SVG is `aria-hidden`.
+On a phone under the map and the forecast, and on a wide screen under the cards, the forecast and the trend, the page lists today's Provinces at อันตรายมาก and at อันตราย, each with its Province Heat Index, hottest first. A tap, click or keyboard press on a name highlights that Province on the map and pins its tooltip there. A second press unpins it. A screen reader reads every Province's level from a hidden table beside the map, because the map SVG is `aria-hidden`.
 
 ## Sub-features
 
@@ -14,7 +14,7 @@ Under the map, the page lists today's Provinces at อันตรายมา�
 
 ## How to get to it (user POV)
 
-- Open `/`. The section `จังหวัดระดับอันตรายมากและอันตราย` is under the map and the legend.
+- Open `/`. The section `จังหวัดระดับอันตรายมากและอันตราย` comes after the map and the forecast on a phone (360 px), and runs across the middle and right columns under the forecast and the trend at 1280 px (see `layout.md`).
 - Press a name, or point at, click or tap a Province on the map.
 - With a keyboard, press Tab until a name is focused, then Enter or Space.
 

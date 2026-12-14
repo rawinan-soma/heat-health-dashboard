@@ -457,7 +457,15 @@ describe('the attempts of a Scheduled Slot', () => {
 	}, 120_000);
 });
 
-const manualOffsets = [0, 100, 5 * MINUTE, 16 * MINUTE, 31 * MINUTE, 46 * MINUTE];
+const manualOffsets = [
+	0,
+	100,
+	5 * MINUTE,
+	15 * MINUTE + 200,
+	16 * MINUTE,
+	31 * MINUTE,
+	46 * MINUTE
+];
 
 describe('two jobs on one Scheduled Slot', () => {
 	// The timer's job is done by slot + 45 min at the latest, so a job at slot + 59 min runs after
@@ -479,10 +487,12 @@ describe('two jobs on one Scheduled Slot', () => {
 	});
 
 	// #34: the timer's job and a manual `docker compose run --rm fetch` for the same slot: at the
-	// same instant, 100 ms in (between two requests of the timer's first attempt), or between its
-	// attempts, when it asks again for what the timer's attempts left.
+	// same instant, 100 ms in (between two requests of the timer's first attempt), between its
+	// attempts, or at slot + 15 min 0.2 s, so the manual attempt is still asking when the timer's
+	// first retry comes due at slot + 15 min 0.3 s.
 	it('keep every rule when a manual job overlaps the timer job', async () => {
 		let busy = 0;
+		let busyAtRetry = 0;
 		let full = 0;
 		const { runs } = await explore(async (choose) => {
 			const offset =
@@ -499,15 +509,20 @@ describe('two jobs on one Scheduled Slot', () => {
 			checkSlotStops(sim);
 			const late = sim.requests.find((r) => sim.results.get(r.job)![r.attempt - 1].attempt > 4);
 			assert(!late, `${late?.job} asks WeatherAPI in the slot's attempt 5`);
-			if (sim.logs.some((line) => line.endsWith('has not finished'))) busy++;
+			const starts = new Set(sim.jobs.map((job) => job.startsAt));
+			const refusedAt = (line: string) => Date.parse(line.match(/ at (\S+): /)![1]);
+			const busyLines = sim.logs.filter((line) => line.endsWith('has not finished'));
+			if (busyLines.length) busy++;
+			if (busyLines.some((line) => !starts.has(refusedAt(line)))) busyAtRetry++;
 			if (sim.logs.some((line) => line.endsWith('it had 4 attempts'))) full++;
 		});
 		console.info(
-			`two jobs at once: ${runs} paths, ${busy} with a job turned away by a running attempt, ${full} by a full slot`
+			`two jobs at once: ${runs} paths, ${busy} with a job turned away by a running attempt (${busyAtRetry} at a retry), ${full} by a full slot`
 		);
 		expect(runs).toBeGreaterThan(100);
-		expect(busy).toBeGreaterThan(0);
-		expect(full).toBeGreaterThan(0);
+		expect(busy, 'a job is turned away by a running attempt').toBeGreaterThan(0);
+		expect(busyAtRetry, 'a job is turned away by a running attempt at a retry').toBeGreaterThan(0);
+		expect(full, 'a job is turned away by a full slot').toBeGreaterThan(0);
 	}, 120_000);
 });
 

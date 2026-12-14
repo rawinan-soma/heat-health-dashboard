@@ -4,7 +4,7 @@ import {
 	mayStartAttempt,
 	nextAttemptAt,
 	nextPointStep,
-	refuseAttempt,
+	nextAttempt,
 	requestDelayMs
 } from './policy.ts';
 import type { PointAnswer } from './weatherapi.ts';
@@ -125,7 +125,7 @@ describe('mayStartAttempt', () => {
 	});
 });
 
-describe('refuseAttempt', () => {
+describe('nextAttempt', () => {
 	const done = (attempt: number, minutes: number) => ({
 		attempt,
 		startedAt: at(minutes),
@@ -136,24 +136,24 @@ describe('refuseAttempt', () => {
 		finished: false
 	});
 
-	it('lets the next attempt start when every earlier one finished', () => {
-		expect(refuseAttempt(slot, [], at(0))).toBeNull();
-		expect(refuseAttempt(slot, [done(1, 0), done(2, 15)], at(30))).toBeNull();
+	it('numbers the next attempt when every earlier one finished', () => {
+		expect(nextAttempt(slot, [], at(0))).toEqual({ attempt: 1 });
+		expect(nextAttempt(slot, [done(1, 0), done(2, 15)], at(30))).toEqual({ attempt: 3 });
 	});
 
 	it('turns an attempt away while another started less than 15 minutes before and has not finished', () => {
-		expect(refuseAttempt(slot, [done(1, 0), unfinished(2, 15)], at(29.99))).toEqual({
+		expect(nextAttempt(slot, [done(1, 0), unfinished(2, 15)], at(29.99))).toEqual({
 			refused: 'busy',
 			attempt: 2,
 			startedAt: at(15)
 		});
-		expect(refuseAttempt(slot, [done(1, 0), unfinished(2, 15)], at(30))).toBeNull();
+		expect(nextAttempt(slot, [done(1, 0), unfinished(2, 15)], at(30))).toEqual({ attempt: 3 });
 	});
 
 	it('counts an unfinished attempt toward the four, and refuses outside the hour', () => {
 		const four = [unfinished(1, 0), done(2, 15), done(3, 30), done(4, 45)];
-		expect(refuseAttempt(slot, four, at(50))).toEqual({ refused: 'no-attempt-left' });
-		expect(refuseAttempt(slot, [], at(60))).toEqual({ refused: 'outside-window' });
-		expect(refuseAttempt(slot, [], at(-1))).toEqual({ refused: 'outside-window' });
+		expect(nextAttempt(slot, four, at(50))).toEqual({ refused: 'no-attempt-left' });
+		expect(nextAttempt(slot, [], at(60))).toEqual({ refused: 'outside-window' });
+		expect(nextAttempt(slot, [], at(-1))).toEqual({ refused: 'outside-window' });
 	});
 });

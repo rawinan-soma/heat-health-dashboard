@@ -113,33 +113,36 @@ export type AttemptRefusal =
 	| { refused: 'busy'; attempt: number; startedAt: Date };
 
 /**
- * Why the slot's next attempt may not start at `at`, given every attempt the slot has had, or null
- * when it may: it must be one of the four (an unfinished attempt counts too), start within the
+ * The number of the slot's next attempt, given every attempt the slot has had, or why it may not
+ * start at `at`: it must be one of the four (an unfinished attempt counts too), start within the
  * hour after the slot (see mayStartAttempt), and find no other attempt holding the lease.
  */
-export function refuseAttempt(
+export function nextAttempt(
 	slot: Date,
 	attempts: readonly SlotAttempt[],
 	at: Date
-): AttemptRefusal | null {
+): { attempt: number } | AttemptRefusal {
 	const attempt = attempts.length + 1;
 	if (!mayStartAttempt({ slot, attempt, at })) {
 		return { refused: attempt > MAX_ATTEMPTS ? 'no-attempt-left' : 'outside-window' };
 	}
 	const running = attempts.find((a) => !a.finished && holdsLease(a.startedAt, at));
-	if (!running) return null;
-	return { refused: 'busy', attempt: running.attempt, startedAt: running.startedAt };
+	if (running) return { refused: 'busy', attempt: running.attempt, startedAt: running.startedAt };
+	return { attempt };
 }
 
-/** Whether an unfinished attempt that started at `startedAt` still holds its slot at `at`. */
-export function holdsLease(startedAt: Date, at: Date): boolean {
+/**
+ * Whether an unfinished attempt that started at `startedAt` still holds its slot at `at`.
+ * `fetch_run` keeps whole seconds, so a lease read back from it ends up to 999 ms early.
+ */
+function holdsLease(startedAt: Date, at: Date): boolean {
 	return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;
 }
 
 /**
  * When the next attempt of the slot starts, or null when the slot is done: its set is complete,
  * the quota stopped it, or the next attempt may not start (see mayStartAttempt). It reads only
- * the job's own last attempt; the attempt it times still has to pass refuseAttempt when it starts.
+ * the job's own last attempt; the attempt it times still has to pass nextAttempt when it starts.
  */
 export function nextAttemptAt(last: {
 	slot: Date;

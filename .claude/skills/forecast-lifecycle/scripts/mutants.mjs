@@ -120,21 +120,29 @@ const mutants = [
 		find: 'const attempt = attempts.length + 1;',
 		replace: 'const attempt = attempts.filter((a) => a.finished).length + 1;',
 		check: slot,
-		expect: /the slot has 5 attempts, more than 4/
+		expect: /the slot has 5 attempts, more than 4|attempt \d+ is recorded as attempt \d+/
 	},
 	{
-		name: 'an attempt is numbered without the unfinished ones',
+		name: 'startRun reads an unfinished Fetch Run as finished',
 		file: runFetch,
-		find: 'const attempt = attempts.length + 1;',
-		replace: 'const attempt = attempts.filter((a) => a.finished).length + 1;',
+		find: 'finished: row.status !== null',
+		replace: 'finished: true',
 		check: slot,
-		expect: /attempt \d+ is recorded as attempt \d+/
+		expect: /asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
+	},
+	{
+		name: 'a full slot is reported as outside the hour and the other way round',
+		file: policy,
+		find: "attempt > MAX_ATTEMPTS ? 'no-attempt-left' : 'outside-window'",
+		replace: "attempt > MAX_ATTEMPTS ? 'outside-window' : 'no-attempt-left'",
+		check: slot,
+		expect: /a job is turned away by a full slot/
 	},
 	{
 		name: 'startRun records an attempt the slot refused',
 		file: runFetch,
-		find: 'if (refusal) return refusal;',
-		replace: 'void refusal;',
+		find: "if ('refused' in next) return { ...next, at: startedAt };\n\t\t\tconst { attempt } = next;",
+		replace: 'const attempt = attempts.length + 1;',
 		check: slot,
 		expect:
 			/more than 4|asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/

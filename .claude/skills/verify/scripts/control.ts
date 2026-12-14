@@ -17,6 +17,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { mapLevels } from '../../../../src/lib/map-level.ts';
 import { points, provinces } from '../../../../src/lib/reference/index.ts';
+import { scheduledSlotAt } from '../../../../src/lib/server/bangkok-time.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
 	QUOTA_EXCEEDED,
@@ -58,7 +59,7 @@ const usage =
 	() => `control.ts: drive heat-health-dashboard for verification (see .claude/skills/verify/SKILL.md)
 
   launch  [--run <id>] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
-  fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>]
+  fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
   doctor  --run <id>
   drive   <page|layout|map|tooltip|provinces|cards|trend|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
@@ -496,7 +497,8 @@ async function fetchAgain(args: string[]) {
 			run: { type: 'string' },
 			scenario: { type: 'string' },
 			at: { type: 'string' },
-			'forecast-days': { type: 'string' }
+			'forecast-days': { type: 'string' },
+			'unfinished-since': { type: 'string' }
 		}
 	});
 	const run = readRun(values.run);
@@ -504,7 +506,29 @@ async function fetchAgain(args: string[]) {
 	if (!scenarios[scenario].respond) fail(`scenario ${scenario} has no fetch`);
 	const at = instant(values.at, '--at') ?? (run.now ? FETCH_AT : undefined);
 	const forecastDays = days(values['forecast-days'], '--forecast-days') ?? run.fetchForecastDays;
+	const unfinishedSince = instant(values['unfinished-since'], '--unfinished-since');
+	if (unfinishedSince) recordUnfinishedAttempt(run, at ?? new Date(), unfinishedSince);
 	console.log(JSON.stringify(await runFetch(run, scenario, at, forecastDays), null, '\t'));
+}
+
+/**
+ * Records the next attempt of the slot the fetch at `at` belongs to as started at `since` with no
+ * status, as a fetch job killed mid-attempt leaves it.
+ */
+function recordUnfinishedAttempt(run: Run, at: Date, since: Date) {
+	const slot = scheduledSlotAt(at).getTime() / 1000;
+	const sqlite = new Database(paths(run.dir).db);
+	try {
+		const attempts = sqlite
+			.prepare('SELECT count(*) FROM fetch_run WHERE scheduled_slot = ?')
+			.pluck()
+			.get(slot) as number;
+		sqlite
+			.prepare('INSERT INTO fetch_run (scheduled_slot, attempt, started_at) VALUES (?, ?, ?)')
+			.run(slot, attempts + 1, Math.floor(since.getTime() / 1000));
+	} finally {
+		sqlite.close();
+	}
 }
 
 async function doctor(args: string[]) {

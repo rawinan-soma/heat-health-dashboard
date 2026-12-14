@@ -8,8 +8,9 @@ import { forecastCutoff, setFetchedSince } from '../forecast-set.ts';
 import {
 	attemptStatus,
 	nextAttemptAt,
+	MAX_ATTEMPTS,
+	nextAttempt,
 	nextPointStep,
-	refuseAttempt,
 	requestDelayMs,
 	type AttemptRefusal,
 	type AttemptStop
@@ -41,7 +42,7 @@ export type FetchDeps = {
 /**
  * The fetch job for a Scheduled Slot: attempts until the slot's Forecast Set is complete, the
  * quota stops it, or the retries run out (see nextAttemptAt), waiting on the clock in between.
- * It stops without calling WeatherAPI when the slot refuses an attempt (see refuseAttempt): no
+ * It stops without calling WeatherAPI when the slot refuses an attempt (see nextAttempt): no
  * attempt left, outside the hour, or another job's attempt still running. It logs the refusal in
  * one line, and returns an empty list when it made no attempt. `onAttempt` sees each attempt as it
  * ends.
@@ -53,10 +54,9 @@ export async function runFetchJob(
 	const { slot, clock } = deps;
 	const results: FetchRunResult[] = [];
 	for (;;) {
-		const at = clock.now();
 		const outcome = await runFetch(deps);
 		if ('refused' in outcome) {
-			console.log(refusalLine(slot, at, outcome));
+			console.log(refusalLine(slot, outcome));
 			return results;
 		}
 		results.push(outcome);
@@ -67,13 +67,16 @@ export async function runFetchJob(
 	}
 }
 
-function refusalLine(slot: Date, at: Date, refusal: AttemptRefusal): string {
-	const when = `the slot ${slot.toISOString()} at ${at.toISOString()}`;
+/** A refused attempt, with the instant the slot refused it. */
+export type Refused = AttemptRefusal & { at: Date };
+
+function refusalLine(slot: Date, refusal: Refused): string {
+	const when = `the slot ${slot.toISOString()} at ${refusal.at.toISOString()}`;
 	switch (refusal.refused) {
 		case 'outside-window':
 			return `fetch: no attempt left for ${when}: outside the hour after the slot`;
 		case 'no-attempt-left':
-			return `fetch: no attempt left for ${when}: it had 4 attempts`;
+			return `fetch: no attempt left for ${when}: it had ${MAX_ATTEMPTS} attempts`;
 		case 'busy':
 			return `fetch: no attempt for ${when}: attempt ${refusal.attempt}, started at ${refusal.startedAt.toISOString()}, has not finished`;
 	}
@@ -97,7 +100,7 @@ type PointHours = { point: Point; hours: WeatherHour[] };
  * the Forecast Set only: a quota stop in history is recorded in the error and ends the slot, but
  * never makes the attempt failed.
  */
-export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | AttemptRefusal> {
+export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | Refused> {
 	const { db, weatherApi, clock, slot, forecastDays } = deps;
 	const run = startRun(db, slot, clock.now());
 	if ('refused' in run) return run;
@@ -312,9 +315,9 @@ function startRun(db: Db, slot: Date, startedAt: Date) {
 				.where(eq(fetchRun.scheduledSlot, slot))
 				.all()
 				.map((row) => ({ ...row, finished: row.status !== null }));
-			const refusal = refuseAttempt(slot, attempts, startedAt);
-			if (refusal) return refusal;
-			const attempt = attempts.length + 1;
+			const next = nextAttempt(slot, attempts, startedAt);
+			if ('refused' in next) return { ...next, at: startedAt };
+			const { attempt } = next;
 			const [{ id }] = tx
 				.insert(fetchRun)
 				.values({ scheduledSlot: slot, attempt, startedAt })

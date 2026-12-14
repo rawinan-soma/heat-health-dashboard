@@ -544,7 +544,10 @@ describe('runFetchJob', () => {
 			)
 			.run();
 		const late = steppedClock(new Date(slot.getTime() + 30 * MINUTE));
-		expect(await runFetch({ ...deps, clock: late })).toEqual({ refused: 'no-attempt-left' });
+		expect(await runFetch({ ...deps, clock: late })).toEqual({
+			refused: 'no-attempt-left',
+			at: new Date(slot.getTime() + 30 * MINUTE)
+		});
 		expect(await runFetchJob({ ...deps, clock: late })).toEqual([]);
 		expect(fake.requests).toHaveLength(0);
 		expect(logs()).toEqual([

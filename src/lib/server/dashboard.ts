@@ -129,32 +129,33 @@ const cache = new WeakMap<Db, DashboardCache>();
  * Computed again only when cacheHolds fails.
  */
 export function loadDashboard(db: Db, now: () => Date, forecastDays: number): Dashboard {
-	const probe = {
-		finishedRuns: finishedRunCount(db),
-		today: dateBkk(now()),
-		forecastDays,
-		now: now()
-	};
-	const cached = cache.get(db);
-	if (cacheHolds(cached, probe)) return cached.dashboard;
-
 	// One read transaction, so every statement sees the same committed state: the fetch job may
 	// commit between two statements, and its one transaction writes forecast and history together.
-	const { forecastSet, dashboard } = db.transaction((tx) => {
+	// The count that keys the cache is read in it too, so the key always matches the data it keys.
+	return db.transaction((tx) => {
+		const probe = {
+			finishedRuns: finishedRunCount(tx),
+			today: dateBkk(now()),
+			forecastDays,
+			now: now()
+		};
+		const cached = cache.get(db);
+		if (cacheHolds(cached, probe)) return cached.dashboard;
+
 		const forecastSet = latestForecastSet(tx, now);
-		return { forecastSet, dashboard: computeDashboard(tx, probe.today, forecastDays, forecastSet) };
+		const dashboard = computeDashboard(tx, probe.today, forecastDays, forecastSet);
+		cache.set(db, {
+			finishedRuns: probe.finishedRuns,
+			today: probe.today,
+			forecastDays,
+			expiresAt: forecastSet?.expiresAt ?? null,
+			dashboard
+		});
+		return dashboard;
 	});
-	cache.set(db, {
-		finishedRuns: probe.finishedRuns,
-		today: probe.today,
-		forecastDays,
-		expiresAt: forecastSet?.expiresAt ?? null,
-		dashboard
-	});
-	return dashboard;
 }
 
-function finishedRunCount(db: Db): number {
+function finishedRunCount(db: Reader): number {
 	const [{ finished }] = db
 		.select({ finished: count() })
 		.from(fetchRun)

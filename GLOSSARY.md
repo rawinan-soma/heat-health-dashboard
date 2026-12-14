@@ -51,7 +51,7 @@ The scheduled time of a fetch, 06:00 or 18:00 Asia/Bangkok. The retries within t
 _Avoid_: Run time, batch
 
 **Fetch Run**:
-One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok, partial or failed. The status and point count describe the slot's Forecast Set after the attempt: ok when every Point is in it, failed when none is or when the monthly quota stopped its forecast requests, partial otherwise. A slot has at most four attempts, all within the hour after it, and a retry asks only for the Points the set still lacks. A Fetch Run with no status is still running or stopped before it could record its result.
+One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok, partial or failed. The status and point count describe the slot's Forecast Set after the attempt: ok when every Point is in it, failed when none is or when the monthly quota stopped its forecast requests, partial otherwise. A slot has at most four attempts, all within the hour after it, and a retry asks only for the Points the set still lacks. A Fetch Run with no status is still running or stopped before it could record its result. A slot runs one attempt at a time: a Fetch Run with no status holds the slot for 15 minutes after it started, so no other job starts an attempt or calls WeatherAPI meanwhile. An older one counts as crashed, so the next attempt may start, and it still counts toward the four.
 _Avoid_: Job, sync
 
 **Forecast Set** (ชุด forecast):

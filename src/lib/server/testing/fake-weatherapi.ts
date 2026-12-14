@@ -39,7 +39,9 @@ export type FakeAnswer =
 	| { kind: 'error'; status: number; code: number; message: string }
 	/** HTTP 429, code 2012, with Retry-After in seconds when given. */
 	| { kind: 'rate-limited'; retryAfterS?: number }
-	| { kind: 'malformed' };
+	| { kind: 'malformed' }
+	/** Never answers, as a request that hangs: the client's timeout must cut it off. */
+	| { kind: 'hang' };
 
 /** Which endpoint a request asked, and for history, which day. */
 export type FakeEndpoint = { name: 'forecast' } | { name: 'history'; date: string };
@@ -132,6 +134,7 @@ export async function startFakeWeatherApi(
 			);
 		}
 		if (answer.kind === 'malformed') return send(200, '{"forecast":');
+		if (answer.kind === 'hang') return;
 		if (endpoint.name === 'forecast') {
 			return send(200, forecastBody(forecastSample, request, now(), answer));
 		}
@@ -143,7 +146,11 @@ export async function startFakeWeatherApi(
 	return {
 		baseUrl: `http://127.0.0.1:${port}`,
 		requests,
-		close: () => new Promise((done) => server.close(() => done()))
+		close: () =>
+			new Promise((done) => {
+				server.close(() => done());
+				server.closeAllConnections();
+			})
 	};
 }
 

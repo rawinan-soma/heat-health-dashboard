@@ -43,6 +43,18 @@ export type AttemptRow = {
 
 export type JobSpec = { name: string; startsAt: number };
 
+/**
+ * When an attempt of the slot ran, to the millisecond: from the step that recorded its Fetch Run
+ * to its finish. `job` is null and `end` null for an unfinished run the database held at the start.
+ */
+export type Span = {
+	id: number;
+	attempt: number;
+	job: string | null;
+	start: number;
+	end: number | null;
+};
+
 export type SimResult = {
 	requests: Request[];
 	/** Each job's attempts as runFetchJob returned them, in order. */
@@ -55,6 +67,8 @@ export type SimResult = {
 	historyRows: Map<string, number>;
 	/** Every Forecast Set in the database right after each attempt committed, in order. */
 	setsAfter: { finishedAt: number; sets: SetCount[] }[];
+	/** Every attempt of the slot, in the order of its Fetch Run. */
+	spans: Span[];
 };
 
 /** A Forecast Set as stored: its slot, its oldest fetch (epoch ms) and its row count. */
@@ -81,6 +95,27 @@ export async function simulateSlot(options: {
 	const results = new Map<string, FetchRunResult[]>();
 	const answeredPoints = new Set<string>();
 	const setsAfter: SimResult['setsAfter'] = [];
+	const spans = new Map<number, Span>();
+	const finished = new Map<number, { job: string; end: number }>();
+	/** Runs recorded since the last look start now: a job records one only inside a step. */
+	const recordStarts = (start?: number) => {
+		const rows = db.$client
+			.prepare(
+				'SELECT id, attempt, started_at AS startedAt FROM fetch_run WHERE scheduled_slot = ? ORDER BY id'
+			)
+			.all(slot.getTime() / 1000) as { id: number; attempt: number; startedAt: number }[];
+		for (const row of rows) {
+			if (spans.has(row.id)) continue;
+			spans.set(row.id, {
+				id: row.id,
+				attempt: row.attempt,
+				job: null,
+				start: start ?? row.startedAt * 1000,
+				end: null
+			});
+		}
+	};
+	recordStarts();
 	let running = 0;
 	let failure: unknown = null;
 
@@ -135,6 +170,7 @@ export async function simulateSlot(options: {
 		running++;
 		runFetchJob({ db, weatherApi, clock, slot, forecastDays: 0 }, (result) => {
 			results.get(name)!.push(result);
+			finished.set(result.id, { job: name, end: result.finishedAt.getTime() });
 			setsAfter.push({ finishedAt: result.finishedAt.getTime(), sets: setCounts(db) });
 		})
 			.catch((error) => (failure ??= error))
@@ -159,6 +195,7 @@ export async function simulateSlot(options: {
 			await new Promise((done) => setImmediate(done));
 		}
 		if (failure) throw failure;
+		recordStarts(time);
 		if (waiters.length === 0) break;
 		const next = Math.min(...waiters.map((w) => w.wakeAt));
 		const due = waiters.filter((w) => w.wakeAt === next);
@@ -203,7 +240,17 @@ export async function simulateSlot(options: {
 		const key = `${pointId} ${dateBkk}`;
 		historyRows.set(key, (historyRows.get(key) ?? 0) + 1);
 	}
-	return { requests, results, attempts, setPoints, answeredPoints, setsAfter, historyRows };
+	const spanList = [...spans.values()].map((span) => ({ ...span, ...finished.get(span.id) }));
+	return {
+		requests,
+		results,
+		attempts,
+		setPoints,
+		answeredPoints,
+		setsAfter,
+		historyRows,
+		spans: spanList
+	};
 }
 
 /** `hours` distinct hours of `date` from 00:00 Asia/Bangkok, as a history answer holds them. */

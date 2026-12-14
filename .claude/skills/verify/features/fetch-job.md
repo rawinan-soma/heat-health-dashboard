@@ -16,6 +16,7 @@ The fetch job runs twice a day for a Scheduled Slot. Each attempt requests the h
 - `fetch-history` asks yesterday's history of the incomplete Points after the forecasts, with the same pacing, 429 budget and quota stop, and appends complete days to `history_hour`.
 - `fetch-history-short` drops a history answer with fewer than 24 hours of the day and logs it; the next attempt or slot asks again.
 - `fetch-window` makes no attempt outside the hour after the slot or after four attempts, and calls nothing.
+- `fetch-lease` runs one attempt of a slot at a time: while a Fetch Run with no status started less than 15 minutes ago, another job makes no attempt and calls nothing; an older one counts as crashed and still counts toward the four. `C fetch --unfinished-since <iso>` drives it with the row a killed job leaves; `run-fetch.test.ts` and the `forecast-lifecycle` checks cover two jobs at once.
 
 ## How to get to it (user POV)
 
@@ -37,8 +38,9 @@ Preconditions:
 - **Quota.** Run `C launch --run quota --scenario quota`. Exit 1 after 1 request, and no history asked. `fetch: point 1101: HTTP 403 code 2007: ...` and `run 1 attempt 1 failed, 0 points, history of 0 points`.
 - **Short history.** Run `C launch --run short --scenario history-short`. 252 requests, one attempt `ok, 126 points, history of 0 points` (no retry), every Point logged `history point <code> of 2026-12-12: 13 of 24 hours, dropped`, and `C doctor` shows `history_hour by day []` and the error `126 history points failed; first: history point 1101 of 2026-12-12: 13 of 24 hours, dropped`.
 - **Quota in history.** Run `C launch --run hquota --scenario history-quota`. Exit 0, 127 requests (126 forecasts and one history), one attempt `ok, 126 points, history of 0 points` and no retry. `C doctor` shows the error `quota exceeded, attempt stopped; history point 1101 of 2026-12-12: HTTP 403 code 2007: ...`.
+- **Lease.** On a `full` run, run `C fetch --run <id> --at 2026-12-12T23:20:00Z --unfinished-since 2026-12-12T23:05:01Z` (an attempt 14 min 59 s old). Exit 0, 0 requests, and the one line `fetch: no attempt for the slot 2026-12-12T23:00:00.000Z at 2026-12-12T23:20:00.000Z: attempt 2, started at 2026-12-12T23:05:01.000Z, has not finished`. Then `C fetch --run <id> --at 2026-12-12T23:20:01Z` (the lease is over): it records attempt 3 `ok` and sends no requests, as the set is complete. `C doctor` shows attempt 2 with no status.
 - **New slot.** Run `C fetch --run <id> --at 2026-12-13T11:01:00Z`. This is the 18:00 Asia/Bangkok slot, so it is attempt 1 of a new slot.
-- **No attempt left.** Run `C fetch --run <id> --at 2026-12-13T00:30:00Z` (07:30, outside the 06:00 slot's hour), or `C fetch --run <baseline>` (its slot already had four attempts). Exit 0, 0 requests, and the one line `fetch: no attempt left for the slot 2026-12-12T23:00:00.000Z at ...`. `C doctor` shows no new `fetch_run` row.
+- **No attempt left.** Run `C fetch --run <id> --at 2026-12-13T00:30:00Z` (07:30, outside the 06:00 slot's hour), or `C fetch --run <baseline>` (its slot already had four attempts). Exit 0, 0 requests, and the one line `fetch: no attempt left for the slot 2026-12-12T23:00:00.000Z at ...: it had 4 attempts` when the slot already had four attempts (the baseline), or `...: outside the hour after the slot` when it had fewer (a `full` run's slot, which has one). `C doctor` shows no new `fetch_run` row.
 - **Proof.** `fetch-<n>.log` per fetch, the `fetch_run` rows with `fetched_points`, `history_points`, `started_at` and `error` and the `history_hour by day` line from `C doctor`, and a `drive map` or `drive trend` after the fetch.
 
 ## Gotchas

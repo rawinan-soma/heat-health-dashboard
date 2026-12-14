@@ -4,6 +4,38 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#39](https://github.com/rawinan-soma/heat-health-dashboard/pull/39) · ปิด / closes #34 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Fixed
+
+- เมื่องานดึงข้อมูลสองงานทำงานในรอบเดียวกัน (งานตามเวลาของ timer กับงานที่สั่งรันเอง) รอบนั้นไม่ลองเกิน 4 ครั้งอีกต่อไป และไม่ขอข้อมูลจุดเดียวกันจาก WeatherAPI ซ้ำ จึงไม่เปลืองโควตารายเดือน
+- รอบหนึ่งลองได้ทีละครั้ง ถ้ามีครั้งที่ยังไม่จบและเริ่มมาไม่ถึง 15 นาที งานอีกงานจะไม่เริ่ม ครั้งที่ค้างเกิน 15 นาที (เช่น container ถูกปิดกลางคัน) ถือว่าล้ม งานใหม่จึงลองต่อได้ แต่ครั้งที่ล้มยังนับรวมใน 4 ครั้ง
+- ยังลองได้เฉพาะภายในหนึ่งชั่วโมงหลังเวลาของรอบเหมือนเดิม
+- งานที่ถูกปฏิเสธเพราะรอบเต็ม อยู่นอกชั่วโมง หรือมีครั้งอื่นกำลังทำอยู่ จะเขียน log หนึ่งบรรทัดบอกเหตุผล แล้วจบโดยไม่เรียก WeatherAPI และไม่นับเป็นข้อผิดพลาด (exit 0) งานจบด้วย exit 1 เฉพาะเมื่องานนั้นไม่ถูกปฏิเสธ และครั้งสุดท้ายที่งานนั้นทำเองล้มเหลว
+
+Changed
+
+- คำขอแต่ละครั้งไป WeatherAPI หมดเวลาหลัง 30 วินาที และนับเป็นคำขอที่ล้มเหลว log ของคำขอที่หมดเวลาไม่มี URL
+- การลองแต่ละครั้งหยุดขอข้อมูลเพิ่มหลังเริ่มไป 10 นาที แล้วปล่อยส่วนที่เหลือให้ครั้งถัดไป การลองหนึ่งครั้งจึงจบภายในราว 11.5 นาที ก่อนครบ 15 นาที
+- ไม่เปลี่ยนฐานข้อมูลและไม่มี migration ผู้ดูแลระบบไม่ต้องทำอะไรเพิ่ม
+
+**English**
+
+Fixed
+
+- When two fetch jobs run on the same slot (the timer's job and a manual run), the slot no longer gets more than 4 attempts and no longer asks WeatherAPI twice for the same Point. This keeps the monthly quota safe.
+- A slot runs one attempt at a time. While an unfinished attempt is less than 15 minutes old, another job does not start one. An unfinished attempt older than 15 minutes (for example, its container was killed) counts as crashed, so a new attempt may start. The crashed attempt still counts toward the 4.
+- Attempts still start only within the hour after the slot.
+- A job turned away because the slot is full, outside its hour, or busy logs one line that says why, then ends without calling WeatherAPI. This is not an error (exit 0). A job exits 1 only when it was not turned away and its own last attempt failed.
+
+Changed
+
+- Each WeatherAPI request times out after 30 seconds and counts as a failed request. Its log line has no URL.
+- An attempt asks for nothing more 10 minutes after it started and leaves the rest to the next attempt. So an attempt ends within about 11.5 minutes, inside the 15.
+- No database change and no migration. Operators have nothing to do.
+
 ### 2026-12-14 · [#38](https://github.com/rawinan-soma/heat-health-dashboard/pull/38) · ปิด / closes #22 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

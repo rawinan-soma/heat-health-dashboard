@@ -45,8 +45,10 @@ Options:
 A second fetch into a live run:
 
 ```sh
-./.claude/skills/verify/scripts/control.ts fetch --run demo [--scenario all-fail] [--at <iso>] [--forecast-days <n>]
+./.claude/skills/verify/scripts/control.ts fetch --run demo [--scenario all-fail] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
 ```
+
+`--unfinished-since <iso>` first records the next attempt of the fetch's slot as started then, with no status, as a fetch job killed mid-attempt leaves it (see `fetch-lease` in `features/fetch-job.md`).
 
 Several runs can live side by side. Each has its own port, build copy, database and evidence folder. `list` shows them.
 

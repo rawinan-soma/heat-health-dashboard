@@ -16,6 +16,8 @@ const runFetch = 'src/lib/server/fetch/run-fetch.ts';
 const forecastSet = 'src/lib/server/forecast-set.ts';
 const dashboard = 'src/lib/server/dashboard.ts';
 const health = 'src/lib/server/health.ts';
+const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
+const runFetchTest = 'src/lib/server/fetch/run-fetch.test.ts';
 
 const mutants = [
 	{
@@ -73,6 +75,95 @@ const mutants = [
 		replace: 'MIN_REQUEST_INTERVAL_MS = 50',
 		check: slot,
 		expect: /faster than 10 a second/
+	},
+	{
+		name: 'an attempt starts while another holds the lease',
+		file: policy,
+		find: '(a) => !a.finished && holdsLease(a.startedAt, at)',
+		replace: '(a) => !a.finished && holdsLease(a.startedAt, at) && false',
+		check: slot,
+		expect: /asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
+	},
+	{
+		name: 'a finished attempt holds the lease too',
+		file: policy,
+		find: '(a) => !a.finished && holdsLease(a.startedAt, at)',
+		replace: '(a) => holdsLease(a.startedAt, at)',
+		check: slot,
+		expect: /made no attempt at .*, though the slot had \d+ attempts and none ran/
+	},
+	{
+		name: 'the lease never expires',
+		file: policy,
+		find: 'return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;',
+		replace: 'return at.getTime() - startedAt.getTime() < Infinity;',
+		check: slot,
+		expect: /made no attempt, though attempt 1 started 15 min or more before/
+	},
+	{
+		name: 'the lease still holds at exactly 15 min',
+		file: policy,
+		find: 'return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;',
+		replace: 'return at.getTime() - startedAt.getTime() <= ATTEMPT_LEASE_MS;',
+		check: slot,
+		expect: /made no attempt, though attempt 1 started 15 min or more before/
+	},
+	{
+		name: 'the lease lasts 14 min',
+		file: policy,
+		find: 'ATTEMPT_LEASE_MS = 15 * 60 * 1000',
+		replace: 'ATTEMPT_LEASE_MS = 14 * 60 * 1000',
+		check: slot,
+		expect: /while attempt \d+, started at slot \+ 0 min, runs/
+	},
+	{
+		name: 'the cap does not count an unfinished attempt',
+		file: policy,
+		find: 'const attempt = attempts.length + 1;',
+		replace: 'const attempt = attempts.filter((a) => a.finished).length + 1;',
+		check: slot,
+		expect: /the slot has 5 attempts, more than 4|attempt \d+ is recorded as attempt \d+/
+	},
+	{
+		name: 'startRun reads an unfinished Fetch Run as finished',
+		file: runFetch,
+		find: 'finished: row.status !== null',
+		replace: 'finished: true',
+		check: slot,
+		expect: /asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
+	},
+	{
+		name: 'a full slot is reported as outside the hour and the other way round',
+		file: policy,
+		find: "attempt > MAX_ATTEMPTS ? 'no-attempt-left' : 'outside-window'",
+		replace: "attempt > MAX_ATTEMPTS ? 'outside-window' : 'no-attempt-left'",
+		check: slot,
+		expect: /a job is turned away by a full slot/
+	},
+	{
+		name: 'startRun records an attempt the slot refused',
+		file: runFetch,
+		find: "if ('refused' in next) return { ...next, at: startedAt };\n\t\t\tconst { attempt } = next;",
+		replace: 'const attempt = attempts.length + 1;',
+		check: slot,
+		expect:
+			/more than 4|asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
+	},
+	{
+		name: 'an attempt keeps asking past its deadline',
+		file: runFetch,
+		find: 'if (clock.now().getTime() >= deadline) return null;',
+		replace: '',
+		check: runFetchTest,
+		expect: /FAIL .*asks nothing more once the attempt passes its 10-minute deadline/
+	},
+	{
+		name: 'a WeatherAPI request has no timeout',
+		file: weatherapi,
+		find: 'response = await fetch(url, { signal });',
+		replace: 'response = await fetch(url);',
+		check: runFetchTest,
+		expect: /FAIL .*cuts off a request that hangs at its timeout/
 	},
 	{
 		name: 'an attempt keeps asking after 403 code 2007',

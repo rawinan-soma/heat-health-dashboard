@@ -2,7 +2,7 @@ import { scheduledSlotAt } from '../bangkok-time.ts';
 import { clockFromEnv } from '../clock.ts';
 import { databasePath, openDb } from '../db/client.ts';
 import { forecastDaysFromEnv } from '../forecast-days.ts';
-import { runFetchJob } from './run-fetch.ts';
+import { jobFailed, runFetchJob } from './run-fetch.ts';
 import { createWeatherApi } from './weatherapi.ts';
 
 const WEATHERAPI_BASE_URL = 'https://api.weatherapi.com/v1';
@@ -13,7 +13,7 @@ if (!key) throw new Error('WEATHERAPI_KEY is not set');
 
 const clock = clockFromEnv();
 const slot = scheduledSlotAt(clock.now());
-const results = await runFetchJob(
+const job = await runFetchJob(
 	{
 		db,
 		weatherApi: createWeatherApi({
@@ -29,9 +29,4 @@ const results = await runFetchJob(
 			`fetch: run ${result.id} attempt ${result.attempt} ${result.status}, ${result.forecastPoints} points, history of ${result.historyPoints} points`
 		)
 );
-if (results.length === 0) {
-	console.log(
-		`fetch: no attempt left for the slot ${slot.toISOString()} at ${clock.now().toISOString()}`
-	);
-}
-if (results.at(-1)?.status === 'failed') process.exitCode = 1;
+if (jobFailed(job)) process.exitCode = 1;

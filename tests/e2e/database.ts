@@ -26,3 +26,7 @@ export const EXPIRED_DATABASE_PATH = resolve('.e2e/expired.db');
 export const EXPIRED_PORT = 4175;
 export const EXPIRED_URL = `http://127.0.0.1:${EXPIRED_PORT}`;
 export const EXPIRED_FETCH_AT = new Date(FETCH_AT.getTime() - 24 * 60 * 60 * 1000);
+
+/** The fetched database again, served with FORECAST_DAYS=3, one more day than its set holds. */
+export const THREE_DAYS_PORT = 4176;
+export const THREE_DAYS_URL = `http://127.0.0.1:${THREE_DAYS_PORT}`;

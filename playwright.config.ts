@@ -7,7 +7,9 @@ import {
 	FETCHED_DATABASE_PATH,
 	FETCHED_NOW,
 	FETCHED_PORT,
-	FETCHED_URL
+	FETCHED_URL,
+	THREE_DAYS_PORT,
+	THREE_DAYS_URL
 } from './tests/e2e/database.ts';
 
 const PORT = 4173;
@@ -32,7 +34,8 @@ export default defineConfig({
 	globalSetup: './tests/e2e/global-setup.ts',
 	// Playwright starts these in order, before the global setup. The first builds the app and serves
 	// an empty database, as on its first deploy; the second serves the database the global setup
-	// fills with the fetch entry; the third serves a database whose only fetch has expired.
+	// fills with the fetch entry; the third serves a database whose only fetch has expired; the
+	// fourth serves the fetched database again with three forecast days configured.
 	webServer: [
 		{
 			command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
@@ -63,6 +66,20 @@ export default defineConfig({
 				PORT: String(EXPIRED_PORT),
 				DATABASE_PATH: EXPIRED_DATABASE_PATH,
 				FIXED_NOW: FETCHED_NOW.toISOString()
+			},
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		},
+		{
+			command: 'node build',
+			url: `${THREE_DAYS_URL}/`,
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(THREE_DAYS_PORT),
+				DATABASE_PATH: FETCHED_DATABASE_PATH,
+				FIXED_NOW: FETCHED_NOW.toISOString(),
+				FORECAST_DAYS: '3'
 			},
 			timeout: 60_000,
 			stdout: 'ignore',

@@ -38,9 +38,12 @@ export interface WeatherApi {
 class MalformedResponse extends Error {}
 
 /**
- * `baseUrl` has no default, so a test that forgets it cannot reach the real API: only the fetch
- * entry names the real host.
+ * The real API. createWeatherApi's `baseUrl` has no default, so a test that forgets it cannot reach
+ * the real API: only the fetch entry and the smoke entry pass this, and only when
+ * WEATHERAPI_BASE_URL is unset.
  */
+export const WEATHERAPI_COM = 'https://api.weatherapi.com/v1';
+
 export function createWeatherApi(options: {
 	key: string;
 	baseUrl: string;

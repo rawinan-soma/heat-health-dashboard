@@ -3,9 +3,7 @@ import { clockFromEnv } from '../clock.ts';
 import { databasePath, openDb } from '../db/client.ts';
 import { forecastDaysFromEnv } from '../forecast-days.ts';
 import { jobFailed, runFetchJob } from './run-fetch.ts';
-import { createWeatherApi } from './weatherapi.ts';
-
-const WEATHERAPI_BASE_URL = 'https://api.weatherapi.com/v1';
+import { createWeatherApi, WEATHERAPI_COM } from './weatherapi.ts';
 
 const db = openDb(databasePath());
 const key = process.env.WEATHERAPI_KEY;
@@ -18,7 +16,7 @@ const job = await runFetchJob(
 		db,
 		weatherApi: createWeatherApi({
 			key,
-			baseUrl: process.env.WEATHERAPI_BASE_URL || WEATHERAPI_BASE_URL
+			baseUrl: process.env.WEATHERAPI_BASE_URL || WEATHERAPI_COM
 		}),
 		clock,
 		slot,

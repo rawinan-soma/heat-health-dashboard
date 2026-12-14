@@ -105,8 +105,9 @@ function instants(state: State): number[] {
 }
 
 /**
- * Checks the page and /health at `now`. Returns `laterDayMissing` when the set on show has today but lacks a forecast day, and the Risk Levels
- * today's Provinces reach and the listed levels left empty while Provinces have a reading.
+ * Checks the page and /health at `now`. Returns `laterDayMissing` when the set on show has today
+ * but lacks a forecast day, and the Risk Levels today's Provinces reach and the listed levels left
+ * empty while Provinces have a reading.
  */
 function checkAt(
 	db: Db,

@@ -116,7 +116,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Coverage record
 
-Last confirmed against the code at commit `cc5034c` (the #35 fix: an expired Forecast Set stops showing 1 ms past its expiry, all 48 mutants killed). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+Last confirmed against the code at commit `cc5034c24666e7b01110222f2e880763e48205ed` (the #35 fix: an expired Forecast Set stops showing 1 ms past its expiry, all 48 mutants killed). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
 
 | Code                                          | Functions                                                                                                                                                                                                                                  | Checks                                  |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |

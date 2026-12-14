@@ -43,7 +43,11 @@ afterEach(async () => {
 type Asked = { endpoint: 'forecast' | 'history'; pointId: string; at: number; date?: string };
 
 /** Runs the fetch against a fake WeatherAPI on a stepped clock, recording each request's time. */
-async function setUp(db: Db, respond?: Respond, timeoutMs?: number, startsAt = start) {
+async function setUp(
+	db: Db,
+	respond?: Respond,
+	{ timeoutMs, startsAt = start }: { timeoutMs?: number; startsAt?: Date } = {}
+) {
 	const clock = steppedClock(startsAt);
 	const fake = await startFakeWeatherApi({ now: clock.now, respond });
 	closeFake = fake.close;
@@ -359,7 +363,7 @@ describe('runFetch', () => {
 		const { deps, logs } = await setUp(
 			db,
 			(_, __, endpoint) => (endpoint.name === 'forecast' ? { kind: 'hang' } : QUOTA_EXCEEDED),
-			20
+			{ timeoutMs: 20 }
 		);
 		const result = await ran(deps);
 
@@ -449,12 +453,9 @@ describe('runFetch', () => {
 				heatindexC: 33
 			})
 			.run();
-		const { deps, clock } = await setUp(
-			db,
-			() => SERVER_ERROR,
-			undefined,
-			new Date(finishedAt - duration)
-		);
+		const { deps, clock } = await setUp(db, () => SERVER_ERROR, {
+			startsAt: new Date(finishedAt - duration)
+		});
 		await ran(deps);
 
 		expect(clock.now().getTime()).toBe(finishedAt);

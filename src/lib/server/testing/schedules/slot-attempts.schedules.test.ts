@@ -71,6 +71,8 @@ type Sim = SimResult & {
  * already; the one from 24 h before expires at slot + 7 s, during the slot's attempts; the one from
  * 12 h before stays valid through the slot's hour. The one fetched exactly 24 h before the slot
  * expires at slot + 0, so an attempt that starts at the slot finishes a fraction of a second past it.
+ * Its slot is 25 h before, an hour ahead of its fetch, because the set from 24 h before holds the
+ * slot 24 h before.
  */
 const earlierSets: SetSeed[] = [
 	...[36, 24, 12].map((hoursBefore) => ({

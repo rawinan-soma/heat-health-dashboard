@@ -152,6 +152,39 @@ const mutants = [
 		expect: /FAIL .*retry completes a partial set[\s\S]*which no committed state gives/
 	},
 	{
+		name: 'the National Heat Index averages rounded Province Heat Indexes',
+		file: dashboard,
+		find: 'roundHeatIndex(mean((day) => day.dailyMaxHeatIndex))',
+		replace: 'roundHeatIndex(mean((day) => roundHeatIndex(day.dailyMaxHeatIndex)))',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
+	},
+	{
+		name: 'a Province without a reading counts as zero in the national means',
+		file: dashboard,
+		find: 'const read = hottest.filter((day): day is PointDay => day !== null);',
+		replace:
+			'const read = hottest.map((day) => day ?? { dailyMaxHeatIndex: 0, maxTempC: 0 });\n\tif (hottest.every((day) => day === null)) return null;',
+		check: data,
+		expect: /Provinces missing.*now[\s\S]*"nationalHeatIndex"/
+	},
+	{
+		name: 'the temperature card shows the highest Province temperature, not the mean',
+		file: dashboard,
+		find: 'maxTempC: roundTenth(mean((day) => day.maxTempC))',
+		replace: 'maxTempC: Math.max(...read.map((day) => day.maxTempC))',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"maxTempC"/
+	},
+	{
+		name: 'a forecast day the set lacks shows today instead of no data',
+		file: dashboard,
+		find: 'reading: nationalReading(hottest)\n',
+		replace: 'reading: nationalReading(hottest) ?? nationalReading(todayHottest)\n',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
 		name: '/health calls a set stale at exactly 13 h',
 		file: health,
 		find: 'now.getTime() - fetchedAt.getTime() > MAX_SET_AGE_MS',

@@ -7,6 +7,7 @@ import { fetchRun, forecastHour } from './db/schema.ts';
 import { tempDbPath } from './testing/temp-db.ts';
 
 const HOUR = 60 * 60 * 1000;
+const FORECAST_DAYS = 2;
 // 18:00 Asia/Bangkok on 2026-12-13, which is 11:00 UTC.
 const slot = new Date('2026-12-13T11:00:00Z');
 const fetchedAt = new Date('2026-12-13T11:05:00Z');
@@ -66,7 +67,7 @@ describe('loadDashboard', () => {
 		]);
 		expect(
 			province(
-				loadDashboard(db, () => now),
+				loadDashboard(db, () => now, FORECAST_DAYS),
 				'65'
 			)
 		).toEqual({
@@ -85,7 +86,7 @@ describe('loadDashboard', () => {
 		]);
 		expect(
 			province(
-				loadDashboard(db, () => now),
+				loadDashboard(db, () => now, FORECAST_DAYS),
 				'10'
 			)?.reading
 		).toEqual({
@@ -98,7 +99,7 @@ describe('loadDashboard', () => {
 	it('keeps a Province below 27.0 normal and a Province without data apart', () => {
 		const db = openDb(tempDbPath());
 		seed(db, [{ pointId: CHIANG_MAI, day: today, hour: 14, tempC: 25, humidity: 50 }]);
-		const dashboard = loadDashboard(db, () => now);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(province(dashboard, '50')?.reading).toEqual({
 			provinceHeatIndex: 24.9,
 			riskLevel: null,
@@ -115,7 +116,7 @@ describe('loadDashboard', () => {
 			{ pointId: NARATHIWAT, day: '2026-12-13', hour: 14, tempC: 34, humidity: 70 },
 			{ pointId: NARATHIWAT, day: '2026-12-14', hour: 0, tempC: 28, humidity: 60 }
 		]);
-		const dashboard = loadDashboard(db, () => lateEvening);
+		const dashboard = loadDashboard(db, () => lateEvening, FORECAST_DAYS);
 		expect(dashboard.today).toBe('2026-12-14');
 		expect(province(dashboard, '96')?.reading?.provinceHeatIndex).toBe(29.4);
 	});
@@ -128,7 +129,7 @@ describe('loadDashboard', () => {
 		]);
 		expect(
 			province(
-				loadDashboard(db, () => now),
+				loadDashboard(db, () => now, FORECAST_DAYS),
 				'65'
 			)?.reading?.riskLevel
 		).toBe('watch');
@@ -146,7 +147,7 @@ describe('loadDashboard', () => {
 			{ slot: morningSlot, fetchedAt: new Date(morningSlot.getTime() + 5 * 60_000) }
 		);
 		seed(db, [{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 28, humidity: 60 }]);
-		const dashboard = loadDashboard(db, () => now);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(dashboard.fetchedAt).toEqual(fetchedAt);
 		expect(province(dashboard, '65')?.reading?.riskLevel).toBe('watch');
 		expect(province(dashboard, '50')?.reading).toBeNull();
@@ -164,7 +165,7 @@ describe('loadDashboard', () => {
 			{ slot: morningSlot, fetchedAt: new Date(morningSlot.getTime() + 5 * 60_000) }
 		);
 		seed(db, [{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 28, humidity: 60 }]);
-		const dashboard = loadDashboard(db, () => now);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(province(dashboard, '96')?.reading).toBeNull();
 		expect(dashboard.missingProvinces).toBe(76);
 		expect(dashboard.fetchFailedBanner).toBe(false);
@@ -177,7 +178,7 @@ describe('loadDashboard', () => {
 			slot: yesterdaySlot,
 			fetchedAt: new Date(now.getTime() - 24 * HOUR - 1000)
 		});
-		const dashboard = loadDashboard(db, () => now);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(dashboard.fetchedAt).toBeNull();
 		expect(dashboard.fetchFailedBanner).toBe(true);
 		expect(dashboard.missingProvinces).toBe(77);
@@ -197,11 +198,11 @@ describe('loadDashboard', () => {
 		const justBefore = new Date(firstAttempt.getTime() + 24 * HOUR);
 		expect(
 			province(
-				loadDashboard(db, () => justBefore),
+				loadDashboard(db, () => justBefore, FORECAST_DAYS),
 				'65'
 			)?.reading
 		).not.toBeNull();
-		const dashboard = loadDashboard(db, () => later);
+		const dashboard = loadDashboard(db, () => later, FORECAST_DAYS);
 		expect(province(dashboard, '65')?.reading).toBeNull();
 		expect(province(dashboard, '96')?.reading).toBeNull();
 		expect(dashboard.fetchFailedBanner).toBe(true);
@@ -216,7 +217,7 @@ describe('loadDashboard', () => {
 		});
 		expect(
 			province(
-				loadDashboard(db, () => now),
+				loadDashboard(db, () => now, FORECAST_DAYS),
 				'65'
 			)?.reading?.riskLevel
 		).toBe('watch');
@@ -224,7 +225,7 @@ describe('loadDashboard', () => {
 		seed(db, [{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 }]);
 		expect(
 			province(
-				loadDashboard(db, () => now),
+				loadDashboard(db, () => now, FORECAST_DAYS),
 				'65'
 			)?.reading?.riskLevel
 		).toBe('danger');
@@ -240,7 +241,7 @@ describe('loadDashboard', () => {
 		seed(db, [{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 28, humidity: 60 }]);
 		expect(
 			province(
-				loadDashboard(db, () => now),
+				loadDashboard(db, () => now, FORECAST_DAYS),
 				'96'
 			)?.reading
 		).toBeNull();
@@ -263,7 +264,7 @@ describe('loadDashboard', () => {
 			.run();
 		expect(
 			province(
-				loadDashboard(db, () => now),
+				loadDashboard(db, () => now, FORECAST_DAYS),
 				'96'
 			)?.reading
 		).not.toBeNull();
@@ -275,18 +276,114 @@ describe('loadDashboard', () => {
 		const lastShown = new Date(fetchedAt.getTime() + 24 * HOUR);
 		const tomorrowLate = new Date('2026-12-14T16:59:00Z');
 		expect(lastShown.getTime()).toBeLessThan(tomorrowLate.getTime());
-		expect(loadDashboard(db, () => now).fetchFailedBanner).toBe(false);
-		expect(loadDashboard(db, () => lastShown).fetchedAt).toEqual(fetchedAt);
-		const expired = loadDashboard(db, () => new Date(lastShown.getTime() + 1000));
+		expect(loadDashboard(db, () => now, FORECAST_DAYS).fetchFailedBanner).toBe(false);
+		expect(loadDashboard(db, () => lastShown, FORECAST_DAYS).fetchedAt).toEqual(fetchedAt);
+		const expired = loadDashboard(db, () => new Date(lastShown.getTime() + 1000), FORECAST_DAYS);
 		expect(expired.fetchedAt).toBeNull();
 		expect(expired.fetchFailedBanner).toBe(true);
 	});
 
 	it('has no data anywhere on an empty database, and shows the banner', () => {
-		const dashboard = loadDashboard(openDb(tempDbPath()), () => now);
+		const dashboard = loadDashboard(openDb(tempDbPath()), () => now, FORECAST_DAYS);
 		expect(dashboard.fetchedAt).toBeNull();
 		expect(dashboard.provinces.every((p) => p.reading === null)).toBe(true);
 		expect(dashboard.missingProvinces).toBe(77);
 		expect(dashboard.fetchFailedBanner).toBe(true);
+	});
+
+	it('averages the unrounded Province Heat Indexes for the National Heat Index, then rounds', () => {
+		const db = openDb(tempDbPath());
+		seed(db, [
+			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 32, humidity: 40 },
+			{ pointId: CHIANG_MAI, day: today, hour: 14, tempC: 33, humidity: 40 }
+		]);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		// 32.2775 and 33.7829 round to 32.3 and 33.8, whose mean would round to 33.1.
+		expect(province(dashboard, '65')?.reading?.provinceHeatIndex).toBe(32.3);
+		expect(province(dashboard, '50')?.reading?.provinceHeatIndex).toBe(33.8);
+		expect(dashboard.national).toEqual({
+			date: today,
+			reading: { nationalHeatIndex: 33.0, riskLevel: 'warning', maxTempC: 32.5 }
+		});
+	});
+
+	it('leaves the Provinces without a reading out of the national means', () => {
+		const db = openDb(tempDbPath());
+		seed(db, [
+			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 },
+			...bangkokKhet.map((pointId, i) => ({
+				pointId,
+				day: today,
+				hour: 14,
+				tempC: i === 7 ? 33.15 : 25,
+				humidity: i === 7 ? 41 : 50
+			}))
+		]);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		expect(dashboard.missingProvinces).toBe(75);
+		// Phitsanulok 46.7802 and Bangkok, one Province at its hottest khet, 34.2449.
+		const bangkok = province(dashboard, '10')?.reading;
+		expect(bangkok?.maxTempC).toBe(33.15);
+		expect(dashboard.national.reading).toEqual({
+			nationalHeatIndex: 40.5,
+			riskLevel: 'warning',
+			maxTempC: 33.6
+		});
+	});
+
+	it('gives one forecast card per configured day after today, from the same set', () => {
+		const db = openDb(tempDbPath());
+		seed(db, [
+			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 28, humidity: 60 },
+			{ pointId: PHITSANULOK, day: '2026-12-14', hour: 14, tempC: 33, humidity: 41 },
+			{ pointId: PHITSANULOK, day: '2026-12-15', hour: 13, tempC: 35, humidity: 70 },
+			{ pointId: CHIANG_MAI, day: '2026-12-15', hour: 13, tempC: 30, humidity: 60 },
+			{ pointId: PHITSANULOK, day: '2026-12-16', hour: 13, tempC: 36, humidity: 70 }
+		]);
+		expect(loadDashboard(db, () => now, 2).forecast).toEqual([
+			{
+				date: '2026-12-14',
+				reading: { nationalHeatIndex: 34.0, riskLevel: 'warning', maxTempC: 33 }
+			},
+			{
+				date: '2026-12-15',
+				reading: { nationalHeatIndex: 41.6, riskLevel: 'warning', maxTempC: 32.5 }
+			}
+		]);
+		expect(loadDashboard(db, () => now, 3).forecast.map((day) => day.date)).toEqual([
+			'2026-12-14',
+			'2026-12-15',
+			'2026-12-16'
+		]);
+		expect(loadDashboard(db, () => now, 0).forecast).toEqual([]);
+	});
+
+	it('shows a forecast day the latest set has no hours for as no data', () => {
+		const db = openDb(tempDbPath());
+		seed(db, [
+			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 28, humidity: 60 },
+			{ pointId: PHITSANULOK, day: '2026-12-14', hour: 14, tempC: 33, humidity: 41 }
+		]);
+		const morningSlot = new Date(slot.getTime() - 12 * HOUR);
+		seed(db, [{ pointId: PHITSANULOK, day: '2026-12-15', hour: 14, tempC: 33, humidity: 41 }], {
+			slot: morningSlot,
+			fetchedAt: new Date(morningSlot.getTime() + 5 * 60_000)
+		});
+		expect(loadDashboard(db, () => now, FORECAST_DAYS).forecast).toEqual([
+			{
+				date: '2026-12-14',
+				reading: { nationalHeatIndex: 34.0, riskLevel: 'warning', maxTempC: 33 }
+			},
+			{ date: '2026-12-15', reading: null }
+		]);
+	});
+
+	it('has no national values with no set to show', () => {
+		const dashboard = loadDashboard(openDb(tempDbPath()), () => now, FORECAST_DAYS);
+		expect(dashboard.national).toEqual({ date: today, reading: null });
+		expect(dashboard.forecast).toEqual([
+			{ date: '2026-12-14', reading: null },
+			{ date: '2026-12-15', reading: null }
+		]);
 	});
 });

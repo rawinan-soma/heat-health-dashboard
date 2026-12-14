@@ -7,6 +7,7 @@ import type { Db } from '../../db/client.ts';
 import { healthOf } from '../../health.ts';
 import {
 	expectedDashboard,
+	FORECAST_DAYS,
 	expectedHealth,
 	freshDb,
 	writeSets,
@@ -82,11 +83,16 @@ function instants(state: State): number[] {
 }
 
 /**
- * Checks the page and /health at `now`. Returns true when they show the known finding: a set
- * shown up to 999 ms past its expiry, because the read model compares whole seconds.
+ * Checks the page and /health at `now`. Returns `late` when they show the known finding, a set
+ * shown up to 999 ms past its expiry because the read model compares whole seconds, and
+ * `laterDayMissing` when the set on show has today but lacks a forecast day.
  */
-function checkAt(db: Db, now: number, context: string): boolean {
-	const shown = loadDashboard(db, () => new Date(now));
+function checkAt(
+	db: Db,
+	now: number,
+	context: string
+): { late: boolean; laterDayMissing: boolean } {
+	const shown = loadDashboard(db, () => new Date(now), FORECAST_DAYS);
 	const where = `${context}, now ${new Date(now).toISOString()}`;
 	const exact = expectedDashboard(db, now);
 	const late =
@@ -97,26 +103,34 @@ function checkAt(db: Db, now: number, context: string): boolean {
 	const health = healthOf(shown, new Date(now));
 	const expectedH = expectedHealth(expected, now);
 	if (!isDeepStrictEqual(health, expectedH)) expect(health, where).toEqual(expectedH);
-	return late;
+	const laterDayMissing =
+		expected.national.reading !== null && expected.forecast.some((day) => day.reading === null);
+	return { late, laterDayMissing };
 }
 
 describe('what the page and /health show', () => {
 	it('follows the rules in every data state, at every instant a rule turns', () => {
 		let checks = 0;
 		let late = 0;
+		let laterDayMissing = 0;
 		for (const state of states()) {
 			const db = freshDb();
 			writeSets(db, seeds(state));
 			// One connection for the whole timeline, so the cache carries over from one instant to the next.
 			for (const now of instants(state)) {
-				if (checkAt(db, now, label(state))) late++;
+				const seen = checkAt(db, now, label(state));
+				if (seen.late) late++;
+				if (seen.laterDayMissing) laterDayMissing++;
 				checks++;
 			}
 			db.$client.close();
 		}
 		// `late` counts the instants of the known finding below, which this test lets pass.
-		console.info(`${checks} checks over 125 data states, ${late} show a set past its expiry`);
+		console.info(
+			`${checks} checks over 125 data states, ${late} show a set past its expiry, ${laterDayMissing} lack a later forecast day`
+		);
 		expect(checks).toBeGreaterThan(1000);
+		expect(laterDayMissing, 'a state where the set on show lacks a later day').toBeGreaterThan(0);
 	}, 120_000);
 
 	// Known finding, not fixed here: setFetchedSince compares whole seconds, so a set stays on the
@@ -129,13 +143,13 @@ describe('what the page and /health show', () => {
 		writeSets(db, [{ slot: slots[2], fetchedAt: () => fetchedAt, humidity: 60 }]);
 		const expiry = fetchedAt + 24 * HOUR;
 		const shownAfter = [1, 500, 999].filter(
-			(ms) => loadDashboard(db, () => new Date(expiry + ms)).fetchedAt !== null
+			(ms) => loadDashboard(db, () => new Date(expiry + ms), FORECAST_DAYS).fetchedAt !== null
 		);
 		expect(
 			shownAfter,
 			'the finding is fixed: update this test and checkAt as the comment above says'
 		).toEqual([1, 500, 999]);
-		expect(loadDashboard(db, () => new Date(expiry + SECOND)).fetchedAt).toBeNull();
+		expect(loadDashboard(db, () => new Date(expiry + SECOND), FORECAST_DAYS).fetchedAt).toBeNull();
 		db.$client.close();
 	});
 

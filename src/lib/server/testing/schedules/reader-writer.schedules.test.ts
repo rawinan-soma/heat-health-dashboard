@@ -8,7 +8,13 @@ import { openDb, type Db } from '../../db/client.ts';
 import * as schema from '../../db/schema.ts';
 import { healthOf } from '../../health.ts';
 import { tempDbPath } from '../temp-db.ts';
-import { expectedDashboard, expectedHealth, writeSets, type SetSeed } from './data-state.ts';
+import {
+	expectedDashboard,
+	expectedHealth,
+	FORECAST_DAYS,
+	writeSets,
+	type SetSeed
+} from './data-state.ts';
 import { explore, describePath, type Choose } from './explore.ts';
 import { HOUR, MINUTE, SECOND } from './units.ts';
 import { STATE, TURN, WriterState, type AttemptPlan, type WriterJob } from './writer-protocol.ts';
@@ -107,7 +113,7 @@ async function scenario(choose: Choose, setup: Setup) {
 					}
 				}
 			};
-			const shown = loadDashboard(page, () => new Date(now));
+			const shown = loadDashboard(page, () => new Date(now), FORECAST_DAYS);
 			gate = null;
 			checkShown(shown, allowed, now, writer.commits);
 		}
@@ -116,7 +122,7 @@ async function scenario(choose: Choose, setup: Setup) {
 		// may keep what an earlier request saw.
 		const last = setup.requests.at(-1)!;
 		checkShown(
-			loadDashboard(page, () => new Date(last)),
+			loadDashboard(page, () => new Date(last), FORECAST_DAYS),
 			[expectedDashboard(reference, last)],
 			last,
 			writer.commits

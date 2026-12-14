@@ -38,8 +38,13 @@ const fToC = (f: number) => ((f - 32) * 5) / 9;
 export type RoundedHeatIndex = number & { readonly __brand: 'RoundedHeatIndex' };
 
 export function roundHeatIndex(heatIndex: number): RoundedHeatIndex {
+	return roundTenth(heatIndex) as RoundedHeatIndex;
+}
+
+/** Rounds half up to one decimal place, as every value on the page is shown. */
+export function roundTenth(value: number): number {
 	// toPrecision drops binary noise such as 32.95 * 10 = 329.49999999999994 before rounding.
-	return (Math.floor(Number((heatIndex * 10).toPrecision(12)) + 0.5) / 10) as RoundedHeatIndex;
+	return Math.floor(Number((value * 10).toPrecision(12)) + 0.5) / 10;
 }
 
 /** The Department of Health bands, highest first. Below the lowest band there is no Risk Level. */

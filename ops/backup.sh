@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# The nightly SQLite backup. heat-health-backup.timer runs it at 02:00 Asia/Bangkok, before the
+# 03:00 vzdump snapshot of the LXC (docs/runbook.md). Run it by hand before an upgrade.
+# sqlite3's .backup runs in the `backup` service (the app image) and copies a consistent database
+# while web reads and a fetch writes. The copy goes to the `backups` volume as
+# /backups/heat-health-<UTC time>.db, one file in rollback-journal mode. It is written under a
+# .partial name, checked with `PRAGMA integrity_check`, and renamed only then, so a file ending in
+# .db is always a whole, sound copy. Only the newest BACKUP_KEEP copies (default 7) stay in the
+# volume; the snapshots keep older nights.
+# On success the last line is `backup: <file name>`.
+# Run it from anywhere: it uses the Compose project in the folder above this script.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+keep=${BACKUP_KEEP:-7}
+[[ $keep =~ ^[1-9][0-9]*$ ]] || { echo "BACKUP_KEEP must be a whole number from 1, not '$keep'" >&2; exit 2; }
+name=heat-health-$(date -u +%Y%m%dT%H%M%SZ).db
+echo "$(date -Is) backup $name: start"
+docker compose run --rm --no-deps -T backup sh -eu -c '
+	file=/backups/$1 keep=$2
+	trap "rm -f \"$file.partial\"" EXIT
+	[ -f /data/heat-health.db ] || { echo "no database at /data/heat-health.db" >&2; exit 1; }
+	sqlite3 /data/heat-health.db ".timeout 30000" ".backup '\''$file.partial'\''"
+	# One self-contained file: a copy in WAL mode would leave -wal and -shm files beside it.
+	sqlite3 "$file.partial" "PRAGMA journal_mode = DELETE" >/dev/null
+	check=$(sqlite3 -readonly "$file.partial" "PRAGMA integrity_check")
+	[ "$check" = ok ] || { echo "integrity_check of the copy: $check" >&2; exit 1; }
+	runs=$(sqlite3 -readonly "$file.partial" "SELECT count(*) FROM fetch_run")
+	mv "$file.partial" "$file"
+	ls -1t /backups/heat-health-*.db | tail -n +$((keep + 1)) | xargs -r rm -f --
+	echo "$(stat -c %s "$file") bytes, $runs fetch runs; kept: $(ls /backups/heat-health-*.db | wc -l) backups"
+' sh "$name" "$keep"
+echo "$(date -Is) backup $name: done"
+echo "backup: $name"

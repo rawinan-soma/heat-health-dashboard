@@ -1,0 +1,12 @@
+# Starts heat-health-fetch.service at 06:00 and 18:00 Asia/Bangkok, whatever the LXC's time zone.
+# Persistent=true starts a slot missed while the LXC was down when it comes back; a job that starts
+# after the hour after its slot makes no attempt.
+[Unit]
+Description=heat-health-dashboard fetch at 06:00 and 18:00 Asia/Bangkok
+
+[Timer]
+OnCalendar=*-*-* 06,18:00:00 Asia/Bangkok
+Persistent=true
+
+[Install]
+WantedBy=timers.target

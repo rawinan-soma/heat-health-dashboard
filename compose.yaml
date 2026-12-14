@@ -1,0 +1,98 @@
+# The production Compose project, after rawinan-soma/as-dashboard. On the LXC: copy .env.example to
+# .env, fill in its production section, `chmod 600 .env` (it holds the WeatherAPI key and the tunnel
+# token), write the image tag below, then run `docker compose pull && docker compose up -d`.
+# Nothing is built on the server. Every step, with backup, restore and upgrade: docs/runbook.md.
+#
+# One image, three services:
+# - web serves the page and /health and runs all the time. It publishes no port: cloudflared
+#   reaches it as http://web:3000, the service URL of the tunnel's public hostname on Cloudflare.
+# - fetch runs one fetch job and exits. The systemd timer in ops/systemd starts it at 06:00 and
+#   18:00 Asia/Bangkok with `docker compose run --rm fetch`; `up` never starts it.
+# - backup runs the sqlite3 shell for ops/backup.sh and ops/restore.sh; `up` never starts it either.
+# web and fetch apply any new migration when they start. SQLite lives in the `data` volume, and the
+# nightly backups in the `backups` volume, both inside the LXC, so the vzdump snapshot holds them.
+#
+# Never paste the output of `docker compose config` anywhere: it prints the WeatherAPI key and the
+# tunnel token from .env. Check the file with `docker compose config --quiet`.
+name: heat-health-dashboard
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+# CI publishes one image per green commit on main as
+# ghcr.io/rawinan-soma/heat-health-dashboard:sha-<first 7 characters of the commit>. sha-0000000 is
+# a placeholder that matches no image: write a published tag here before `docker compose pull`.
+x-app: &app
+  image: ghcr.io/rawinan-soma/heat-health-dashboard:sha-0000000
+  logging: *logging
+
+services:
+  web:
+    <<: *app
+    environment:
+      # Forecast days after today. The page and the fetch job must agree, so both read it from .env.
+      FORECAST_DAYS: ${FORECAST_DAYS:-2}
+    volumes:
+      - data:/data
+    healthcheck:
+      # `/` and not `/health`: /health answers 503 while the data is old or missing, which is
+      # UptimeRobot's alert, not a reason to keep cloudflared from starting on a first deploy.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+
+  fetch:
+    <<: *app
+    command: ['node', 'src/lib/server/fetch/main.ts']
+    environment:
+      # The fetch entry stops with "WEATHERAPI_KEY is not set" while it is empty.
+      WEATHERAPI_KEY: ${WEATHERAPI_KEY:-}
+      FORECAST_DAYS: ${FORECAST_DAYS:-2}
+    volumes:
+      - data:/data
+    profiles: [jobs]
+    restart: 'no'
+
+  backup:
+    <<: *app
+    command: ['sqlite3', '--version']
+    volumes:
+      - data:/data
+      - backups:/backups
+    profiles: [jobs]
+    restart: 'no'
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    command: ['tunnel', '--no-autoupdate', 'run']
+    # The token of this dashboard's own tunnel, not as-dashboard's. Without it cloudflared stays down
+    # and the rest still runs.
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+      TUNNEL_METRICS: 127.0.0.1:20241
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'cloudflared', 'tunnel', '--metrics', '127.0.0.1:20241', 'ready']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  data:
+  backups:

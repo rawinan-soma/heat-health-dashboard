@@ -1,0 +1,18 @@
+# One fetch job for the current Scheduled Slot, started by heat-health-fetch.timer. Install both
+# units as docs/runbook.md says; the project folder is /opt/heat-health-dashboard.
+# A job runs a slot's attempts, 15 minutes apart, until the Forecast Set is complete or the hour
+# after the slot ends, so it can take an hour. A job the slot turns away (an attempt of a manual
+# `docker compose run --rm fetch` still running, no attempt left, or outside the hour) logs one
+# line and exits 0. Only a job whose last attempt failed exits 1, and the unit then shows failed.
+[Unit]
+Description=heat-health-dashboard fetch job
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/heat-health-dashboard
+ExecStart=/usr/bin/docker compose run --rm -T fetch
+# Four attempts within the hour after the slot, each cut off after 10 minutes, plus margin.
+TimeoutStartSec=75min

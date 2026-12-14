@@ -75,6 +75,71 @@ const mutants = [
 		expect: /faster than 10 a second/
 	},
 	{
+		name: 'an attempt starts while another holds the lease',
+		file: policy,
+		find: '(a) => !a.finished && holdsLease(a.startedAt, at)',
+		replace: '(a) => !a.finished && holdsLease(a.startedAt, at) && false',
+		check: slot,
+		expect: /asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
+	},
+	{
+		name: 'a finished attempt holds the lease too',
+		file: policy,
+		find: '(a) => !a.finished && holdsLease(a.startedAt, at)',
+		replace: '(a) => holdsLease(a.startedAt, at)',
+		check: slot,
+		expect: /made no attempt at .*, though the slot had \d+ attempts and none ran/
+	},
+	{
+		name: 'the lease never expires',
+		file: policy,
+		find: 'return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;',
+		replace: 'return at.getTime() - startedAt.getTime() < Infinity;',
+		check: slot,
+		expect: /made no attempt, though attempt 1 started 15 min or more before/
+	},
+	{
+		name: 'the lease still holds at exactly 15 min',
+		file: policy,
+		find: 'return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;',
+		replace: 'return at.getTime() - startedAt.getTime() <= ATTEMPT_LEASE_MS;',
+		check: slot,
+		expect: /made no attempt, though attempt 1 started 15 min or more before/
+	},
+	{
+		name: 'the lease lasts 14 min',
+		file: policy,
+		find: 'ATTEMPT_LEASE_MS = 15 * 60 * 1000',
+		replace: 'ATTEMPT_LEASE_MS = 14 * 60 * 1000',
+		check: slot,
+		expect: /while attempt \d+, started at slot \+ 0 min, runs/
+	},
+	{
+		name: 'the cap does not count an unfinished attempt',
+		file: policy,
+		find: 'const attempt = attempts.length + 1;',
+		replace: 'const attempt = attempts.filter((a) => a.finished).length + 1;',
+		check: slot,
+		expect: /the slot has 5 attempts, more than 4/
+	},
+	{
+		name: 'an attempt is numbered without the unfinished ones',
+		file: runFetch,
+		find: 'const attempt = attempts.length + 1;',
+		replace: 'const attempt = attempts.filter((a) => a.finished).length + 1;',
+		check: slot,
+		expect: /attempt \d+ is recorded as attempt \d+/
+	},
+	{
+		name: 'startRun records an attempt the slot refused',
+		file: runFetch,
+		find: 'if (refusal) return refusal;',
+		replace: 'void refusal;',
+		check: slot,
+		expect:
+			/more than 4|asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
+	},
+	{
 		name: 'an attempt keeps asking after 403 code 2007',
 		file: runFetch,
 		find: "\t\t\tif (step.kind === 'stop-attempt') return step.stop;\n\t\t}\n\t\treturn null;",

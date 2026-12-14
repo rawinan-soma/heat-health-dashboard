@@ -176,7 +176,8 @@ function checkOneAtATime(sim: Sim) {
 			);
 		}
 	}
-	for (const later of sim.spans) {
+	// The unfinished runs the database starts with are given, not started by a job.
+	for (const later of sim.spans.slice(sim.crashed)) {
 		for (const earlier of sim.spans.filter((span) => span.id < later.id)) {
 			const running = earlier.end === null || earlier.end > later.start;
 			assert(
@@ -511,12 +512,14 @@ describe('two jobs on one Scheduled Slot', () => {
 });
 
 // #34: a job killed mid-attempt leaves a Fetch Run with no status. It holds the slot for 15 min
-// after it started, then counts as crashed, and it always counts toward the four attempts.
+// after it started, then counts as crashed, and it always counts toward the four attempts: with
+// two of them at slot + 0, a job at slot + 15 min has time for only two attempts.
 const leaseOffsets = [15 * MINUTE - SECOND, 15 * MINUTE, 30 * MINUTE];
 
 describe('an unfinished attempt', () => {
-	it('holds the slot for 15 min, then counts as crashed', async () => {
+	it('holds the slot for 15 min, then counts as crashed, and counts toward the four', async () => {
 		const { runs } = await explore(async (choose) => {
+			const crashed = choose(['attempt 1 never finished', 'attempts 1 and 2 never finished']) + 1;
 			const offset =
 				leaseOffsets[choose(leaseOffsets.map((ms) => `the job starts at ${sinceSlot(ms)}`))];
 			const sim = await run(
@@ -524,7 +527,7 @@ describe('an unfinished attempt', () => {
 				[{ name: 'job', startsAt: at(offset) }],
 				() => [FORECAST, FAILED],
 				{},
-				[0]
+				Array.from({ length: crashed }, () => 0)
 			);
 			checkSlot(sim);
 			checkSlotStops(sim);
@@ -534,8 +537,8 @@ describe('an unfinished attempt', () => {
 				`the job at ${sinceSlot(offset)} made no attempt, though attempt 1 started 15 min or more before and never finished`
 			);
 		});
-		console.info(`a crashed attempt: ${runs} paths`);
-		expect(runs).toBeGreaterThan(10);
+		console.info(`crashed attempts: ${runs} paths`);
+		expect(runs).toBeGreaterThan(20);
 	}, 120_000);
 });
 

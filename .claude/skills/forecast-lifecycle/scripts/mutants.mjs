@@ -2,7 +2,8 @@
 // Breaks the covered code one way at a time, runs the check that guards it, and restores the file.
 // Each line must read KILLED: the check failed with the message of the rule that mutant breaks.
 // Tests run with --silent, so the paths that known-finding tests print never count as a failure.
-// Run from the repository root: node .claude/skills/forecast-lifecycle/scripts/mutants.mjs
+// Run from the repository root: node .claude/skills/forecast-lifecycle/scripts/mutants.mjs [words]
+// With words, it runs only the mutants whose name contains them.
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -76,8 +77,14 @@ const mutants = [
 	{
 		name: 'an attempt keeps asking after 403 code 2007',
 		file: runFetch,
-		find: '\t\t\tstoppedBy = step.stop;\n\t\t\tbreak;',
-		replace: '\t\t\tstoppedBy ??= step.stop;',
+		find: "\t\t\tif (step.kind === 'stop-attempt') return step.stop;\n\t\t}\n\t\treturn null;",
+		replace: "\t\t\tif (step.kind === 'stop-attempt') stop ??= step.stop;\n\t\t}\n\t\treturn stop;",
+		also: [
+			[
+				'): Promise<AttemptStop | null> => {\n',
+				'): Promise<AttemptStop | null> => {\n\t\tlet stop: AttemptStop | null = null;\n'
+			]
+		],
 		check: slot,
 		expect: /keeps asking after 403 code 2007|moves on to the next Point after a 429/
 	},
@@ -166,7 +173,7 @@ const mutants = [
 		replace:
 			'const read = hottest.map((day) => day ?? { dailyMaxHeatIndex: 0, maxTempC: 0 });\n\tif (hottest.every((day) => day === null)) return null;',
 		check: data,
-		expect: /Provinces missing.*now[\s\S]*"nationalHeatIndex"/
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
 		name: 'the temperature card shows the highest Province temperature, not the mean',
@@ -183,6 +190,99 @@ const mutants = [
 		replace: 'reading: nationalReading(hottest) ?? nationalReading(todayHottest)\n',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'history is asked for Points whose yesterday is complete',
+		file: runFetch,
+		find: 'const complete = pointsWithCompleteHistory(db, yesterday);',
+		replace:
+			'const complete = new Set<string>([...pointsWithCompleteHistory(db, yesterday)].slice(1));',
+		check: slot,
+		expect: /whose yesterday has 24 hours already/
+	},
+	{
+		name: 'a history answer under 24 hours is kept',
+		file: runFetch,
+		find: 'if (day.length < HOURS_PER_DAY) return',
+		replace: 'if (day.length < HOURS_PER_DAY - 1) return',
+		check: slot,
+		expect: /a short or failed answer wrote|records \d+ history Points for \d+ complete answers/
+	},
+	{
+		name: 'history is asked after a quota stop',
+		file: runFetch,
+		find: '\t\tforecastStop ??\n',
+		replace: "\t\t(forecastStop === 'quota' ? null : forecastStop) ??\n",
+		check: slot,
+		expect: /asks history after 403 code 2007|keeps asking after 403 code 2007/
+	},
+	{
+		name: 'a quota stop in history makes the attempt failed',
+		file: runFetch,
+		find: '\t\t\t\tstoppedBy: forecastStop\n',
+		replace: '\t\t\t\tstoppedBy\n',
+		check: slot,
+		expect: /with \d+ of \d+ Points is failed, not (ok|partial)/
+	},
+	{
+		name: 'the expiry delete removes history too',
+		file: runFetch,
+		find: '\t\t\ttx.delete(forecastHour)\n',
+		replace:
+			'\t\t\ttx.delete(historyHour).where(not(gte(historyHour.fetchedAt, forecastCutoff(finishedAt)))).run();\n\t\t\ttx.delete(forecastHour)\n',
+		check: slot,
+		expect: /lost hours|hours of yesterday, not 24/
+	},
+	{
+		name: 'history is written in a transaction that finishes no Fetch Run',
+		file: runFetch,
+		find: '\tconst finishedAt = clock.now();\n\tconst outcome = db.transaction(',
+		replace:
+			'\tdb.transaction((tx) => {\n\t\tfor (const { point, hours } of historyFetched) {\n\t\t\ttx.insert(historyHour).values(hours.map((hour) => hourRow(point, run.startedAt, hour))).onConflictDoNothing().run();\n\t\t}\n\t});\n\tconst finishedAt = clock.now();\n\tconst outcome = db.transaction(',
+		check: readerWriter,
+		expect: /writes history_hour without finishing a Fetch Run/
+	},
+	{
+		name: 'the page reads the dashboard in several statements',
+		file: dashboard,
+		find: 'const { forecastSet, dashboard } = db.transaction((tx) => {',
+		replace: 'const { forecastSet, dashboard } = [db].map((tx) => {',
+		also: [['\t});\n\tcache.set(db, {', '\t})[0];\n\tcache.set(db, {']],
+		check: readerWriter,
+		expect: /which no committed state gives/
+	},
+	{
+		name: 'the trend comes from the Forecast Set on show when there is one',
+		file: dashboard,
+		find: 'const historyDays = historyDailyMax(db, trendDates);',
+		replace:
+			'const historyDays = forecastSet ? forecastDailyMax(db, forecastSet, trendDates) : historyDailyMax(db, trendDates);',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
+	},
+	{
+		name: 'the trend ends today instead of yesterday',
+		file: dashboard,
+		find: 'addDays(today, i - TREND_DAYS)',
+		replace: 'addDays(today, i - TREND_DAYS + 1)',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"date"/
+	},
+	{
+		name: 'a trend day with 10 Provinces lacking history has no point',
+		file: dashboard,
+		find: 'missing > MAX_MISSING_PROVINCES ? null',
+		replace: 'missing >= MAX_MISSING_PROVINCES ? null',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'a trend day with 11 Provinces lacking history keeps its point',
+		file: dashboard,
+		find: 'missing > MAX_MISSING_PROVINCES ? null',
+		replace: 'missing > MAX_MISSING_PROVINCES + 1 ? null',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
 		name: '/health calls a set stale at exactly 13 h',
@@ -244,8 +344,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 	});
 }
 
+const only = process.argv[2];
 let bad = 0;
-for (const mutant of mutants) {
+for (const mutant of mutants.filter((m) => !only || m.name.includes(only))) {
 	const original = readFileSync(mutant.file, 'utf8');
 	const edits = [[mutant.find, mutant.replace], ...(mutant.also ?? [])];
 	if (edits.some(([find]) => !original.includes(find))) {

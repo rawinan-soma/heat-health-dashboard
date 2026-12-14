@@ -10,7 +10,9 @@ import {
 	FORECAST_DAYS,
 	expectedHealth,
 	freshDb,
+	writeHistory,
 	writeSets,
+	type HistorySeed,
 	type SetSeed
 } from './data-state.ts';
 
@@ -21,6 +23,19 @@ const slots = [
 	Date.parse('2026-04-14T11:00:00Z')
 ];
 const midnight = Date.parse('2026-04-14T17:00:00Z');
+
+/**
+ * History in every state, around the trend windows of 2026-04-14 (04-09 to 04-13) and 04-15
+ * (04-10 to 04-14): 04-10 has none, 04-11 lacks 11 Provinces (no point), 04-12 lacks 10 (a
+ * point), and 04-13 and 04-14 have none
+ * until an attempt appends them, though the sets hold forecast rows for those days.
+ */
+const history: HistorySeed[] = [
+	{ date: '2026-04-08' },
+	{ date: '2026-04-09' },
+	{ date: '2026-04-11', lacks: (i) => firstEleven.has(points[i].dist_code) },
+	{ date: '2026-04-12', lacks: (i) => firstTen.has(points[i].dist_code) }
+];
 
 const firstTen = new Set(provinces.slice(0, 10).flatMap((p) => p.points.map((pt) => pt.dist_code)));
 const firstEleven = new Set(
@@ -91,7 +106,7 @@ function checkAt(
 	db: Db,
 	now: number,
 	context: string
-): { late: boolean; laterDayMissing: boolean } {
+): { late: boolean; laterDayMissing: boolean; trendDayFromForecastOnly: boolean } {
 	const shown = loadDashboard(db, () => new Date(now), FORECAST_DAYS);
 	const where = `${context}, now ${new Date(now).toISOString()}`;
 	const exact = expectedDashboard(db, now);
@@ -105,7 +120,13 @@ function checkAt(
 	if (!isDeepStrictEqual(health, expectedH)) expect(health, where).toEqual(expectedH);
 	const laterDayMissing =
 		expected.national.reading !== null && expected.forecast.some((day) => day.reading === null);
-	return { late, laterDayMissing };
+	const forecastDates = new Set(
+		db.$client.prepare('SELECT DISTINCT date_bkk FROM forecast_hour').pluck().all() as string[]
+	);
+	const trendDayFromForecastOnly = expected.trend.some(
+		(day) => day.reading === null && forecastDates.has(day.date)
+	);
+	return { late, laterDayMissing, trendDayFromForecastOnly };
 }
 
 describe('what the page and /health show', () => {
@@ -113,24 +134,28 @@ describe('what the page and /health show', () => {
 		let checks = 0;
 		let late = 0;
 		let laterDayMissing = 0;
+		let forecastOnly = 0;
 		for (const state of states()) {
 			const db = freshDb();
 			writeSets(db, seeds(state));
+			writeHistory(db, history);
 			// One connection for the whole timeline, so the cache carries over from one instant to the next.
 			for (const now of instants(state)) {
 				const seen = checkAt(db, now, label(state));
 				if (seen.late) late++;
 				if (seen.laterDayMissing) laterDayMissing++;
+				if (seen.trendDayFromForecastOnly) forecastOnly++;
 				checks++;
 			}
 			db.$client.close();
 		}
 		// `late` counts the instants of the known finding below, which this test lets pass.
 		console.info(
-			`${checks} checks over 125 data states, ${late} show a set past its expiry, ${laterDayMissing} lack a later forecast day`
+			`${checks} checks over 125 data states, ${late} show a set past its expiry, ${laterDayMissing} lack a later forecast day, ${forecastOnly} have a trend day with forecast rows and no history`
 		);
 		expect(checks).toBeGreaterThan(1000);
 		expect(laterDayMissing, 'a state where the set on show lacks a later day').toBeGreaterThan(0);
+		expect(forecastOnly, 'a trend day with forecast rows but no history').toBeGreaterThan(0);
 	}, 120_000);
 
 	// Known finding, not fixed here: setFetchedSince compares whole seconds, so a set stays on the
@@ -160,6 +185,7 @@ describe('what the page and /health show', () => {
 			const newestBefore = newestFetch(before);
 			const seeded = freshDb();
 			writeSets(seeded, seeds(before));
+			writeHistory(seeded, history);
 			const image = seeded.$client.serialize();
 			seeded.$client.close();
 			for (const { after, growth, finishedAt } of growths(before, latest)) {

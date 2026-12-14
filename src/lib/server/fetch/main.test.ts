@@ -27,8 +27,10 @@ describe('fetch entry', () => {
 		const result = await runFetchEntry({ databasePath: path, now });
 		expect(result.status).toBe(0);
 		expect(result.stderr).toBe('');
-		expect(result.requests).toBe(126);
-		expect(result.stdout).toMatch(/^fetch: run 1 attempt 1 ok, 126 points\n$/);
+		expect(result.requests).toBe(126 + 126);
+		expect(result.stdout).toMatch(
+			/^fetch: run 1 attempt 1 ok, 126 points, history of 126 points\n$/
+		);
 		expect(appTablesIn(path)).toEqual(APP_TABLES);
 		expect(fetchRuns(path)).toEqual([{ attempt: 1, status: 'ok', forecast_points: 126 }]);
 	});
@@ -37,7 +39,7 @@ describe('fetch entry', () => {
 		const path = tempDbPath();
 		const result = await runFetchEntry({ databasePath: path, now, respond: () => QUOTA_EXCEEDED });
 		expect(result.status).toBe(1);
-		expect(result.stdout).toContain('fetch: run 1 attempt 1 failed, 0 points');
+		expect(result.stdout).toContain('fetch: run 1 attempt 1 failed, 0 points, history of 0 points');
 		expect(result.stdout + result.stderr).not.toContain(FAKE_WEATHERAPI_KEY);
 		expect(fetchRuns(path)).toEqual([{ attempt: 1, status: 'failed', forecast_points: 0 }]);
 	});
@@ -53,12 +55,13 @@ describe('fetch entry', () => {
 					: { kind: 'sample' }
 		});
 		expect(result.status).toBe(0);
-		expect(result.requests).toBe(126 + 3);
+		// Narathiwat fails both its forecast and its history, so each retry asks it for both.
+		expect(result.requests).toBe(2 * (126 + 3));
 		expect(result.stdout.split('\n').filter((line) => line.startsWith('fetch: run'))).toEqual([
-			'fetch: run 1 attempt 1 partial, 125 points',
-			'fetch: run 2 attempt 2 partial, 125 points',
-			'fetch: run 3 attempt 3 partial, 125 points',
-			'fetch: run 4 attempt 4 partial, 125 points'
+			'fetch: run 1 attempt 1 partial, 125 points, history of 125 points',
+			'fetch: run 2 attempt 2 partial, 125 points, history of 0 points',
+			'fetch: run 3 attempt 3 partial, 125 points, history of 0 points',
+			'fetch: run 4 attempt 4 partial, 125 points, history of 0 points'
 		]);
 	});
 

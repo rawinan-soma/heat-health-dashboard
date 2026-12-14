@@ -4,6 +4,50 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#33](https://github.com/rawinan-soma/heat-health-dashboard/pull/33) · ปิด / closes #20 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- หน้าแรกมีกราฟแนวโน้ม National Heat Index ของ 5 วันก่อนวันนี้ เรียงจากวันเก่าไปวันใหม่
+- กราฟใช้เฉพาะข้อมูลที่วัดได้จริง (history) ไม่ใช้ค่าคาดการณ์ ค่าของแต่ละวันคิดแบบเดียวกับการ์ด National Heat Index
+- วันที่ไม่มีข้อมูล หรือมีจังหวัดที่ไม่มีข้อมูลเกิน 10 จังหวัด จะไม่มีจุดบนกราฟ และเส้นจะขาดตรงวันนั้น เกณฑ์ 10 จังหวัดเป็นเกณฑ์เดียวกับ `/health`
+- กราฟมีตารางค่าเดียวกันซ่อนไว้สำหรับโปรแกรมอ่านหน้าจอ
+- กราฟยังแสดงอยู่แม้ไม่มีชุดข้อมูลคาดการณ์เหลืออยู่
+- งานดึงข้อมูลขอข้อมูลที่วัดได้ของเมื่อวานทุกรอบ เฉพาะจุดที่ยังเก็บไม่ครบ 24 ชั่วโมงของวันนั้น คำตอบที่ไม่ครบ 24 ชั่วโมงจะถูกทิ้งและรอขอใหม่รอบถัดไป ข้อมูลที่เก็บแล้วไม่ถูกบันทึกซ้ำ
+
+Changed
+
+- สำหรับผู้ดูแลระบบ: งานดึงข้อมูลส่งคำขอไปที่ WeatherAPI มากขึ้น (ขอ history เพิ่มต่อจุดที่ยังไม่ครบ) จึงใช้โควตามากขึ้น คำขอเหล่านี้ใช้การเว้นจังหวะและการรอเมื่อเจอ 429 แบบเดียวกับคำขอคาดการณ์
+- ถ้าโควตาหมดระหว่างขอ history งานจะหยุดรอบนั้นและบันทึกเหตุไว้ในข้อผิดพลาดของรอบ แต่สถานะของรอบยังบอกผลของชุดข้อมูลคาดการณ์ตามเดิม และ history ที่ขอไม่สำเร็จไม่ทำให้ลองใหม่
+- deploy ครั้งนี้ไม่เปลี่ยนฐานข้อมูล
+
+Fixed
+
+- หน้าเว็บอ่านข้อมูลทั้งหมดในครั้งเดียว จึงไม่เกิดกรณีที่เปิดหน้าตรงจังหวะที่งานดึงข้อมูลกำลังบันทึก แล้วเห็นชุดข้อมูลที่ถูกลบไปแล้ว ทุกจังหวัดไม่มีข้อมูล และไม่มีแถบแจ้งเตือน
+
+**English**
+
+Added
+
+- The home page has a trend chart of the National Heat Index for the 5 days before today, oldest first.
+- The chart uses only recorded data (history), never forecasts. Each day's value is worked out the same way as the National Heat Index card.
+- A day with no data, or with more than 10 Provinces lacking data, has no point on the chart, and the line breaks at that day. The 10-Province limit is the same one `/health` uses.
+- A hidden table with the same values serves screen readers.
+- The chart still shows when no Forecast Set is left.
+- On every run, the fetch job asks for yesterday's recorded data, only for Points that do not yet have all 24 hours of that day. An answer with fewer than 24 hours is dropped and asked for again on the next run. Data already stored is not written twice.
+
+Changed
+
+- For operators: the fetch job now sends more requests to WeatherAPI (one extra history request per incomplete Point), so it uses more quota. These requests share the same pacing and 429 waits as forecast requests.
+- If the quota runs out while asking for history, the job stops that slot and records why in the run's error. The run status still describes the Forecast Set, and a failed history request causes no retry.
+- This deploy does not change the database.
+
+Fixed
+
+- The page now reads all its data at once. A request that lands while the fetch job is saving can no longer show a deleted set, with every Province missing and no banner.
+
 ### 2026-12-14 · [#32](https://github.com/rawinan-soma/heat-health-dashboard/pull/32) · ปิด / closes #19 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

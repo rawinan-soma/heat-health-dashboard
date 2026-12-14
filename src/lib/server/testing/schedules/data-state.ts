@@ -9,7 +9,7 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #14, #18 and #19 for what the page and /health show, written from the tickets and not
+ * The rules of #14, #18, #19 and #20 for what the page and /health show, written from the tickets and not
  * from dashboard.ts: they read the rows straight from SQLite and share no code with the read model
  * except the Heat Index formula, the reference data and the types. The rounding and the Risk Level
  * bands are written again here from GLOSSARY.md.
@@ -33,14 +33,10 @@ const TTL = DAY;
 /** The forecast days after today that every check asks the read model for. */
 export const FORECAST_DAYS = 2;
 
-type Row = {
-	point_id: string;
-	date_bkk: string;
-	fetched_at: number;
-	scheduled_slot: number;
-	temp_c: number;
-	humidity: number;
-};
+/** An hour as both tables store it. */
+type HourRow = { point_id: string; date_bkk: string; temp_c: number; humidity: number };
+
+type Row = HourRow & { fetched_at: number; scheduled_slot: number };
 
 let migrated: Buffer | undefined;
 
@@ -84,6 +80,9 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 	const today = bangkokDay(now);
 
 	const setRows = shown ? rows.filter((r) => r.scheduled_slot === shown[0]) : [];
+	const history = db.$client
+		.prepare('SELECT point_id, date_bkk, temp_c, humidity FROM history_hour')
+		.all() as HourRow[];
 	const hottestToday = hottestPerProvince(setRows, today);
 	return {
 		today,
@@ -107,6 +106,15 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 			const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + (i + 1) * DAY);
 			return { date, reading: national(hottestPerProvince(setRows, date)) };
 		}),
+		// #20: the five days before today, oldest first, from history_hour alone. A day without
+		// history, or with more than 10 Provinces missing it (the owner's rule on PR #33), has no
+		// reading, whatever forecast rows exist for it.
+		trend: Array.from({ length: 5 }, (_, i) => {
+			const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) - (5 - i) * DAY);
+			const hottest = hottestPerProvince(history, date);
+			const missing = hottest.filter((h) => h === null).length;
+			return { date, reading: missing > 10 ? null : national(hottest) };
+		}),
 		missingProvinces: hottestToday.filter((h) => h === null).length,
 		fetchFailedBanner: !shown
 	};
@@ -116,7 +124,7 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
  * For each Province, its Point with the highest Daily Max Heat Index on `date` and that Point's
  * highest temperature, or null when none of its Points has an hour that day.
  */
-function hottestPerProvince(rows: Row[], date: string) {
+function hottestPerProvince(rows: HourRow[], date: string) {
 	const dayRows = rows.filter((r) => r.date_bkk === date);
 	return provinces.map((province) => {
 		const ids = new Set(province.points.map((p) => p.dist_code));
@@ -208,9 +216,58 @@ export function setRows(seed: SetSeed) {
 	});
 }
 
+/** A day of history to seed, and which Points it lacks. */
+export type HistorySeed = { date: string; lacks?: (pointIndex: number) => boolean };
+
 /**
- * Writes the sets and a finished Fetch Run for each in one transaction. With `finishedAt` it also
- * deletes the sets expired at that instant first, as the transaction that finishes an attempt does.
+ * History rows for a day: 12:00 and 13:00 Asia/Bangkok for each Point it does not lack. The read
+ * model takes any hours there are, so two are enough. The temperature moves with the day of the
+ * month, so trend days differ from each other and from every forecast day.
+ */
+function historyRows(seed: HistorySeed) {
+	const shift = (Number(seed.date.slice(8)) % 4) - 2.5;
+	return points.flatMap((point, index) =>
+		seed.lacks?.(index)
+			? []
+			: [12, 13].map((hour) => {
+					const time = Date.parse(`${seed.date}T${hour}:00:00+07:00`);
+					return {
+						point_id: point.dist_code,
+						time_epoch: time / 1000,
+						date_bkk: seed.date,
+						fetched_at: time / 1000 + DAY / 1000,
+						temp_c: pointTempC(index) + shift + (hour - 12) / 2,
+						humidity: 65,
+						heatindex_c: 0
+					};
+				})
+	);
+}
+
+/** Writes recorded history and a finished Fetch Run, as a finishing transaction does. */
+export function writeHistory(db: Db, seeds: HistorySeed[]) {
+	const sqlite = db.$client;
+	sqlite.transaction(() => {
+		for (const seed of seeds) insertHistory(sqlite, historyRows(seed));
+		sqlite
+			.prepare(
+				"INSERT INTO fetch_run (scheduled_slot, attempt, started_at, finished_at, status) VALUES (0, 1, 0, 0, 'failed')"
+			)
+			.run();
+	})();
+}
+
+function insertHistory(sqlite: Database.Database, rows: ReturnType<typeof historyRows>) {
+	const hour = sqlite.prepare(
+		'INSERT OR IGNORE INTO history_hour (point_id, time_epoch, date_bkk, fetched_at, temp_c, humidity, heatindex_c) VALUES (@point_id, @time_epoch, @date_bkk, @fetched_at, @temp_c, @humidity, @heatindex_c)'
+	);
+	for (const row of rows) hour.run(row);
+}
+
+/**
+ * Writes the sets and a finished Fetch Run for each in one transaction. With `finishedAt` it is
+ * an attempt finishing: it also deletes the sets expired at that instant first, and appends the
+ * history of the day before each set's slot for the set's Points, as #20's attempts do.
  */
 export function writeSets(db: Db, seeds: SetSeed[], finishedAt?: number) {
 	const sqlite = db.$client;
@@ -231,6 +288,13 @@ export function writeSets(db: Db, seeds: SetSeed[], finishedAt?: number) {
 		for (const seed of seeds) {
 			const rows = setRows(seed);
 			for (const row of rows) hour.run(row);
+			if (finishedAt !== undefined) {
+				const yesterday = bangkokDay(seed.slot - DAY);
+				insertHistory(
+					sqlite,
+					historyRows({ date: yesterday, lacks: (index) => seed.fetchedAt(index) === null })
+				);
+			}
 			const started = Math.min(...rows.map((r) => r.fetched_at), seed.slot / 1000);
 			run.run(seed.slot / 1000, started, started);
 		}

@@ -2,7 +2,10 @@ import type { Dashboard } from './dashboard.ts';
 
 /** /health fails when the latest Forecast Set is older than this… */
 export const MAX_SET_AGE_MS = 13 * 60 * 60 * 1000;
-/** …or when more Provinces than this have no reading today. */
+/**
+ * …or when more Provinces than this have no reading today. A trend day with more Provinces than
+ * this lacking history has no reading either (dashboard.ts).
+ */
 export const MAX_MISSING_PROVINCES = 10;
 
 export type HealthProblem = 'no-forecast' | 'stale' | 'missing-provinces';

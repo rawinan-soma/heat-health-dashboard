@@ -15,7 +15,7 @@ import {
 	writeSets,
 	type SetSeed
 } from './data-state.ts';
-import { explore, describePath, type Choose } from './explore.ts';
+import { explore, type Choose } from './explore.ts';
 import { HOUR, MINUTE, SECOND } from './units.ts';
 import { STATE, TURN, WriterState, type AttemptPlan, type WriterJob } from './writer-protocol.ts';
 
@@ -41,11 +41,22 @@ const everyPoint = (at: number) => () => at;
 
 // The page's own statements stop here when `gate` is set; every other connection runs freely.
 let gate: { sqlite: Database.Database; before: () => void } | null = null;
+// Inside a read transaction SQLite takes its snapshot at the first read, and no later commit is
+// visible to the transaction. So the page stops before statements outside a transaction and
+// before the first read inside one; stopping elsewhere would only explore states it cannot see.
+let snapshotTaken = false;
 const statement = Object.getPrototypeOf(new Database(':memory:').prepare('SELECT 1'));
 for (const method of ['all', 'get', 'run', 'iterate'] as const) {
 	const original = statement[method];
 	statement[method] = function (this: Database.Statement, ...args: unknown[]) {
-		if (gate && this.database === gate.sqlite) gate.before();
+		if (gate && this.database === gate.sqlite) {
+			if (/^BEGIN\b/.test(this.source)) snapshotTaken = false;
+			else if (!/^(COMMIT|ROLLBACK)\b/.test(this.source)) {
+				const inTransaction = gate.sqlite.inTransaction;
+				if (!inTransaction || !snapshotTaken) gate.before();
+				if (inTransaction) snapshotTaken = true;
+			}
+		}
 		return original.apply(this, args);
 	};
 }
@@ -59,7 +70,11 @@ class Writer {
 	state: WriterState = WriterState.ready;
 	commits = 0;
 
-	constructor(job: Omit<WriterJob, 'control'>) {
+	/** `onCommit` runs after each commit of the job, before anything else reads. */
+	constructor(
+		job: Omit<WriterJob, 'control'>,
+		private onCommit: () => void
+	) {
 		thread ??= new Worker(new URL('./writer-worker.ts', import.meta.url));
 		Atomics.store(this.control, TURN, 1);
 		thread.postMessage({ ...job, control: this.control.buffer });
@@ -71,7 +86,10 @@ class Writer {
 		Atomics.store(this.control, TURN, 1);
 		Atomics.notify(this.control, TURN);
 		this.wait();
-		if (this.state === WriterState.committed) this.commits++;
+		if (this.state === WriterState.committed) {
+			this.commits++;
+			this.onCommit();
+		}
 	}
 
 	get running() {
@@ -99,7 +117,25 @@ async function scenario(choose: Choose, setup: Setup) {
 
 	const page = openDb(path);
 	const reference = drizzle(new Database(path), { schema }) as unknown as Db;
-	const writer = new Writer({ path, slot, startsAt: slot, attempts: setup.attempts });
+	// The page's cache sees new data through the count of finished Fetch Runs, so history may only
+	// be written by a transaction that finishes one.
+	const counts = reference.$client.prepare(
+		'SELECT (SELECT count(*) FROM history_hour) AS history, (SELECT count(*) FROM fetch_run WHERE status IS NOT NULL) AS finished'
+	);
+	let last = counts.get() as { history: number; finished: number };
+	let historyWrites = 0;
+	const writer = new Writer({ path, slot, startsAt: slot, attempts: setup.attempts }, () => {
+		const now = counts.get() as { history: number; finished: number };
+		if (now.history !== last.history) {
+			historyWrites++;
+			if (now.finished === last.finished) {
+				throw new Error(
+					`commit ${writer.commits} of the fetch job writes history_hour without finishing a Fetch Run`
+				);
+			}
+		}
+		last = now;
+	});
 	try {
 		for (const now of setup.requests) {
 			// The page may show what any committed state during its request gives, and nothing else.
@@ -118,6 +154,7 @@ async function scenario(choose: Choose, setup: Setup) {
 			checkShown(shown, allowed, now, writer.commits);
 		}
 		writer.finish();
+		if (historyWrites === 0) throw new Error('the fetch job never wrote history_hour');
 		// Once the job is done, a request at the last instant must show the final state: no cache
 		// may keep what an earlier request saw.
 		const last = setup.requests.at(-1)!;
@@ -166,43 +203,25 @@ describe('the page reading while the fetch job writes', () => {
 		expect(runs).toBeGreaterThan(10);
 	}, 120_000);
 
-	// Known finding, not fixed here: the page picks the set in one statement and reads its hours in
-	// the next. The set is still valid at the page's instant, but the fetch job, whose clock is a few
-	// seconds later, deletes it as expired. When that commit falls in between, the page shows the
-	// deleted set's time with every Province missing and no banner, and /health answers 503 once.
-	// When loadDashboard reads in one transaction this test fails: make it assert no path fails.
-	it('can show a deleted set with no Province (known finding)', async () => {
-		const messages = new Set<string>();
-		const result = await explore(
-			async (choose) => {
-				try {
-					await scenario(choose, {
-						before: [
-							{
-								slot: slot - 24 * HOUR,
-								fetchedAt: everyPoint(slot - 24 * HOUR + 7 * SECOND),
-								humidity: 50
-							}
-						],
-						attempts: ['all'],
-						requests: [slot + 5 * SECOND]
-					});
-				} catch (error) {
-					messages.add((error as Error).message.replace(/after \d+ commits/, 'after N commits'));
-					throw error;
-				}
-			},
-			{ collect: true }
+	// The page picks the set and reads its hours. The set is still valid at the page's instant, but
+	// the fetch job, whose clock is a few seconds later, deletes it as expired. Before #20 the page
+	// read in separate statements, and a commit in between showed the deleted set's time with every
+	// Province missing; it now reads in one transaction, so that state can never show.
+	it('shows a committed state when an attempt deletes the only set', async () => {
+		const { runs } = await explore((choose) =>
+			scenario(choose, {
+				before: [
+					{
+						slot: slot - 24 * HOUR,
+						fetchedAt: everyPoint(slot - 24 * HOUR + 7 * SECOND),
+						humidity: 50
+					}
+				],
+				attempts: ['all'],
+				requests: [slot + 5 * SECOND]
+			})
 		);
-		expect(
-			result.failures,
-			'the finding is fixed: turn this test into one that every path shows a committed state'
-		).toBeGreaterThan(0);
-		console.info(
-			`the attempt that deletes the only set: ${result.runs} paths, ${result.failures} fail; shortest:\n${describePath(result.shortest!.path, result.shortest!.error)}`
-		);
-		expect([...messages]).toEqual([
-			'at 2026-04-13T23:00:05.000Z the page shows the set fetched at 2026-04-12T23:00:07.000Z with 77 Provinces missing and the banner off, which no committed state gives (after N commits)'
-		]);
+		console.info(`the attempt that deletes the only set: ${runs} paths`);
+		expect(runs).toBeGreaterThan(2);
 	}, 120_000);
 });

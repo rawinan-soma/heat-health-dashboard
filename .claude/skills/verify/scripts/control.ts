@@ -20,12 +20,12 @@ import { points, provinces } from '../../../../src/lib/reference/index.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
 	QUOTA_EXCEEDED,
-	type FakeForecast,
+	type FakeAnswer,
 	type Respond
 } from '../../../../src/lib/server/testing/fake-weatherapi.ts';
 import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
 import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
-import { FETCH_AT, FETCHED_NOW } from '../../../../tests/e2e/database.ts';
+import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
 import {
 	expectedForecastCards,
@@ -33,8 +33,12 @@ import {
 	expectedProvinces,
 	expectedTodayCards,
 	expectedTooltip,
+	expectedTrend,
 	legendColour,
-	respond as e2eRespond
+	PARTIAL_TREND_DAY,
+	respond as e2eRespond,
+	trendRespond,
+	trendRespondLacking
 } from '../../../../tests/e2e/scenario.ts';
 
 const usage =
@@ -43,7 +47,7 @@ const usage =
   launch  [--run <id>] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>]
   doctor  --run <id>
-  drive   <page|map|tooltip|cards|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|map|tooltip|cards|trend|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -61,12 +65,16 @@ type Scenario = {
 	respond: Respond | null;
 	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
 	expectFailure?: boolean;
+	/** Launch fetches at each of these instants, in order, unless --fetch-at names one. */
+	fetchesAt?: Date[];
 	/** Values the page must show, which the map, tooltip and cards recipes check. */
 	pinned?: {
 		levels: Record<string, string>;
 		tooltip?(provCode: string): string;
 		/** The national cards, for a page showing `shown` forecast days of a set fetched with `fetched`. */
 		cards?(shown: number, fetched: number): PinnedCards;
+		/** The trend's days, oldest first, as `<date> <value or ->`. */
+		trend?: string[];
 	};
 };
 
@@ -78,7 +86,7 @@ type PinnedCards = {
 	forecast: string[];
 };
 
-const SERVER_ERROR: FakeForecast = {
+const SERVER_ERROR: FakeAnswer = {
 	kind: 'error',
 	status: 500,
 	code: 0,
@@ -88,10 +96,7 @@ const SERVER_ERROR: FakeForecast = {
 const pointAt = (at: Coordinates) => points.find((p) => p.lat === at.lat && p.lon === at.lon);
 
 /** The recorded sample for every Point, except `answer` for the Points of the given Provinces. */
-function provincesAnswer(
-	provCodes: string[],
-	answer: (nth: number) => FakeForecast | null
-): Respond {
+function provincesAnswer(provCodes: string[], answer: (nth: number) => FakeAnswer | null): Respond {
 	return (at, nth) =>
 		(provCodes.includes(pointAt(at)?.prov_code ?? '') && answer(nth)) || { kind: 'sample' };
 }
@@ -154,8 +159,10 @@ const scenarios: Record<string, Scenario> = {
 	'rate-limit-stop': {
 		description:
 			'six Bangkok khet answer HTTP 429 with Retry-After 1 on their first request, so attempt 1 stops at the sixth 429 and attempt 2 completes the set',
-		respond: (at, nth) =>
-			nth === 1 && FIRST_SIX_KHET.includes(pointAt(at)?.dist_code ?? '')
+		respond: (at, nth, endpoint) =>
+			endpoint.name === 'forecast' &&
+			nth === 1 &&
+			FIRST_SIX_KHET.includes(pointAt(at)?.dist_code ?? '')
 				? { kind: 'rate-limited', retryAfterS: 1 }
 				: { kind: 'sample' }
 	},
@@ -188,6 +195,42 @@ const scenarios: Record<string, Scenario> = {
 				return `นราธิวาส ดัชนีความร้อน ${heatIndex} °C ระดับ เตือนภัย อุณหภูมิสูงสุด ${maxTemp} °C`;
 			}
 		}
+	},
+	trend: {
+		description:
+			'fetches at 06:01 on 2026-12-09, 12-10, 12-12 and 12-13 with history warmer or cooler by the day, so the trend of 12-13 has four points and none for 12-10; 10 Provinces lack the history of 12-11, which keeps its point (tests/e2e/scenario.ts)',
+		respond: trendRespond,
+		fetchesAt: TREND_FETCHES_AT,
+		pinned: {
+			levels: {},
+			trend: expectedTrend.map((day) => `${day.date} ${day.heatIndex ?? '-'}`)
+		}
+	},
+	'trend-few': {
+		description:
+			'the trend scenario with 11 Provinces lacking the history of 12-11, more than the 10 a trend day may lack, so 12-11 has no point either',
+		respond: trendRespondLacking(11),
+		fetchesAt: TREND_FETCHES_AT,
+		pinned: {
+			levels: {},
+			trend: expectedTrend.map(
+				(day) => `${day.date} ${day.date === PARTIAL_TREND_DAY ? '-' : (day.heatIndex ?? '-')}`
+			)
+		}
+	},
+	'history-short': {
+		description:
+			'every history answer has 13 of 24 hours, so the fetch writes no history and the trend has no point',
+		respond: (_, __, endpoint) =>
+			endpoint.name === 'history' ? { kind: 'short' } : { kind: 'sample' },
+		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
+	},
+	'history-quota': {
+		description:
+			'every history answer is HTTP 403 code 2007, so the attempt stops at the first history request, stays ok for its complete Forecast Set and retries no more',
+		respond: (_, __, endpoint) =>
+			endpoint.name === 'history' ? QUOTA_EXCEEDED : { kind: 'sample' },
+		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
 	},
 	empty: { description: 'no fetch at all, as on a first deploy', respond: null }
 };
@@ -396,10 +439,16 @@ async function launch(args: string[]) {
 	};
 	writeRun(run);
 	await waitReady(run);
-	const fetched = await runFetch(run, scenario, fetchAt, fetchForecastDays);
+	const instants = (values['fetch-at'] === undefined && now && scenarios[scenario].fetchesAt) || [
+		fetchAt
+	];
+	const fetched = [];
+	for (const at of instants) fetched.push(await runFetch(run, scenario, at, fetchForecastDays));
 	console.log(JSON.stringify({ ...run, fetched, evidence: p.evidence }, null, '\t'));
-	if (fetched && (fetched.exit !== 0) !== Boolean(scenarios[scenario].expectFailure)) {
-		fail(`the fetch entry exited ${fetched.exit}, not as scenario ${scenario} expects`);
+	for (const result of fetched) {
+		if (result && (result.exit !== 0) !== Boolean(scenarios[scenario].expectFailure)) {
+			fail(`the fetch entry exited ${result.exit}, not as scenario ${scenario} expects`);
+		}
 	}
 }
 
@@ -452,11 +501,17 @@ async function doctor(args: string[]) {
 		const sqlite = new Database(paths(run.dir).db, { readonly: true });
 		const rows = sqlite
 			.prepare(
-				'SELECT id, attempt, status, forecast_points, fetched_points, scheduled_slot, started_at, error FROM fetch_run ORDER BY id'
+				'SELECT id, attempt, status, forecast_points, fetched_points, history_points, scheduled_slot, started_at, error FROM fetch_run ORDER BY id'
+			)
+			.all();
+		const history = sqlite
+			.prepare(
+				'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM history_hour GROUP BY date_bkk ORDER BY date_bkk'
 			)
 			.all();
 		sqlite.close();
 		console.log(`info fetch_run ${JSON.stringify(rows)}`);
+		console.log(`info history_hour by day ${JSON.stringify(history)}`);
 	}
 	if (!healthy) process.exit(1);
 }
@@ -591,6 +646,59 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			pinned: Boolean(expected),
 			shown,
 			mismatches
+		};
+	},
+
+	async trend({ page, run, out }) {
+		await page.goto('/');
+		const section = page.getByRole('region', { name: /แนวโน้ม 5 วันที่ผ่านมา/ });
+		const points = await section.locator('circle[data-date]').evaluateAll((nodes) =>
+			nodes.map((n) => ({
+				date: n.getAttribute('data-date'),
+				value: n.getAttribute('data-value'),
+				level: n.getAttribute('data-level')
+			}))
+		);
+		// SVG text has no innerText.
+		const svgText = async (selector: string) =>
+			(await section.locator(selector).allTextContents()).map((t) => t.trim());
+		const labels = await svgText('text.day');
+		const values = await svgText('text.value');
+		const dates = await section
+			.locator('tbody tr')
+			.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-date')));
+		const shown = dates.map((date) => {
+			const point = points.find((p) => p.date === date);
+			return `${date} ${point?.value ?? '-'}`;
+		});
+		const table = (await section.locator('tbody tr').allInnerTexts()).map((t) =>
+			t.replace(/\s+/g, ' ').trim()
+		);
+		const lines = await section.locator('path.line').count();
+		const expected = scenarios[run.scenario].pinned?.trend;
+		const mismatches: string[] = [];
+		if (expected && JSON.stringify(shown) !== JSON.stringify(expected)) {
+			mismatches.push(`trend ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
+		}
+		values.forEach((value, i) => {
+			const point = points.find((p) => p.date === dates[i]);
+			if (value !== (point?.value ?? '—')) {
+				mismatches.push(`${dates[i]} labelled ${value}, marker ${point?.value ?? 'none'}`);
+			}
+		});
+		if (labels.length !== 5) mismatches.push(`${labels.length} day labels, expected 5`);
+		await section.screenshot({ path: join(out, 'trend.png') });
+		writeFileSync(join(out, 'trend.aria.yml'), await section.ariaSnapshot());
+		return {
+			ok: mismatches.length === 0,
+			pinned: Boolean(expected),
+			points: points.length,
+			lines,
+			shown,
+			labels,
+			table,
+			mismatches,
+			detail: { points, values }
 		};
 	},
 

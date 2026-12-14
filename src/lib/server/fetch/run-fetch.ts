@@ -1,9 +1,9 @@
-import { count, countDistinct, eq, inArray, not } from 'drizzle-orm';
+import { count, countDistinct, eq, gte, inArray, not } from 'drizzle-orm';
 import { points, type Point } from '../../reference/index.ts';
-import { dateBkk } from '../bangkok-time.ts';
+import { addDays, dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
 import type { Db } from '../db/client.ts';
-import { fetchRun, forecastHour, type FetchRunStatus } from '../db/schema.ts';
+import { fetchRun, forecastHour, historyHour, type FetchRunStatus } from '../db/schema.ts';
 import { forecastCutoff, setFetchedSince } from '../forecast-set.ts';
 import {
 	attemptStatus,
@@ -13,7 +13,7 @@ import {
 	requestDelayMs,
 	type AttemptStop
 } from './policy.ts';
-import type { ForecastHour, PointAnswer, WeatherApi } from './weatherapi.ts';
+import type { WeatherHour, PointAnswer, WeatherApi } from './weatherapi.ts';
 
 export type FetchRunResult = {
 	id: number;
@@ -23,6 +23,8 @@ export type FetchRunResult = {
 	forecastPoints: number;
 	/** The Points this attempt fetched. */
 	fetchedPoints: number;
+	/** The Points whose complete history of yesterday this attempt got. */
+	historyPoints: number;
 	stoppedBy: AttemptStop | null;
 	finishedAt: Date;
 };
@@ -60,51 +62,101 @@ export async function runFetchJob(
 	}
 }
 
+/** A complete history day: every hour of one Asia/Bangkok calendar day, which has no DST. */
+const HOURS_PER_DAY = 24;
+
+type PointHours = { point: Point; hours: WeatherHour[] };
+
 /**
  * One attempt of the fetch job for a Scheduled Slot. It requests the forecast (today plus
- * `forecastDays` days) of each Point that is not yet in the slot's Forecast Set, at most 10
- * requests a second. Then, in one transaction, it deletes every expired Forecast Set, adds the hours
- * it got to the set, and records the attempt as a Fetch Run. A Point that fails is logged to
- * stdout and left for the next attempt.
+ * `forecastDays` days) of each Point that is not yet in the slot's Forecast Set, then yesterday's
+ * history of each Point whose yesterday is not yet complete in `history_hour`, at most 10
+ * requests a second in all. A history answer that lacks an hour of yesterday is dropped, for a
+ * later attempt or slot to ask again. Then, in one transaction, it deletes every expired Forecast
+ * Set, adds the forecast hours to the set and the history hours to `history_hour`, and records
+ * the attempt as a Fetch Run. A Point that fails is logged to stdout and left for the next attempt.
+ * A quota or rate-limit stop ends the attempt's requests, history included. The status describes
+ * the Forecast Set only: a quota stop in history is recorded in the error and ends the slot, but
+ * never makes the attempt failed.
  */
 export async function runFetch(deps: FetchDeps): Promise<FetchRunResult> {
 	const { db, weatherApi, clock, slot, forecastDays } = deps;
 	const run = startRun(db, slot, clock.now());
 	const inSet = pointsInSet(db, slot);
 	const pending = points.filter((point) => !inSet.has(point.dist_code));
+	const yesterday = addDays(dateBkk(slot), -1);
 
-	const fetched: { point: Point; hours: ForecastHour[] }[] = [];
-	const errors: string[] = [];
-	let stoppedBy: AttemptStop | null = null;
+	const forecastFetched: PointHours[] = [];
+	const historyFetched: PointHours[] = [];
+	const errors = { forecast: [] as string[], history: [] as string[] };
 	let rateLimitWaits = 0;
 	let lastRequestAt: Date | null = null;
-	const ask = async (point: Point): Promise<PointAnswer> => {
-		await clock.sleep(requestDelayMs(lastRequestAt, clock.now()));
-		lastRequestAt = clock.now();
-		return weatherApi.forecast(point, 1 + forecastDays);
-	};
-
-	for (const point of pending) {
-		let answer = await ask(point);
+	/** Asks until the answer is not a 429 to wait on, pacing every request of the attempt. */
+	const ask = async (request: () => Promise<PointAnswer>) => {
+		const once = async () => {
+			await clock.sleep(requestDelayMs(lastRequestAt, clock.now()));
+			lastRequestAt = clock.now();
+			return request();
+		};
+		let answer = await once();
 		let step = nextPointStep(answer, rateLimitWaits);
 		while (step.kind === 'wait-and-ask-again') {
 			await clock.sleep(step.ms);
 			rateLimitWaits++;
-			answer = await ask(point);
+			answer = await once();
 			step = nextPointStep(answer, rateLimitWaits);
 		}
-		if (answer.kind === 'forecast') {
-			fetched.push({ point, hours: answer.hours });
-			continue;
+		return { answer, step };
+	};
+	/**
+	 * Asks each Point in turn. `keep` takes the hours of an answer and names what is wrong with them,
+	 * or null. A failure is logged and left for a later attempt; a stop ends the requests.
+	 */
+	const askEach = async (
+		kind: keyof typeof errors,
+		targets: Point[],
+		request: (point: Point) => Promise<PointAnswer>,
+		label: (point: Point) => string,
+		keep: (point: Point, hours: WeatherHour[]) => string | null
+	): Promise<AttemptStop | null> => {
+		for (const point of targets) {
+			const { answer, step } = await ask(() => request(point));
+			const problem = answer.kind === 'hours' ? keep(point, answer.hours) : answer.message;
+			if (problem === null) continue;
+			const message = `${label(point)}: ${problem}`;
+			console.log(`fetch: ${message}`);
+			errors[kind].push(message);
+			if (step.kind === 'stop-attempt') return step.stop;
 		}
-		const message = `point ${point.dist_code}: ${answer.message}`;
-		console.log(`fetch: ${message}`);
-		errors.push(message);
-		if (step.kind === 'stop-attempt') {
-			stoppedBy = step.stop;
-			break;
+		return null;
+	};
+
+	const forecastStop = await askEach(
+		'forecast',
+		pending,
+		(point) => weatherApi.forecast(point, 1 + forecastDays),
+		(point) => `point ${point.dist_code}`,
+		(point, hours) => {
+			forecastFetched.push({ point, hours });
+			return null;
 		}
-	}
+	);
+	const complete = pointsWithCompleteHistory(db, yesterday);
+	const historyStop =
+		forecastStop ??
+		(await askEach(
+			'history',
+			points.filter((point) => !complete.has(point.dist_code)),
+			(point) => weatherApi.history(point, yesterday),
+			(point) => `history point ${point.dist_code} of ${yesterday}`,
+			(point, hours) => {
+				const day = hoursOf(hours, yesterday);
+				if (day.length < HOURS_PER_DAY) return `${day.length} of ${HOURS_PER_DAY} hours, dropped`;
+				historyFetched.push({ point, hours: day });
+				return null;
+			}
+		));
+	const stoppedBy = forecastStop ?? historyStop;
 
 	const finishedAt = clock.now();
 	const outcome = db.transaction(
@@ -112,9 +164,17 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult> {
 			tx.delete(forecastHour)
 				.where(inArray(forecastHour.scheduledSlot, expiredSets(tx, finishedAt)))
 				.run();
-			for (const { point, hours } of fetched) {
+			for (const { point, hours } of forecastFetched) {
 				tx.insert(forecastHour)
-					.values(hours.map((hour) => forecastRow(point, slot, run.startedAt, hour)))
+					.values(
+						hours.map((hour) => ({ ...hourRow(point, run.startedAt, hour), scheduledSlot: slot }))
+					)
+					.onConflictDoNothing()
+					.run();
+			}
+			for (const { point, hours } of historyFetched) {
+				tx.insert(historyHour)
+					.values(hours.map((hour) => hourRow(point, run.startedAt, hour)))
 					.onConflictDoNothing()
 					.run();
 			}
@@ -123,13 +183,19 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult> {
 				.from(forecastHour)
 				.where(eq(forecastHour.scheduledSlot, slot))
 				.all();
-			const status = attemptStatus({ setPoints, totalPoints: points.length, stoppedBy });
+			// The status describes the Forecast Set, so only a quota stop in the forecasts makes it failed.
+			const status = attemptStatus({
+				setPoints,
+				totalPoints: points.length,
+				stoppedBy: forecastStop
+			});
 			tx.update(fetchRun)
 				.set({
 					status,
 					finishedAt,
 					forecastPoints: setPoints,
-					fetchedPoints: fetched.length,
+					fetchedPoints: forecastFetched.length,
+					historyPoints: historyFetched.length,
 					error: errorSummary(errors, stoppedBy)
 				})
 				.where(eq(fetchRun.id, run.id))
@@ -143,16 +209,50 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult> {
 		attempt: run.attempt,
 		status: outcome.status,
 		forecastPoints: outcome.setPoints,
-		fetchedPoints: fetched.length,
+		fetchedPoints: forecastFetched.length,
+		historyPoints: historyFetched.length,
 		stoppedBy,
 		finishedAt
 	};
 }
 
-function errorSummary(errors: string[], stoppedBy: AttemptStop | null): string | null {
-	if (stoppedBy === 'quota') return `quota exceeded, attempt stopped; ${errors.at(-1)}`;
-	if (stoppedBy === 'rate-limit') return `rate limited, attempt stopped; ${errors.at(-1)}`;
-	return errors.length ? `${errors.length} points failed; first: ${errors[0]}` : null;
+function errorSummary(
+	errors: { forecast: string[]; history: string[] },
+	stoppedBy: AttemptStop | null
+): string | null {
+	const last = [...errors.forecast, ...errors.history].at(-1);
+	if (stoppedBy === 'quota') return `quota exceeded, attempt stopped; ${last}`;
+	if (stoppedBy === 'rate-limit') return `rate limited, attempt stopped; ${last}`;
+	const parts = [
+		errors.forecast.length &&
+			`${errors.forecast.length} points failed; first: ${errors.forecast[0]}`,
+		errors.history.length &&
+			`${errors.history.length} history points failed; first: ${errors.history[0]}`
+	].filter(Boolean);
+	return parts.length ? parts.join('; ') : null;
+}
+
+/** The distinct hours of `date` (Asia/Bangkok) in an answer, which may hold other days too. */
+function hoursOf(hours: WeatherHour[], date: string): WeatherHour[] {
+	const byEpoch = new Map<number, WeatherHour>();
+	for (const hour of hours) {
+		if (dateBkk(new Date(hour.timeEpoch * 1000)) === date) byEpoch.set(hour.timeEpoch, hour);
+	}
+	return [...byEpoch.values()];
+}
+
+/** The Points whose `date` holds every hour in `history_hour`. History is never asked for them again. */
+function pointsWithCompleteHistory(db: Db, date: string): Set<string> {
+	return new Set(
+		db
+			.select({ pointId: historyHour.pointId })
+			.from(historyHour)
+			.where(eq(historyHour.dateBkk, date))
+			.groupBy(historyHour.pointId)
+			.having(gte(count(), HOURS_PER_DAY))
+			.all()
+			.map((row) => row.pointId)
+	);
 }
 
 function pointsInSet(db: Db, slot: Date): Set<string> {
@@ -200,16 +300,16 @@ function startRun(db: Db, slot: Date, startedAt: Date) {
 }
 
 /**
- * An hour's `fetchedAt` is the start of the attempt that fetched it: never later than the real
- * fetch, so the hour expires no later than the terms allow.
+ * The row of an hour at a Point, without the forecast's slot. Its `fetchedAt` is the start of the
+ * attempt that fetched it: never later than the real fetch, so a forecast hour expires no later
+ * than the terms allow.
  */
-function forecastRow(point: Point, slot: Date, fetchedAt: Date, hour: ForecastHour) {
+function hourRow(point: Point, fetchedAt: Date, hour: WeatherHour) {
 	return {
 		pointId: point.dist_code,
 		timeEpoch: hour.timeEpoch,
 		dateBkk: dateBkk(new Date(hour.timeEpoch * 1000)),
 		fetchedAt,
-		scheduledSlot: slot,
 		tempC: hour.tempC,
 		humidity: hour.humidity,
 		heatindexC: hour.heatindexC

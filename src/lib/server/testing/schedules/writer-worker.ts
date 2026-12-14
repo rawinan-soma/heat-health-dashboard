@@ -11,6 +11,7 @@ import { openDb } from '../../db/client.ts';
 import { runFetchJob } from '../../fetch/run-fetch.ts';
 import type { PointAnswer, WeatherApi } from '../../fetch/weatherapi.ts';
 import { noons, pointTempC } from './data-state.ts';
+import { HOUR } from './units.ts';
 import { TURN, STATE, WriterState, type WriterJob } from './writer-protocol.ts';
 
 /** Runs one job per message, so one worker thread serves every path of a test. */
@@ -40,7 +41,7 @@ async function runJob(job: WriterJob) {
 		.pluck();
 	const hours = noons(job.slot, 2);
 	const forecast = (index: number): PointAnswer => ({
-		kind: 'forecast',
+		kind: 'hours',
 		hours: hours.map((time) => ({
 			timeEpoch: time / 1000,
 			tempC: pointTempC(index),
@@ -48,14 +49,36 @@ async function runJob(job: WriterJob) {
 			heatindexC: 0
 		}))
 	});
+	/** Whether the current attempt's plan answers the Point at `at`, and its index. */
+	const planned = (at: { lat: number; lon: number }) => {
+		const index = points.findIndex((p) => p.lat === at.lat && p.lon === at.lon);
+		const attempt = attempts.get(job.slot / 1000) as number;
+		const plan = job.attempts[Math.min(attempt, job.attempts.length) - 1];
+		return { index, answered: plan === 'all' || (plan === 'half' && index % 2 === 0) };
+	};
 	const weatherApi: WeatherApi = {
 		async forecast(at) {
-			const index = points.findIndex((p) => p.lat === at.lat && p.lon === at.lon);
-			const attempt = attempts.get(job.slot / 1000) as number;
-			const plan = job.attempts[Math.min(attempt, job.attempts.length) - 1];
-			const answered = plan === 'all' || (plan === 'half' && index % 2 === 0);
+			const { index, answered } = planned(at);
 			return answered ? forecast(index) : { kind: 'failed', message: 'HTTP 500' };
+		},
+		async history(at, date) {
+			const { index, answered } = planned(at);
+			return answered ? historyDay(index, date) : { kind: 'failed', message: 'HTTP 500' };
 		}
+	};
+
+	/** The 24 hours of `date`, a degree cooler than the Point's forecast so the two never agree. */
+	const historyDay = (index: number, date: string): PointAnswer => {
+		const midnight = Date.parse(`${date}T00:00:00+07:00`);
+		return {
+			kind: 'hours',
+			hours: Array.from({ length: 24 }, (_, hour) => ({
+				timeEpoch: (midnight + hour * HOUR) / 1000,
+				tempC: pointTempC(index) - 1,
+				humidity: 70,
+				heatindexC: 0
+			}))
+		};
 	};
 
 	handBack(WriterState.ready);

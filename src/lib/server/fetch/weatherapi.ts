@@ -4,7 +4,7 @@
  * contains that URL.
  */
 
-export type ForecastHour = {
+export type WeatherHour = {
 	timeEpoch: number;
 	tempC: number;
 	humidity: number;
@@ -14,9 +14,9 @@ export type ForecastHour = {
 
 export type Coordinates = { lat: number; lon: number };
 
-/** What WeatherAPI answered for one Point. */
+/** What WeatherAPI answered for one Point: hourly values, forecast or history by the request. */
 export type PointAnswer =
-	| { kind: 'forecast'; hours: ForecastHour[] }
+	| { kind: 'hours'; hours: WeatherHour[] }
 	/** HTTP 429, code 2012. Not counted against the quota. */
 	| { kind: 'rate-limited'; retryAfterMs: number | null; message: string }
 	/** HTTP 403, code 2007: no more data until the quota resets. */
@@ -26,6 +26,11 @@ export type PointAnswer =
 export interface WeatherApi {
 	/** The hourly forecast for `days` days starting today, as the provider counts days. */
 	forecast(at: Coordinates, days: number): Promise<PointAnswer>;
+	/**
+	 * The recorded hours of `date` (YYYY-MM-DD, Asia/Bangkok), which WeatherAPI archives from its
+	 * forecast just after midnight.
+	 */
+	history(at: Coordinates, date: string): Promise<PointAnswer>;
 }
 
 class MalformedResponse extends Error {}
@@ -40,43 +45,45 @@ export function createWeatherApi(options: {
 	fetch?: typeof globalThis.fetch;
 }): WeatherApi {
 	const { key, baseUrl, fetch = globalThis.fetch } = options;
+	const ask = async (endpoint: string, params: Record<string, string>): Promise<PointAnswer> => {
+		const url = new URL(`${baseUrl}/${endpoint}`);
+		url.search = new URLSearchParams({ key, ...params }).toString();
+		let response: Response;
+		try {
+			response = await fetch(url);
+		} catch (error) {
+			return { kind: 'failed', message: `request failed: ${networkReason(error)}` };
+		}
+		const body: unknown = await response.json().catch(() => undefined);
+		if (!response.ok) {
+			const { code, message: text } = providerError(body);
+			const message = `HTTP ${response.status}${code === null ? '' : ` code ${code}`}${text ? `: ${text}` : ''}`;
+			if (response.status === 429) {
+				return {
+					kind: 'rate-limited',
+					retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
+					message
+				};
+			}
+			if (response.status === 403 && code === 2007) return { kind: 'quota-exceeded', message };
+			return { kind: 'failed', message };
+		}
+		try {
+			return { kind: 'hours', hours: parseHours(body) };
+		} catch (error) {
+			if (error instanceof MalformedResponse) return { kind: 'failed', message: error.message };
+			throw error;
+		}
+	};
 	return {
-		async forecast(at, days) {
-			const url = new URL(`${baseUrl}/forecast.json`);
-			url.search = new URLSearchParams({
-				key,
+		forecast: (at, days) =>
+			ask('forecast.json', {
 				q: `${at.lat},${at.lon}`,
 				days: String(days),
 				aqi: 'no',
 				alerts: 'no'
-			}).toString();
-			let response: Response;
-			try {
-				response = await fetch(url);
-			} catch (error) {
-				return { kind: 'failed', message: `request failed: ${networkReason(error)}` };
-			}
-			const body: unknown = await response.json().catch(() => undefined);
-			if (!response.ok) {
-				const { code, message: text } = providerError(body);
-				const message = `HTTP ${response.status}${code === null ? '' : ` code ${code}`}${text ? `: ${text}` : ''}`;
-				if (response.status === 429) {
-					return {
-						kind: 'rate-limited',
-						retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
-						message
-					};
-				}
-				if (response.status === 403 && code === 2007) return { kind: 'quota-exceeded', message };
-				return { kind: 'failed', message };
-			}
-			try {
-				return { kind: 'forecast', hours: parseForecastHours(body) };
-			} catch (error) {
-				if (error instanceof MalformedResponse) return { kind: 'failed', message: error.message };
-				throw error;
-			}
-		}
+			}),
+		history: (at, date) => ask('history.json', { q: `${at.lat},${at.lon}`, dt: date })
 	};
 }
 
@@ -95,18 +102,19 @@ function providerError(body: unknown): { code: number | null; message: string | 
 	};
 }
 
-function parseForecastHours(body: unknown): ForecastHour[] {
+/** Forecast and history answers share one shape: `forecast.forecastday[].hour[]`. */
+function parseHours(body: unknown): WeatherHour[] {
 	const days = (body as { forecast?: { forecastday?: unknown } } | undefined)?.forecast
 		?.forecastday;
-	if (!Array.isArray(days)) throw new MalformedResponse('malformed response: no forecast days');
+	if (!Array.isArray(days)) throw new MalformedResponse('malformed response: no forecastday');
 	const hours = days.flatMap((day: { hour?: unknown }) =>
 		Array.isArray(day?.hour) ? day.hour.map(parseHour) : []
 	);
-	if (hours.length === 0) throw new MalformedResponse('malformed response: no forecast hours');
+	if (hours.length === 0) throw new MalformedResponse('malformed response: no hours');
 	return hours;
 }
 
-function parseHour(hour: Record<string, unknown>): ForecastHour {
+function parseHour(hour: Record<string, unknown>): WeatherHour {
 	const field = (name: string) => {
 		const value = hour?.[name];
 		if (typeof value !== 'number' || !Number.isFinite(value)) {

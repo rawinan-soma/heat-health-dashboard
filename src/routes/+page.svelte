@@ -2,6 +2,7 @@
 	import ForecastCards from '../lib/components/ForecastCards.svelte';
 	import NationalCards from '../lib/components/NationalCards.svelte';
 	import ProvinceMap from '../lib/components/ProvinceMap.svelte';
+	import TrendChart from '../lib/components/TrendChart.svelte';
 	import { thaiDateTime } from '../lib/thai-date.ts';
 
 	let { data } = $props();
@@ -27,6 +28,7 @@
 		<ForecastCards forecast={data.forecast} />
 	{/if}
 	<ProvinceMap provinces={data.provinces} />
+	<TrendChart trend={data.trend} />
 </main>
 
 <style>

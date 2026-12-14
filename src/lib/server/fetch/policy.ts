@@ -16,13 +16,27 @@ export const RETRY_WINDOW_MS = 60 * 60 * 1000;
 /**
  * A slot runs one attempt at a time: an attempt that has not recorded its result holds the slot
  * this long after it started, so a second job on the slot (the timer's and a manual run) neither
- * starts an attempt nor calls WeatherAPI meanwhile. It must outlast the longest real attempt: 252
- * requests (126 forecasts, 126 history) at 10 a second take about 25 s, 5 waits on 429 add at most
- * 5 min, and HTTP time adds the rest. An unfinished attempt older than this counts as crashed (its
+ * starts an attempt nor calls WeatherAPI meanwhile. It must outlast the longest real attempt,
+ * which ATTEMPT_DEADLINE_MS and REQUEST_TIMEOUT_MS bound to 11.5 min; `fetch_run` keeps whole
+ * seconds, so a lease read back from it ends up to 999 ms early. An unfinished attempt older than
+ * this counts as crashed (its
  * container was killed, say), so the next attempt may start; it still counts toward MAX_ATTEMPTS.
  * The owner chose this lease in #34.
  */
 export const ATTEMPT_LEASE_MS = 15 * 60 * 1000;
+/**
+ * A WeatherAPI request that has not answered in this long fails like any other failed request, so
+ * a hanging connection cannot hold the attempt past its lease.
+ */
+export const REQUEST_TIMEOUT_MS = 30 * 1000;
+/**
+ * An attempt asks nothing more this long after it started and leaves the rest to the next
+ * attempt. A healthy attempt takes about 25 s plus at most 5 min of waits on 429, so this never
+ * cuts one short. With the request under way (REQUEST_TIMEOUT_MS) and one 429 wait
+ * (MAX_RETRY_AFTER_MS) after it, an attempt ends within 11.5 min of its start, inside
+ * ATTEMPT_LEASE_MS.
+ */
+export const ATTEMPT_DEADLINE_MS = 10 * 60 * 1000;
 /** WeatherAPI allows 10 requests a second per account. */
 export const MIN_REQUEST_INTERVAL_MS = 100;
 /**
@@ -42,9 +56,10 @@ export const DEFAULT_RETRY_AFTER_MS = 1000;
 
 /**
  * Why an attempt stopped before it asked for every pending Point. A quota stop ends the slot: the
- * quota resets only on the 1st of the month. A rate-limit stop leaves the slot to its retries.
+ * quota resets only on the 1st of the month. A rate-limit or deadline stop leaves the slot to its
+ * retries.
  */
-export type AttemptStop = 'quota' | 'rate-limit';
+export type AttemptStop = 'quota' | 'rate-limit' | 'deadline';
 
 export type PointStep =
 	| { kind: 'store' }

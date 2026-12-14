@@ -13,8 +13,14 @@ import {
 	type Respond
 } from '../testing/fake-weatherapi.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
-import { runFetch, runFetchJob, type FetchDeps } from './run-fetch.ts';
-import { createWeatherApi, type Coordinates, type WeatherApi } from './weatherapi.ts';
+import { jobFailed, runFetch, runFetchJob, type FetchDeps } from './run-fetch.ts';
+import { nextAttemptAt } from './policy.ts';
+import {
+	createWeatherApi,
+	type Coordinates,
+	type PointAnswer,
+	type WeatherApi
+} from './weatherapi.ts';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -37,12 +43,12 @@ afterEach(async () => {
 type Asked = { endpoint: 'forecast' | 'history'; pointId: string; at: number; date?: string };
 
 /** Runs the fetch against a fake WeatherAPI on a stepped clock, recording each request's time. */
-async function setUp(db: Db, respond?: Respond) {
+async function setUp(db: Db, respond?: Respond, timeoutMs?: number) {
 	const clock = steppedClock(start);
 	const fake = await startFakeWeatherApi({ now: clock.now, respond });
 	closeFake = fake.close;
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-	const real = createWeatherApi({ key: FAKE_WEATHERAPI_KEY, baseUrl: fake.baseUrl });
+	const real = createWeatherApi({ key: FAKE_WEATHERAPI_KEY, baseUrl: fake.baseUrl, timeoutMs });
 	const asked: Asked[] = [];
 	const weatherApi: WeatherApi = {
 		forecast(at, days) {
@@ -311,7 +317,7 @@ describe('runFetch', () => {
 			kind: 'rate-limited',
 			retryAfterS: 120
 		}));
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 
 		expect(results.map((r) => [r.attempt, r.status, r.stoppedBy])).toEqual([
 			[1, 'failed', 'rate-limit'],
@@ -330,7 +336,7 @@ describe('runFetch', () => {
 			db,
 			failing(() => QUOTA_EXCEEDED, sixth)
 		);
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 
 		expect(fake.requests).toHaveLength(6);
 		expect(historyRows(db).size).toBe(0);
@@ -346,6 +352,49 @@ describe('runFetch', () => {
 		expect(run.error).toBe(
 			`quota exceeded, attempt stopped; point ${sixth.dist_code}: HTTP 403 code 2007: API key has exceeded calls per month quota.`
 		);
+	});
+
+	it('cuts off a request that hangs at its timeout and counts it as a failed Point', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, logs } = await setUp(
+			db,
+			(_, __, endpoint) => (endpoint.name === 'forecast' ? { kind: 'hang' } : QUOTA_EXCEEDED),
+			20
+		);
+		const result = await ran(deps);
+
+		expect(result).toMatchObject({ status: 'failed', forecastPoints: 0, fetchedPoints: 0 });
+		expect(logs()).toContain(`fetch: point ${points[0].dist_code}: request timed out after 20 ms`);
+		expect(logs().filter((line) => line.endsWith('request timed out after 20 ms'))).toHaveLength(
+			126
+		);
+		expect(logs().join('\n')).not.toContain(FAKE_WEATHERAPI_KEY);
+	}, 30_000);
+
+	it('asks nothing more once the attempt passes its 10-minute deadline, and leaves the rest to the retry', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, clock, logs } = await setUp(db);
+		const asked: string[] = [];
+		const slowFailure = async (at: Coordinates): Promise<PointAnswer> => {
+			asked.push(pointAt(at).dist_code);
+			await clock.sleep(6 * MINUTE);
+			return { kind: 'failed', message: 'HTTP 500' };
+		};
+		const result = await ran({
+			...deps,
+			weatherApi: { forecast: slowFailure, history: slowFailure }
+		});
+
+		expect(asked).toEqual([points[0].dist_code, points[1].dist_code]);
+		expect(result).toMatchObject({ status: 'failed', stoppedBy: 'deadline' });
+		expect(logs().at(-1)).toBe(
+			`fetch: point ${points[2].dist_code}: not asked, the attempt passed its deadline`
+		);
+		const [run] = db.select().from(fetchRun).all();
+		expect(run.error).toBe(
+			`deadline passed, attempt stopped; point ${points[1].dist_code}: HTTP 500`
+		);
+		expect(nextAttemptAt({ slot, ...result })).not.toBeNull();
 	});
 
 	it('deletes every Forecast Set whose oldest fetch is over 24 hours old, even when the attempt fails', async () => {
@@ -385,7 +434,7 @@ describe('runFetchJob', () => {
 		const db = openDb(tempDbPath());
 		const { deps, fake } = await setUp(db);
 		const lateClock = steppedClock(new Date(slot.getTime() + 90 * MINUTE));
-		const results = await runFetchJob({ ...deps, clock: lateClock });
+		const { attempts: results } = await runFetchJob({ ...deps, clock: lateClock });
 		expect(results).toEqual([]);
 		expect(fake.requests).toHaveLength(0);
 		expect(runs(db)).toEqual([]);
@@ -399,7 +448,7 @@ describe('runFetchJob', () => {
 		);
 		await runFetchJob(deps);
 		const before = fake.requests.length;
-		const results = await runFetchJob({ ...deps, clock: steppedClock(start) });
+		const { attempts: results } = await runFetchJob({ ...deps, clock: steppedClock(start) });
 		expect(results).toEqual([]);
 		expect(fake.requests).toHaveLength(before);
 		expect(runs(db)).toHaveLength(4);
@@ -411,7 +460,7 @@ describe('runFetchJob', () => {
 			db,
 			failing((nth) => (nth <= 2 ? SERVER_ERROR : null), PHITSANULOK)
 		);
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 
 		expect(results.map((r) => [r.attempt, r.status, r.forecastPoints, r.fetchedPoints])).toEqual([
 			[1, 'partial', 125, 125],
@@ -429,7 +478,7 @@ describe('runFetchJob', () => {
 			db,
 			failing(() => SERVER_ERROR, PHITSANULOK)
 		);
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 
 		expect(results.map((r) => [r.attempt, r.status])).toEqual([
 			[1, 'partial'],
@@ -452,14 +501,14 @@ describe('runFetchJob', () => {
 			db,
 			failing((nth) => (nth === 1 ? { kind: 'malformed' } : null), PHITSANULOK)
 		);
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 		expect(results.map((r) => r.status)).toEqual(['partial', 'ok']);
 	});
 
 	it('retries an attempt that got nothing and stops at once when the set is complete', async () => {
 		const db = openDb(tempDbPath());
 		const { deps } = await setUp(db, (_, nth) => (nth === 1 ? SERVER_ERROR : { kind: 'sample' }));
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 		expect(results.map((r) => [r.status, r.forecastPoints])).toEqual([
 			['failed', 0],
 			['ok', 126]
@@ -488,7 +537,7 @@ describe('runFetchJob', () => {
 			failing(() => SERVER_ERROR, PHITSANULOK)
 		);
 		const other = openDb(path);
-		const [timer, manual] = await Promise.all([
+		const [{ attempts: timer }, { attempts: manual }] = await Promise.all([
 			runFetchJob(deps),
 			runFetchJob({ ...deps, db: other, clock: steppedClock(start) })
 		]);
@@ -515,7 +564,7 @@ describe('runFetchJob', () => {
 				.run();
 
 		crashedAt(15 * MINUTE - 1000);
-		expect(await runFetchJob({ ...deps, clock: steppedClock(late) })).toEqual([]);
+		expect((await runFetchJob({ ...deps, clock: steppedClock(late) })).attempts).toEqual([]);
 		expect(fake.requests).toHaveLength(0);
 		expect(logs()).toEqual([
 			'fetch: no attempt for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T11:20:00.000Z: attempt 1, started at 2026-12-13T11:05:01.000Z, has not finished'
@@ -523,12 +572,38 @@ describe('runFetchJob', () => {
 
 		db.delete(fetchRun).run();
 		crashedAt(15 * MINUTE);
-		const results = await runFetchJob({ ...deps, clock: steppedClock(late) });
+		const { attempts: results } = await runFetchJob({ ...deps, clock: steppedClock(late) });
 		expect(results.map((r) => [r.attempt, r.status])).toEqual([[2, 'ok']]);
 		expect(runs(db).map((r) => [r.attempt, r.status])).toEqual([
 			[1, null],
 			[2, 'ok']
 		]);
+	});
+
+	it('does not fail a job that the slot turned away after a failed attempt of its own', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, logs } = await setUp(db, () => SERVER_ERROR);
+		const timer = steppedClock(start);
+		// While the job waits for its retry, another job's attempt starts and is still running.
+		const clock = {
+			now: timer.now,
+			sleep: async (ms: number) => {
+				if (ms >= 15 * MINUTE) {
+					const retryAt = timer.now().getTime() + ms;
+					db.insert(fetchRun)
+						.values({ scheduledSlot: slot, attempt: 2, startedAt: new Date(retryAt - MINUTE) })
+						.run();
+				}
+				await timer.sleep(ms);
+			}
+		};
+		const job = await runFetchJob({ ...deps, clock });
+
+		expect(job.attempts.map((r) => r.status)).toEqual(['failed']);
+		expect(job.refused).toMatchObject({ refused: 'busy', attempt: 2 });
+		expect(logs().at(-1)).toMatch(/: attempt 2, started at .*, has not finished$/);
+		expect(jobFailed(job)).toBe(false);
+		expect(jobFailed({ ...job, refused: null })).toBe(true);
 	});
 
 	it('counts an unfinished attempt toward the four, even after its lease', async () => {
@@ -548,7 +623,7 @@ describe('runFetchJob', () => {
 			refused: 'no-attempt-left',
 			at: new Date(slot.getTime() + 30 * MINUTE)
 		});
-		expect(await runFetchJob({ ...deps, clock: late })).toEqual([]);
+		expect((await runFetchJob({ ...deps, clock: late })).attempts).toEqual([]);
 		expect(fake.requests).toHaveLength(0);
 		expect(logs()).toEqual([
 			'fetch: no attempt left for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T11:30:00.000Z: it had 4 attempts'
@@ -618,7 +693,7 @@ describe('runFetch history of yesterday', () => {
 		);
 		// The 06:00 slot of the same day, whose yesterday is the 18:00 slot's yesterday too.
 		const morning = new Date(slot.getTime() - 12 * HOUR);
-		const results = await runFetchJob({
+		const { attempts: results } = await runFetchJob({
 			...deps,
 			slot: morning,
 			clock: steppedClock(new Date(morning.getTime() + 2 * MINUTE))
@@ -648,7 +723,7 @@ describe('runFetch history of yesterday', () => {
 					: SERVER_ERROR
 				: { kind: 'sample' }
 		);
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 
 		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([
 			['partial', 125],
@@ -695,7 +770,7 @@ describe('runFetch history of yesterday', () => {
 		const { deps, logs } = await setUp(db, (at) =>
 			pointAt(at) === CHIANG_MAI ? SERVER_ERROR : { kind: 'sample' }
 		);
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([
 			['partial', 125],
 			['partial', 0],
@@ -718,7 +793,7 @@ describe('runFetch history of yesterday', () => {
 			db,
 			failingHistory(() => SERVER_ERROR, CHIANG_MAI)
 		);
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 		expect(results.map((r) => [r.status, r.forecastPoints, r.historyPoints])).toEqual([
 			['ok', 126, 125]
 		]);
@@ -731,7 +806,7 @@ describe('runFetch history of yesterday', () => {
 			db,
 			failingHistory(() => QUOTA_EXCEEDED, sixth)
 		);
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 
 		expect(forecastRequests(fake)).toHaveLength(126);
 		expect(historyRequests(fake)).toHaveLength(6);
@@ -757,7 +832,7 @@ describe('runFetch history of yesterday', () => {
 			if (endpoint.name === 'history' && pointAt(at) === second) return QUOTA_EXCEEDED;
 			return { kind: 'sample' };
 		});
-		const results = await runFetchJob(deps);
+		const { attempts: results } = await runFetchJob(deps);
 
 		expect(results.map((r) => [r.attempt, r.status, r.forecastPoints, r.stoppedBy])).toEqual([
 			[1, 'partial', 125, 'quota']

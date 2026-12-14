@@ -8,6 +8,7 @@ import { forecastCutoff, setFetchedSince } from '../forecast-set.ts';
 import {
 	attemptStatus,
 	nextAttemptAt,
+	ATTEMPT_DEADLINE_MS,
 	MAX_ATTEMPTS,
 	nextAttempt,
 	nextPointStep,
@@ -44,31 +45,42 @@ export type FetchDeps = {
  * quota stops it, or the retries run out (see nextAttemptAt), waiting on the clock in between.
  * It stops without calling WeatherAPI when the slot refuses an attempt (see nextAttempt): no
  * attempt left, outside the hour, or another job's attempt still running. It logs the refusal in
- * one line, and returns an empty list when it made no attempt. `onAttempt` sees each attempt as it
- * ends.
+ * one line. It returns its attempts, none when the slot refused the first, and the refusal that
+ * ended it, if one did. `onAttempt` sees each attempt as it ends.
  */
 export async function runFetchJob(
 	deps: FetchDeps,
 	onAttempt: (result: FetchRunResult) => void = () => {}
-): Promise<FetchRunResult[]> {
+): Promise<FetchJob> {
 	const { slot, clock } = deps;
-	const results: FetchRunResult[] = [];
+	const attempts: FetchRunResult[] = [];
 	for (;;) {
 		const outcome = await runFetch(deps);
 		if ('refused' in outcome) {
 			console.log(refusalLine(slot, outcome));
-			return results;
+			return { attempts, refused: outcome };
 		}
-		results.push(outcome);
+		attempts.push(outcome);
 		onAttempt(outcome);
 		const next = nextAttemptAt({ slot, ...outcome });
-		if (next === null) return results;
+		if (next === null) return { attempts, refused: null };
 		await clock.sleep(next.getTime() - clock.now().getTime());
 	}
 }
 
 /** A refused attempt, with the instant the slot refused it. */
 export type Refused = AttemptRefusal & { at: Date };
+
+export type FetchJob = { attempts: FetchRunResult[]; refused: Refused | null };
+
+/**
+ * Whether the fetch entry exits 1: only a job that ran the slot's last attempt reports it, when
+ * that attempt failed. A job that the slot turned away exits 0 even after a failed attempt of its
+ * own, because another job's attempt is running or has the slot's result (the owner's rule on #39).
+ */
+export function jobFailed(job: FetchJob): boolean {
+	return job.refused === null && job.attempts.at(-1)?.status === 'failed';
+}
 
 function refusalLine(slot: Date, refusal: Refused): string {
 	const when = `the slot ${slot.toISOString()} at ${refusal.at.toISOString()}`;
@@ -96,7 +108,7 @@ type PointHours = { point: Point; hours: WeatherHour[] };
  * later attempt or slot to ask again. Then, in one transaction, it deletes every expired Forecast
  * Set, adds the forecast hours to the set and the history hours to `history_hour`, and records
  * the attempt as a Fetch Run. A Point that fails is logged to stdout and left for the next attempt.
- * A quota or rate-limit stop ends the attempt's requests, history included. The status describes
+ * A request that hangs fails after REQUEST_TIMEOUT_MS. A quota, rate-limit or deadline stop (ATTEMPT_DEADLINE_MS after the attempt started) ends the attempt's requests, history included. The status describes
  * the Forecast Set only: a quota stop in history is recorded in the error and ends the slot, but
  * never makes the attempt failed.
  */
@@ -113,19 +125,26 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | Refuse
 	const errors = { forecast: [] as string[], history: [] as string[] };
 	let rateLimitWaits = 0;
 	let lastRequestAt: Date | null = null;
-	/** Asks until the answer is not a 429 to wait on, pacing every request of the attempt. */
+	const deadline = run.startedAt.getTime() + ATTEMPT_DEADLINE_MS;
+	/**
+	 * Asks until the answer is not a 429 to wait on, pacing every request of the attempt. Returns
+	 * null, asking nothing, once the attempt's deadline has passed.
+	 */
 	const ask = async (request: () => Promise<PointAnswer>) => {
 		const once = async () => {
 			await clock.sleep(requestDelayMs(lastRequestAt, clock.now()));
+			if (clock.now().getTime() >= deadline) return null;
 			lastRequestAt = clock.now();
 			return request();
 		};
 		let answer = await once();
+		if (answer === null) return null;
 		let step = nextPointStep(answer, rateLimitWaits);
 		while (step.kind === 'wait-and-ask-again') {
 			await clock.sleep(step.ms);
 			rateLimitWaits++;
 			answer = await once();
+			if (answer === null) return null;
 			step = nextPointStep(answer, rateLimitWaits);
 		}
 		return { answer, step };
@@ -142,7 +161,12 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | Refuse
 		keep: (point: Point, hours: WeatherHour[]) => string | null
 	): Promise<AttemptStop | null> => {
 		for (const point of targets) {
-			const { answer, step } = await ask(() => request(point));
+			const asked = await ask(() => request(point));
+			if (asked === null) {
+				console.log(`fetch: ${label(point)}: not asked, the attempt passed its deadline`);
+				return 'deadline';
+			}
+			const { answer, step } = asked;
 			const problem = answer.kind === 'hours' ? keep(point, answer.hours) : answer.message;
 			if (problem === null) continue;
 			const message = `${label(point)}: ${problem}`;
@@ -245,6 +269,9 @@ function errorSummary(
 	const last = [...errors.forecast, ...errors.history].at(-1);
 	if (stoppedBy === 'quota') return `quota exceeded, attempt stopped; ${last}`;
 	if (stoppedBy === 'rate-limit') return `rate limited, attempt stopped; ${last}`;
+	if (stoppedBy === 'deadline') {
+		return `deadline passed, attempt stopped${last === undefined ? '' : `; ${last}`}`;
+	}
 	const parts = [
 		errors.forecast.length &&
 			`${errors.forecast.length} points failed; first: ${errors.forecast[0]}`,

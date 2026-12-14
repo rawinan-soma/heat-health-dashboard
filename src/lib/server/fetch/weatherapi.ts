@@ -4,6 +4,8 @@
  * contains that URL.
  */
 
+import { REQUEST_TIMEOUT_MS } from './policy.ts';
+
 export type WeatherHour = {
 	timeEpoch: number;
 	tempC: number;
@@ -43,18 +45,27 @@ export function createWeatherApi(options: {
 	key: string;
 	baseUrl: string;
 	fetch?: typeof globalThis.fetch;
+	timeoutMs?: number;
 }): WeatherApi {
-	const { key, baseUrl, fetch = globalThis.fetch } = options;
+	const { key, baseUrl, fetch = globalThis.fetch, timeoutMs = REQUEST_TIMEOUT_MS } = options;
+	const timedOut = { kind: 'failed', message: `request timed out after ${timeoutMs} ms` } as const;
 	const ask = async (endpoint: string, params: Record<string, string>): Promise<PointAnswer> => {
 		const url = new URL(`${baseUrl}/${endpoint}`);
 		url.search = new URLSearchParams({ key, ...params }).toString();
+		const signal = AbortSignal.timeout(timeoutMs);
 		let response: Response;
 		try {
-			response = await fetch(url);
+			response = await fetch(url, { signal });
 		} catch (error) {
+			if (signal.aborted) return timedOut;
 			return { kind: 'failed', message: `request failed: ${networkReason(error)}` };
 		}
-		const body: unknown = await response.json().catch(() => undefined);
+		let bodyTimedOut = false;
+		const body: unknown = await response.json().catch(() => {
+			bodyTimedOut = signal.aborted;
+			return undefined;
+		});
+		if (bodyTimedOut) return timedOut;
 		if (!response.ok) {
 			const { code, message: text } = providerError(body);
 			const message = `HTTP ${response.status}${code === null ? '' : ` code ${code}`}${text ? `: ${text}` : ''}`;

@@ -16,6 +16,8 @@ const runFetch = 'src/lib/server/fetch/run-fetch.ts';
 const forecastSet = 'src/lib/server/forecast-set.ts';
 const dashboard = 'src/lib/server/dashboard.ts';
 const health = 'src/lib/server/health.ts';
+const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
+const runFetchTest = 'src/lib/server/fetch/run-fetch.test.ts';
 
 const mutants = [
 	{
@@ -146,6 +148,22 @@ const mutants = [
 		check: slot,
 		expect:
 			/more than 4|asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
+	},
+	{
+		name: 'an attempt keeps asking past its deadline',
+		file: runFetch,
+		find: 'if (clock.now().getTime() >= deadline) return null;',
+		replace: '',
+		check: runFetchTest,
+		expect: /FAIL .*asks nothing more once the attempt passes its 10-minute deadline/
+	},
+	{
+		name: 'a WeatherAPI request has no timeout',
+		file: weatherapi,
+		find: 'response = await fetch(url, { signal });',
+		replace: 'response = await fetch(url);',
+		check: runFetchTest,
+		expect: /FAIL .*cuts off a request that hangs at its timeout/
 	},
 	{
 		name: 'an attempt keeps asking after 403 code 2007',

@@ -4,11 +4,11 @@
 
 ## Unreleased
 
-## heat-health-dashboard เวอร์ชันแรก / first version · 2026-12-14 · [#44](https://github.com/rawinan-soma/heat-health-dashboard/pull/44) · ปิด / closes #14
+## heat-health-dashboard เวอร์ชัน 1.0.0 / version 1.0.0 · 2026-12-14 · [#44](https://github.com/rawinan-soma/heat-health-dashboard/pull/44) · ปิด / closes #14
 
 **ภาษาไทย**
 
-- เวอร์ชันแรกของ Heat Health Dashboard ตาม spec #14: หน้าเว็บสาธารณะภาษาไทยหน้าเดียว ไม่ต้องล็อกอิน บอกระดับความเสี่ยงต่อสุขภาพจากความร้อนของวันนี้ทั้ง 77 จังหวัด ตามเกณฑ์ดัชนีความร้อนของกรมอนามัย
+- เวอร์ชัน 1.0.0 ของ Heat Health Dashboard ตาม spec #14: หน้าเว็บสาธารณะภาษาไทยหน้าเดียว ไม่ต้องล็อกอิน บอกระดับความเสี่ยงต่อสุขภาพจากความร้อนของวันนี้ทั้ง 77 จังหวัด ตามเกณฑ์ดัชนีความร้อนของกรมอนามัย
 - หน้าเว็บมีแผนที่ระบายสีตามระดับ การ์ดค่าระดับประเทศของวันนี้ คาดการณ์อีก 2 วัน แนวโน้มย้อนหลัง 5 วัน รายชื่อจังหวัดระดับอันตรายและอันตรายมาก ตารางคำแนะนำของกรมอนามัย และ "กรณีฉุกเฉิน โทร 1669"
 - งานดึงข้อมูลดึงพยากรณ์รายชั่วโมงของ 126 Point จาก WeatherAPI วันละ 2 รอบ (06:00 และ 18:00 น.) แล้วคำนวณ Heat Index เองด้วยสูตร NWS ลองใหม่เมื่อได้ข้อมูลไม่ครบ และลบพยากรณ์ที่อายุเกิน 24 ชั่วโมง
 - เมื่อไม่มีข้อมูลที่ใช้ได้ หน้าเว็บบอกตรง ๆ และ `/health` ตอบ 503 ให้ UptimeRobot แจ้งผู้ดูแล
@@ -17,7 +17,7 @@
 
 **English**
 
-- The first version of the Heat Health Dashboard, as spec #14 describes: one public Thai web page, with no login, that shows today's heat-health Risk Level of all 77 Provinces by the Department of Health heat index criteria.
+- Version 1.0.0 of the Heat Health Dashboard, as spec #14 describes: one public Thai web page, with no login, that shows today's heat-health Risk Level of all 77 Provinces by the Department of Health heat index criteria.
 - The page has a map coloured by level, national cards for today, a forecast for the next 2 days, a 5-day trend, the lists of Provinces at อันตราย and อันตรายมาก, the Department of Health advice table, and "กรณีฉุกเฉิน โทร 1669".
 - The fetch job pulls the hourly forecast of 126 Points from WeatherAPI twice a day (06:00 and 18:00) and works out the Heat Index itself with the NWS formula. It retries when data is missing, and deletes forecasts older than 24 hours.
 - When no usable data is left, the page says so plainly, and `/health` answers 503 so UptimeRobot alerts the operator.

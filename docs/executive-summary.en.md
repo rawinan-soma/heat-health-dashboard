@@ -5,7 +5,7 @@
 | **Prepared for** | The project owner and the producing division named on the page |
 | **Prepared by** | Document-writer (AI agent), from the finished system on the `dev` branch |
 | **Date** | 2026-12-14 |
-| **Version** | First version of the system |
+| **Version** | Version 1.0.0 of the system |
 | **Full documentation** | Product and technical specifications in `docs/specs/`, operator runbook in `docs/runbook.md`, change history in `CHANGELOG.md` |
 
 ---
@@ -15,7 +15,7 @@
 The Heat Health Dashboard is a free, public web page in Thai that shows how dangerous today's heat is for health in each of Thailand's 77 Provinces.
 It uses the Department of Health's heat index levels, so the warning on the page matches the Department's advice.
 Anyone can open it on a computer or a phone, with no login.
-The first version is built and tested. It is not yet running on the real server.
+Version 1.0.0 is built and tested. It is not yet running on the real server.
 
 ## 2. Problem and Need
 
@@ -71,7 +71,7 @@ The page collects no personal data and has no login.
 
 | Milestone | Target date |
 |---|---|
-| First version built and tested | 2026-12 (done) |
+| Version 1.0.0 built and tested | 2026-12 (done) |
 | Final review and approval to release | Not yet set |
 | First install on the real server | Not yet set |
 
@@ -92,6 +92,6 @@ The page collects no personal data and has no login.
 
 ## 10. Current Status and Next Steps
 
-All planned work for the first version is finished and tested, and is waiting for approval to merge into the main version.
+All planned work for version 1.0.0 is finished and tested, and is waiting for approval to merge into the main version.
 After the merge, an operator installs it on the server by following the runbook, then runs the release checklist.
 The next decision is the approval of that merge.

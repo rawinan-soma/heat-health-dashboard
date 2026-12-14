@@ -4,6 +4,28 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#40](https://github.com/rawinan-soma/heat-health-dashboard/pull/40) · ปิด / closes #35 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Fixed
+
+- ชุดพยากรณ์ที่หมดอายุแล้ว (ครบ 24 ชั่วโมงหลังดึงจาก WeatherAPI) ไม่แสดงบนหน้าเว็บอีกต่อไป แม้เพียง 1 มิลลิวินาทีหลังหมดอายุ ก่อนหน้านี้ยังแสดงต่อได้นานสูงสุดเกือบ 1 วินาที ซึ่งเกินเวลาที่เงื่อนไขของ WeatherAPI อนุญาต
+- ณ เวลาหมดอายุพอดี ชุดพยากรณ์ยังแสดงอยู่ตามกติกาเดิม
+- `/health` ใช้กติกาเดียวกัน เมื่อไม่มีชุดพยากรณ์ที่ยังไม่หมดอายุเหลืออยู่ จะรายงาน `no-forecast` ตั้งแต่ 1 มิลลิวินาทีหลังหมดอายุ
+- งานดึงข้อมูลตัดสินว่าชุดไหนหมดอายุตามกติกาเดียวกับหน้าเว็บ การดึงข้อมูลที่จบหลังเวลาหมดอายุแม้ 1 มิลลิวินาที จึงลบชุดนั้นทิ้ง ไม่ปล่อยค้างไว้อีก
+- ไม่เปลี่ยนฐานข้อมูลและไม่มี migration ผู้ดูแลระบบไม่ต้องทำอะไรเพิ่ม
+
+**English**
+
+Fixed
+
+- An expired forecast set (24 hours after it was fetched from WeatherAPI) no longer shows on the page, even 1 ms after it expires. Before, it could still show for up to almost 1 second, longer than WeatherAPI's terms allow.
+- At the exact moment it expires, the set still shows, as before.
+- `/health` follows the same rule. When no unexpired set is left, it reports `no-forecast` from 1 ms after expiry.
+- The fetch job decides which sets have expired by the same rule as the page. An attempt that finishes even 1 ms after a set expires now deletes it instead of keeping it.
+- No database change and no migration. Operators have nothing to do.
+
 ### 2026-12-14 · [#39](https://github.com/rawinan-soma/heat-health-dashboard/pull/39) · ปิด / closes #34 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

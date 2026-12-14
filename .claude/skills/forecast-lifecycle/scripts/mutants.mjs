@@ -212,6 +212,23 @@ const mutants = [
 		expect: /AssertionError: .*now/
 	},
 	{
+		name: 'the read model shows a set up to 999 ms past its expiry',
+		file: forecastSet,
+		find: 'Math.ceil(instant.getTime() / 1000)',
+		replace: 'Math.floor(instant.getTime() / 1000)',
+		check: data,
+		expect: /the set shows only up to its expiry/
+	},
+	{
+		name: 'the expiry delete keeps a set up to 999 ms past its expiry',
+		file: runFetch,
+		find: '.having(not(setFetchedSince(forecastCutoff(now))));',
+		replace:
+			'.having(not(setFetchedSince(new Date(Math.floor(forecastCutoff(now).getTime() / 1000) * 1000))));',
+		check: slot,
+		expect: /left the set of .*, expired since slot \+ 0 min(?! \d)/
+	},
+	{
 		name: 'a retry makes the set as new as its newest fetch',
 		file: forecastSet,
 		find: 'fetchedAt: min(forecastHour.fetchedAt)',

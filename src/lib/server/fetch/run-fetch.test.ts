@@ -43,8 +43,12 @@ afterEach(async () => {
 type Asked = { endpoint: 'forecast' | 'history'; pointId: string; at: number; date?: string };
 
 /** Runs the fetch against a fake WeatherAPI on a stepped clock, recording each request's time. */
-async function setUp(db: Db, respond?: Respond, timeoutMs?: number) {
-	const clock = steppedClock(start);
+async function setUp(
+	db: Db,
+	respond?: Respond,
+	{ timeoutMs, startsAt = start }: { timeoutMs?: number; startsAt?: Date } = {}
+) {
+	const clock = steppedClock(startsAt);
 	const fake = await startFakeWeatherApi({ now: clock.now, respond });
 	closeFake = fake.close;
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -359,7 +363,7 @@ describe('runFetch', () => {
 		const { deps, logs } = await setUp(
 			db,
 			(_, __, endpoint) => (endpoint.name === 'forecast' ? { kind: 'hang' } : QUOTA_EXCEEDED),
-			20
+			{ timeoutMs: 20 }
 		);
 		const result = await ran(deps);
 
@@ -426,6 +430,36 @@ describe('runFetch', () => {
 		expect(db.select({ pointId: forecastHour.pointId }).from(forecastHour).all()).toEqual([
 			{ pointId: '1002' }
 		]);
+	});
+
+	it('deletes a Forecast Set when the attempt finishes 1 ms after its expiry', async () => {
+		const timing = await setUp(openDb(tempDbPath()), () => SERVER_ERROR);
+		await ran(timing.deps);
+		const duration = timing.clock.now().getTime() - start.getTime();
+		await closeFake?.();
+
+		const fetchedAt = new Date(start.getTime() - 24 * HOUR + MINUTE);
+		const finishedAt = fetchedAt.getTime() + 24 * HOUR + 1;
+		const db = openDb(tempDbPath());
+		db.insert(forecastHour)
+			.values({
+				pointId: '1001',
+				timeEpoch: fetchedAt.getTime() / 1000,
+				dateBkk: '2026-12-12',
+				fetchedAt,
+				scheduledSlot: new Date(fetchedAt.getTime() - 5 * MINUTE),
+				tempC: 30,
+				humidity: 60,
+				heatindexC: 33
+			})
+			.run();
+		const { deps, clock } = await setUp(db, () => SERVER_ERROR, {
+			startsAt: new Date(finishedAt - duration)
+		});
+		await ran(deps);
+
+		expect(clock.now().getTime()).toBe(finishedAt);
+		expect(db.select().from(forecastHour).all()).toEqual([]);
 	});
 });
 

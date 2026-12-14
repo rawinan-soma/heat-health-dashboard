@@ -61,11 +61,8 @@ export function freshDb(from?: Buffer): Db {
 /** The Asia/Bangkok day of an instant. Thailand keeps UTC+7 all year. */
 export const bangkokDay = (ms: number) => new Date(ms + 7 * HOUR).toISOString().slice(0, 10);
 
-/**
- * What the page must show at `now` for the rows in `db`. `graceMs` lets a set show that much past
- * its expiry: only the check of the known sub-second finding passes it.
- */
-export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
+/** What the page must show at `now` for the rows in `db`. */
+export function expectedDashboard(db: Db, now: number): Dashboard {
 	const rows = db.$client
 		.prepare(
 			'SELECT point_id, date_bkk, fetched_at, scheduled_slot, temp_c, humidity FROM forecast_hour'
@@ -80,7 +77,7 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 			Math.min(oldest.get(row.scheduled_slot) ?? Infinity, row.fetched_at)
 		);
 	}
-	const showable = [...oldest].filter(([, fetched]) => now <= fetched * 1000 + TTL + graceMs);
+	const showable = [...oldest].filter(([, fetched]) => now <= fetched * 1000 + TTL);
 	const shown = showable.sort(([a], [b]) => b - a)[0];
 	const today = bangkokDay(now);
 

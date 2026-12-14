@@ -13,6 +13,16 @@ export const MAX_ATTEMPTS = 4;
 export const RETRY_INTERVAL_MS = 15 * 60 * 1000;
 /** Every attempt of a slot starts within the hour after the slot. */
 export const RETRY_WINDOW_MS = 60 * 60 * 1000;
+/**
+ * A slot runs one attempt at a time: an attempt that has not recorded its result holds the slot
+ * this long after it started, so a second job on the slot (the timer's and a manual run) neither
+ * starts an attempt nor calls WeatherAPI meanwhile. It must outlast the longest real attempt: 252
+ * requests (126 forecasts, 126 history) at 10 a second take about 25 s, 5 waits on 429 add at most
+ * 5 min, and HTTP time adds the rest. An unfinished attempt older than this counts as crashed (its
+ * container was killed, say), so the next attempt may start; it still counts toward MAX_ATTEMPTS.
+ * The owner chose this lease in #34.
+ */
+export const ATTEMPT_LEASE_MS = 15 * 60 * 1000;
 /** WeatherAPI allows 10 requests a second per account. */
 export const MIN_REQUEST_INTERVAL_MS = 100;
 /**
@@ -94,9 +104,42 @@ export function mayStartAttempt(next: { slot: Date; attempt: number; at: Date })
 	return next.attempt <= MAX_ATTEMPTS && sinceSlot >= 0 && sinceSlot < RETRY_WINDOW_MS;
 }
 
+/** An attempt of a slot as the `fetch_run` table holds it: unfinished until it records a status. */
+export type SlotAttempt = { attempt: number; startedAt: Date; finished: boolean };
+
+export type AttemptRefusal =
+	| { refused: 'outside-window' }
+	| { refused: 'no-attempt-left' }
+	| { refused: 'busy'; attempt: number; startedAt: Date };
+
+/**
+ * Why the slot's next attempt may not start at `at`, given every attempt the slot has had, or null
+ * when it may: it must be one of the four (an unfinished attempt counts too), start within the
+ * hour after the slot (see mayStartAttempt), and find no other attempt holding the lease.
+ */
+export function refuseAttempt(
+	slot: Date,
+	attempts: readonly SlotAttempt[],
+	at: Date
+): AttemptRefusal | null {
+	const attempt = attempts.length + 1;
+	if (!mayStartAttempt({ slot, attempt, at })) {
+		return { refused: attempt > MAX_ATTEMPTS ? 'no-attempt-left' : 'outside-window' };
+	}
+	const running = attempts.find((a) => !a.finished && holdsLease(a.startedAt, at));
+	if (!running) return null;
+	return { refused: 'busy', attempt: running.attempt, startedAt: running.startedAt };
+}
+
+/** Whether an unfinished attempt that started at `startedAt` still holds its slot at `at`. */
+export function holdsLease(startedAt: Date, at: Date): boolean {
+	return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;
+}
+
 /**
  * When the next attempt of the slot starts, or null when the slot is done: its set is complete,
- * the quota stopped it, or the next attempt may not start (see mayStartAttempt).
+ * the quota stopped it, or the next attempt may not start (see mayStartAttempt). It reads only
+ * the job's own last attempt; the attempt it times still has to pass refuseAttempt when it starts.
  */
 export function nextAttemptAt(last: {
 	slot: Date;

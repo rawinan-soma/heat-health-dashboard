@@ -8,9 +8,10 @@ import { forecastCutoff, setFetchedSince } from '../forecast-set.ts';
 import {
 	attemptStatus,
 	nextAttemptAt,
-	mayStartAttempt,
 	nextPointStep,
+	refuseAttempt,
 	requestDelayMs,
+	type AttemptRefusal,
 	type AttemptStop
 } from './policy.ts';
 import type { WeatherHour, PointAnswer, WeatherApi } from './weatherapi.ts';
@@ -40,25 +41,41 @@ export type FetchDeps = {
 /**
  * The fetch job for a Scheduled Slot: attempts until the slot's Forecast Set is complete, the
  * quota stops it, or the retries run out (see nextAttemptAt), waiting on the clock in between.
- * It makes no attempt at all when the slot has no attempt left (see mayStartAttempt), and then
- * returns an empty list. `onAttempt` sees each attempt as it ends.
+ * It stops without calling WeatherAPI when the slot refuses an attempt (see refuseAttempt): no
+ * attempt left, outside the hour, or another job's attempt still running. It logs the refusal in
+ * one line, and returns an empty list when it made no attempt. `onAttempt` sees each attempt as it
+ * ends.
  */
 export async function runFetchJob(
 	deps: FetchDeps,
 	onAttempt: (result: FetchRunResult) => void = () => {}
 ): Promise<FetchRunResult[]> {
-	const { db, slot, clock } = deps;
+	const { slot, clock } = deps;
 	const results: FetchRunResult[] = [];
-	if (!mayStartAttempt({ slot, attempt: attemptsOf(db, slot) + 1, at: clock.now() })) {
-		return results;
-	}
 	for (;;) {
-		const result = await runFetch(deps);
-		results.push(result);
-		onAttempt(result);
-		const next = nextAttemptAt({ slot: deps.slot, ...result });
+		const at = clock.now();
+		const outcome = await runFetch(deps);
+		if ('refused' in outcome) {
+			console.log(refusalLine(slot, at, outcome));
+			return results;
+		}
+		results.push(outcome);
+		onAttempt(outcome);
+		const next = nextAttemptAt({ slot, ...outcome });
 		if (next === null) return results;
-		await deps.clock.sleep(next.getTime() - deps.clock.now().getTime());
+		await clock.sleep(next.getTime() - clock.now().getTime());
+	}
+}
+
+function refusalLine(slot: Date, at: Date, refusal: AttemptRefusal): string {
+	const when = `the slot ${slot.toISOString()} at ${at.toISOString()}`;
+	switch (refusal.refused) {
+		case 'outside-window':
+			return `fetch: no attempt left for ${when}: outside the hour after the slot`;
+		case 'no-attempt-left':
+			return `fetch: no attempt left for ${when}: it had 4 attempts`;
+		case 'busy':
+			return `fetch: no attempt for ${when}: attempt ${refusal.attempt}, started at ${refusal.startedAt.toISOString()}, has not finished`;
 	}
 }
 
@@ -68,7 +85,8 @@ const HOURS_PER_DAY = 24;
 type PointHours = { point: Point; hours: WeatherHour[] };
 
 /**
- * One attempt of the fetch job for a Scheduled Slot. It requests the forecast (today plus
+ * One attempt of the fetch job for a Scheduled Slot, when the slot lets it start (see startRun);
+ * otherwise it returns the refusal and calls nothing. It requests the forecast (today plus
  * `forecastDays` days) of each Point that is not yet in the slot's Forecast Set, then yesterday's
  * history of each Point whose yesterday is not yet complete in `history_hour`, at most 10
  * requests a second in all. A history answer that lacks an hour of yesterday is dropped, for a
@@ -79,9 +97,10 @@ type PointHours = { point: Point; hours: WeatherHour[] };
  * the Forecast Set only: a quota stop in history is recorded in the error and ends the slot, but
  * never makes the attempt failed.
  */
-export async function runFetch(deps: FetchDeps): Promise<FetchRunResult> {
+export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | AttemptRefusal> {
 	const { db, weatherApi, clock, slot, forecastDays } = deps;
 	const run = startRun(db, slot, clock.now());
+	if ('refused' in run) return run;
 	const inSet = pointsInSet(db, slot);
 	const pending = points.filter((point) => !inSet.has(point.dist_code));
 	const yesterday = addDays(dateBkk(slot), -1);
@@ -275,19 +294,27 @@ function expiredSets(db: Pick<Db, 'select'>, now: Date) {
 		.having(not(setFetchedSince(forecastCutoff(now))));
 }
 
-function attemptsOf(db: Pick<Db, 'select'>, slot: Date): number {
-	const [{ attempts }] = db
-		.select({ attempts: count() })
-		.from(fetchRun)
-		.where(eq(fetchRun.scheduledSlot, slot))
-		.all();
-	return attempts;
-}
-
+/**
+ * Records the slot's next attempt as an unfinished Fetch Run, or returns why the slot refuses it.
+ * The check and the insert share one write transaction, so two jobs cannot both pass on the same
+ * attempts.
+ */
 function startRun(db: Db, slot: Date, startedAt: Date) {
 	return db.transaction(
 		(tx) => {
-			const attempt = attemptsOf(tx, slot) + 1;
+			const attempts = tx
+				.select({
+					attempt: fetchRun.attempt,
+					startedAt: fetchRun.startedAt,
+					status: fetchRun.status
+				})
+				.from(fetchRun)
+				.where(eq(fetchRun.scheduledSlot, slot))
+				.all()
+				.map((row) => ({ ...row, finished: row.status !== null }));
+			const refusal = refuseAttempt(slot, attempts, startedAt);
+			if (refusal) return refusal;
+			const attempt = attempts.length + 1;
 			const [{ id }] = tx
 				.insert(fetchRun)
 				.values({ scheduledSlot: slot, attempt, startedAt })

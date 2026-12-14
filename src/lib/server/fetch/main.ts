@@ -29,9 +29,4 @@ const results = await runFetchJob(
 			`fetch: run ${result.id} attempt ${result.attempt} ${result.status}, ${result.forecastPoints} points, history of ${result.historyPoints} points`
 		)
 );
-if (results.length === 0) {
-	console.log(
-		`fetch: no attempt left for the slot ${slot.toISOString()} at ${clock.now().toISOString()}`
-	);
-}
 if (results.at(-1)?.status === 'failed') process.exitCode = 1;

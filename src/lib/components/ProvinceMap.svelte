@@ -22,6 +22,12 @@
 			y: ((event.clientY - box.top) / box.height) * MAP_HEIGHT
 		};
 	}
+
+	/** Touch has no hover: a touch shows the tooltip through its tap. */
+	function hover(provCode: string, event: PointerEvent) {
+		if (event.pointerType === 'mouse')
+			onfocus({ kind: 'hover', anchor: anchorAt(provCode, event) });
+	}
 </script>
 
 <figure class="map">
@@ -36,14 +42,8 @@
 					data-prov-code={shape.provCode}
 					data-level={level}
 					data-highlighted={focus?.anchor.provCode === shape.provCode ? 'true' : undefined}
-					onpointerenter={(event) => {
-						if (event.pointerType === 'mouse')
-							onfocus({ kind: 'hover', anchor: anchorAt(shape.provCode, event) });
-					}}
-					onpointermove={(event) => {
-						if (event.pointerType === 'mouse')
-							onfocus({ kind: 'hover', anchor: anchorAt(shape.provCode, event) });
-					}}
+					onpointerenter={(event) => hover(shape.provCode, event)}
+					onpointermove={(event) => hover(shape.provCode, event)}
 					onpointerdown={(event) => {
 						if (event.button !== 0) return;
 						onfocus({
@@ -97,7 +97,11 @@
 				<caption>ระดับความเสี่ยงวันนี้รายจังหวัด</caption>
 				<thead>
 					<tr>
-						<th scope="col">จังหวัด</th><th scope="col">ระดับ</th><th scope="col">ดัชนีความร้อน</th>
+						<th scope="col">จังหวัด</th><th scope="col">ระดับ</th><th scope="col">ดัชนีความร้อน</th><th
+							scope="col"
+						>
+							อุณหภูมิสูงสุด
+						</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -106,6 +110,7 @@
 							<th scope="row">{province.name}</th>
 							<td>{mapLevelStyle[mapLevelOf(province.reading)].label}</td>
 							<td>{province.reading ? celsius(province.reading.provinceHeatIndex) : '—'}</td>
+							<td>{province.reading ? celsius(province.reading.maxTempC) : '—'}</td>
 						</tr>
 					{/each}
 				</tbody>

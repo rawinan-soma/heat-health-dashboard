@@ -10,7 +10,7 @@ Under the map, the page lists today's Provinces at อันตรายมา�
 - `map-pin-mouse` shows the tooltip on hover and pins it on a click. A pinned tooltip stays when the mouse moves on or leaves. A second click on the same Province unpins it.
 - `map-pin-touch` shows the tooltip on the first tap, pins it on the second and hides it on the third.
 - `keyboard` reaches the names with Tab. Enter or Space pins and unpins. Escape drops the tooltip.
-- `a11y-table` holds all 77 Provinces as rows `<name> <level> <Heat Index or —>` in the table named `ระดับความเสี่ยงวันนี้รายจังหวัด`.
+- `a11y-table` holds all 77 Provinces as rows `<name> <level> <Heat Index or —> <highest temperature or —>`, the values the tooltip shows in the table named `ระดับความเสี่ยงวันนี้รายจังหวัด`.
 
 ## How to get to it (user POV)
 

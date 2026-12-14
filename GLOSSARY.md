@@ -40,6 +40,10 @@ _Avoid_: History chart, past forecast
 The Department of Health category a Province Heat Index falls into: เฝ้าระวัง (27.0–32.9), เตือนภัย (33.0–41.9), อันตราย (42.0–51.9), อันตรายมาก (≥ 52.0). Below 27.0 has no Risk Level and the Province is shown as normal (ปกติ). Classified on the Province Heat Index rounded to one decimal place.
 _Avoid_: Alert level, severity, danger level
 
+**Dangerous Province** (จังหวัดระดับอันตรายมากและอันตราย):
+A Province whose Risk Level today is อันตรายมาก or อันตราย. The page lists them per Risk Level, the highest Province Heat Index first, and a Risk Level no Province reaches has an empty list.
+_Avoid_: Hot province, alert province
+
 ### Fetching
 
 **Scheduled Slot** (รอบดึงข้อมูล):

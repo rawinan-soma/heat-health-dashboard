@@ -1,4 +1,9 @@
-import { heatIndexC, type RiskLevel, type RoundedHeatIndex } from '../../../heat-index.ts';
+import {
+	heatIndexC,
+	type DangerousRiskLevel,
+	type RiskLevel,
+	type RoundedHeatIndex
+} from '../../../heat-index.ts';
 import { points, provinces } from '../../../reference/index.ts';
 import type { Dashboard } from '../../dashboard.ts';
 import Database from 'better-sqlite3';
@@ -127,7 +132,7 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 	};
 }
 
-function listed(today: Dashboard['provinces'], at: 'extreme-danger' | 'danger') {
+function listed(today: Dashboard['provinces'], at: DangerousRiskLevel) {
 	return today
 		.filter((p) => p.reading?.riskLevel === at)
 		.map((p) => ({

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { dangerLevels } from '../heat-index.ts';
+	import { dangerousRiskLevels } from '../heat-index.ts';
 	import { celsius, mapLevelStyle } from '../map-level.ts';
 	import type { Dashboard } from '../server/dashboard.ts';
 	import Card from './Card.svelte';
@@ -22,7 +22,7 @@
 
 <Card tag="section" class="dangerous" aria-labelledby="dangerous-heading">
 	<h2 id="dangerous-heading">จังหวัดระดับอันตรายมากและอันตราย</h2>
-	{#each dangerLevels as level (level)}
+	{#each dangerousRiskLevels as level (level)}
 		{@const list = lists[level]}
 		<div class="level" data-level={level}>
 			<h3 id="dangerous-{level}">
@@ -50,7 +50,7 @@
 			{/if}
 		</div>
 	{/each}
-	{#if lists['extreme-danger'].length || lists.danger.length}
+	{#if dangerousRiskLevels.some((level) => lists[level].length)}
 		<p class="hint">แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด</p>
 	{/if}
 </Card>

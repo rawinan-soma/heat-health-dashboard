@@ -153,7 +153,9 @@ test('the keyboard alone highlights, pins and unpins a Province from the list', 
 	await expectNothingShown(page);
 });
 
-test('the accessibility tree gives every Province’s level without the map', async ({ page }) => {
+test('the accessibility tree gives every Province’s tooltip values without the map', async ({
+	page
+}) => {
 	await open(page);
 	const pageTree = await page.locator('body').ariaSnapshot();
 	expect(pageTree, 'the map SVG stays out of the accessibility tree').not.toMatch(
@@ -161,14 +163,16 @@ test('the accessibility tree gives every Province’s level without the map', as
 	);
 	const tree = await page.getByRole('table', { name: 'ระดับความเสี่ยงวันนี้รายจังหวัด' }).ariaSnapshot();
 	const rows = [...tree.matchAll(/- row "([^"]+)"/g)].map((match) => match[1]);
-	expect(rows[0]).toBe('จังหวัด ระดับ ดัชนีความร้อน');
+	expect(rows[0]).toBe('จังหวัด ระดับ ดัชนีความร้อน อุณหภูมิสูงสุด');
 	expect(rows).toHaveLength(1 + 77);
+	// Every Province outside expectedProvinces reads the Phitsanulok sample, as Phitsanulok does.
+	const sample = expectedProvinces[PHITSANULOK];
 	for (const province of provinces) {
-		const expected = expectedProvinces[province.prov_code];
-		const row = rows.find((r) => r.startsWith(`${province.prov_th} `));
-		const value = expected ? (expected.heatIndex ? `${expected.heatIndex} °C` : '—') : '37.7 °C';
-		expect(row, province.prov_th).toBe(
-			`${province.prov_th} ${expected?.label ?? 'เตือนภัย'} ${value}`
-		);
+		const { label, heatIndex, maxTemp } = expectedProvinces[province.prov_code] ?? sample;
+		const values = heatIndex ? `${heatIndex} °C ${maxTemp} °C` : '— —';
+		expect(
+			rows.find((r) => r.startsWith(`${province.prov_th} `)),
+			province.prov_th
+		).toBe(`${province.prov_th} ${label} ${values}`);
 	}
 });

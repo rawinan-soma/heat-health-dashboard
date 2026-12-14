@@ -54,10 +54,11 @@ test.describe('with FORECAST_DAYS=3 on a set fetched for two', () => {
 
 	test('every level badge names its level in text', async ({ page }) => {
 		await page.goto('/');
-		const badges = page.locator('.cards .badge, .forecast .badge');
+		const levelLabel = /^(อันตรายมาก|อันตราย|เตือนภัย|เฝ้าระวัง|ปกติ|ไม่มีข้อมูล)$/;
+		const badges = page
+			.getByRole('region', { name: 'ภาพรวมทั้งประเทศวันนี้' })
+			.or(page.getByRole('region', { name: /การคาดการณ์/ }))
+			.getByText(levelLabel);
 		await expect(badges).toHaveCount(4);
-		for (const text of await badges.allInnerTexts()) {
-			expect(['อันตรายมาก', 'อันตราย', 'เตือนภัย', 'เฝ้าระวัง', 'ปกติ', 'ไม่มีข้อมูล']).toContain(text);
-		}
 	});
 });

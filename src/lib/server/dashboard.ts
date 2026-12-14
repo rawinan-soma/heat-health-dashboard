@@ -4,7 +4,8 @@ import {
 	riskLevel,
 	roundHeatIndex,
 	roundTenth,
-	type DangerLevel,
+	dangerousRiskLevels,
+	type DangerousRiskLevel,
 	type RiskLevel,
 	type RoundedHeatIndex
 } from '../heat-index.ts';
@@ -70,7 +71,7 @@ export type Dashboard = {
 	 * Today's Provinces at each listed Risk Level, hottest first, Provinces with the same Province
 	 * Heat Index in the order of `provinces`. A level with no Province has an empty list.
 	 */
-	dangerousProvinces: Record<DangerLevel, DangerousProvince[]>;
+	dangerousProvinces: Record<DangerousRiskLevel, DangerousProvince[]>;
 	national: NationalDay;
 	/** The configured number of days after today, in order, from the same Forecast Set. */
 	forecast: NationalDay[];
@@ -205,8 +206,8 @@ function computeDashboard(
 
 function dangerousProvinces(
 	provincesToday: ProvinceToday[]
-): Record<DangerLevel, DangerousProvince[]> {
-	const at = (level: DangerLevel) =>
+): Record<DangerousRiskLevel, DangerousProvince[]> {
+	const at = (level: DangerousRiskLevel) =>
 		provincesToday
 			.flatMap(({ provCode, name, reading }) =>
 				reading?.riskLevel === level
@@ -214,7 +215,10 @@ function dangerousProvinces(
 					: []
 			)
 			.sort((a, b) => b.provinceHeatIndex - a.provinceHeatIndex);
-	return { 'extreme-danger': at('extreme-danger'), danger: at('danger') };
+	return Object.fromEntries(dangerousRiskLevels.map((level) => [level, at(level)])) as Record<
+		DangerousRiskLevel,
+		DangerousProvince[]
+	>;
 }
 
 /**

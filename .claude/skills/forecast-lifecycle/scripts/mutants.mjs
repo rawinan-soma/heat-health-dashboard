@@ -295,8 +295,9 @@ const mutants = [
 	{
 		name: 'a Province at อันตรายมาก is listed at อันตราย too',
 		file: dashboard,
-		find: "danger: at('danger') }",
-		replace: "danger: [...at('extreme-danger'), ...at('danger')] }",
+		find: 'reading?.riskLevel === level',
+		replace:
+			"(reading?.riskLevel === level || (level === 'danger' && reading?.riskLevel === 'extreme-danger'))",
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*provinceHeatIndex/
 	},

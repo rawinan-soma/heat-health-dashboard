@@ -35,6 +35,11 @@ export function dateBkk(instant: Date): string {
 	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/** The calendar day `days` after `day`, both YYYY-MM-DD. */
+export function addDays(day: string, days: number): string {
+	return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 const SLOT_HOURS = [18, 6] as const;
 
 /** The Scheduled Slot a fetch started at `now` belongs to: the latest 06:00 or 18:00 at or before it. */

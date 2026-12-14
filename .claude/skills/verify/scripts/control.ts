@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { chromium, firefox, type Page } from '@playwright/test';
+import { chromium, firefox, type Locator, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { spawn, spawnSync } from 'node:child_process';
 import {
@@ -15,7 +15,9 @@ import {
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { mapLevels } from '../../../../src/lib/map-level.ts';
 import { points, provinces } from '../../../../src/lib/reference/index.ts';
+import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
 	QUOTA_EXCEEDED,
 	type FakeForecast,
@@ -26,7 +28,10 @@ import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts
 import { FETCH_AT, FETCHED_NOW } from '../../../../tests/e2e/database.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
 import {
+	expectedForecastCards,
+	expectedNational,
 	expectedProvinces,
+	expectedTodayCards,
 	expectedTooltip,
 	legendColour,
 	respond as e2eRespond
@@ -35,10 +40,10 @@ import {
 const usage =
 	() => `control.ts: drive heat-health-dashboard for verification (see .claude/skills/verify/SKILL.md)
 
-  launch  [--run <id>] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--port <n>] [--no-build]
-  fetch   --run <id> [--scenario <name>] [--at <iso>]
+  launch  [--run <id>] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
+  fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>]
   doctor  --run <id>
-  drive   <page|map|tooltip|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|map|tooltip|cards|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -56,8 +61,21 @@ type Scenario = {
 	respond: Respond | null;
 	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
 	expectFailure?: boolean;
-	/** Values the page must show, which the map and tooltip recipes check. */
-	pinned?: { levels: Record<string, string>; tooltip?(provCode: string): string };
+	/** Values the page must show, which the map, tooltip and cards recipes check. */
+	pinned?: {
+		levels: Record<string, string>;
+		tooltip?(provCode: string): string;
+		/** The national cards, for a page showing `shown` forecast days of a set fetched with `fetched`. */
+		cards?(shown: number, fetched: number): PinnedCards;
+	};
+};
+
+type PinnedCards = {
+	stamp: string;
+	maxTemp: string;
+	heatIndex: string;
+	forecastHeading: string;
+	forecast: string[];
 };
 
 const SERVER_ERROR: FakeForecast = {
@@ -102,7 +120,13 @@ const scenarios: Record<string, Scenario> = {
 			levels: Object.fromEntries(
 				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
 			),
-			tooltip: expectedTooltip
+			tooltip: expectedTooltip,
+			cards: (shown, fetched) => ({
+				stamp: `ข้อมูลล่าสุด: ${expectedNational.fetchedAt}`,
+				...expectedTodayCards(),
+				forecastHeading: `การคาดการณ์ ${shown} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`,
+				forecast: expectedForecastCards(shown, fetched)
+			})
 		}
 	},
 	full: {
@@ -180,6 +204,10 @@ type Run = {
 	scenario: string;
 	revision: { commit: string; dirty: boolean };
 	fetches: number;
+	/** The server's FORECAST_DAYS. */
+	forecastDays: number;
+	/** The FORECAST_DAYS of the latest fetch, which sets how many days its set holds. */
+	fetchForecastDays: number;
 };
 
 const paths = (dir: string) => ({
@@ -218,6 +246,18 @@ function instant(value: string | undefined, flag: string): Date | undefined {
 	return date;
 }
 
+/** The page's and the fetch's default when FORECAST_DAYS is unset. */
+const DEFAULT_FORECAST_DAYS = forecastDaysFromEnv({});
+
+function days(value: string | undefined, flag: string): number | undefined {
+	if (value === undefined) return undefined;
+	try {
+		return forecastDaysFromEnv({ FORECAST_DAYS: value });
+	} catch {
+		fail(`${flag} is not a whole number of days: ${value}`);
+	}
+}
+
 /** True only if `pid` is alive and is the `node <run>/build` server this run started. */
 function ownsServer(run: Run): boolean {
 	if (run.pid === null) return false;
@@ -252,7 +292,8 @@ async function waitReady(run: Run, timeoutMs = 60_000) {
 		if (!ownsServer(run)) break;
 		try {
 			const response = await fetch(`${run.url}/`);
-			if (response.status === 200 && (await response.text()).includes(`<h1>${TITLE}</h1>`)) return;
+			const heading = new RegExp(`<h1[^>]*>${TITLE}</h1>`);
+			if (response.status === 200 && heading.test(await response.text())) return;
 		} catch {
 			// Not listening yet.
 		}
@@ -262,17 +303,23 @@ async function waitReady(run: Run, timeoutMs = 60_000) {
 	fail(`server did not become ready; last log lines:\n${readFileSync(log, 'utf8').slice(-2000)}`);
 }
 
-async function runFetch(run: Run, scenario: string, at: Date | undefined) {
+async function runFetch(run: Run, scenario: string, at: Date | undefined, forecastDays: number) {
 	const { respond } = scenarios[scenario];
 	if (!respond) return null;
-	const result = await runFetchEntry({ databasePath: paths(run.dir).db, respond, now: at });
+	const result = await runFetchEntry({
+		databasePath: paths(run.dir).db,
+		respond,
+		now: at,
+		env: { FORECAST_DAYS: String(forecastDays) }
+	});
 	run.fetches += 1;
 	run.scenario = scenario;
+	run.fetchForecastDays = forecastDays;
 	writeRun(run);
 	const log = join(paths(run.dir).evidence, `fetch-${run.fetches}.log`);
 	writeFileSync(
 		log,
-		`scenario ${scenario}, at ${at?.toISOString() ?? 'real clock'}, exit ${result.status}, ` +
+		`scenario ${scenario}, at ${at?.toISOString() ?? 'real clock'}, FORECAST_DAYS ${forecastDays}, exit ${result.status}, ` +
 			`${result.requests} requests to the fake WeatherAPI\n${result.stdout}${result.stderr}`
 	);
 	const lines = result.stdout.trim().split('\n');
@@ -288,6 +335,8 @@ async function launch(args: string[]) {
 			now: { type: 'string' },
 			'live-clock': { type: 'boolean' },
 			'fetch-at': { type: 'string' },
+			'forecast-days': { type: 'string' },
+			'fetch-forecast-days': { type: 'string' },
 			port: { type: 'string' },
 			'no-build': { type: 'boolean' }
 		}
@@ -299,6 +348,9 @@ async function launch(args: string[]) {
 	const scenario = scenarioOf(values.scenario, 'e2e');
 	const now = values['live-clock'] ? null : (instant(values.now, '--now') ?? FETCHED_NOW);
 	const fetchAt = instant(values['fetch-at'], '--fetch-at') ?? (now ? FETCH_AT : undefined);
+	const forecastDays = days(values['forecast-days'], '--forecast-days') ?? DEFAULT_FORECAST_DAYS;
+	const fetchForecastDays =
+		days(values['fetch-forecast-days'], '--fetch-forecast-days') ?? forecastDays;
 
 	if (!values['no-build']) {
 		const build = spawnSync('pnpm', ['build'], {
@@ -324,6 +376,7 @@ async function launch(args: string[]) {
 			HOST: '127.0.0.1',
 			PORT: String(port),
 			DATABASE_PATH: p.db,
+			FORECAST_DAYS: String(forecastDays),
 			...(now ? { FIXED_NOW: now.toISOString() } : {})
 		}
 	});
@@ -337,11 +390,13 @@ async function launch(args: string[]) {
 		now: now?.toISOString() ?? null,
 		scenario,
 		revision: revision(),
-		fetches: 0
+		fetches: 0,
+		forecastDays,
+		fetchForecastDays
 	};
 	writeRun(run);
 	await waitReady(run);
-	const fetched = await runFetch(run, scenario, fetchAt);
+	const fetched = await runFetch(run, scenario, fetchAt, fetchForecastDays);
 	console.log(JSON.stringify({ ...run, fetched, evidence: p.evidence }, null, '\t'));
 	if (fetched && (fetched.exit !== 0) !== Boolean(scenarios[scenario].expectFailure)) {
 		fail(`the fetch entry exited ${fetched.exit}, not as scenario ${scenario} expects`);
@@ -351,13 +406,19 @@ async function launch(args: string[]) {
 async function fetchAgain(args: string[]) {
 	const { values } = parseArgs({
 		args,
-		options: { run: { type: 'string' }, scenario: { type: 'string' }, at: { type: 'string' } }
+		options: {
+			run: { type: 'string' },
+			scenario: { type: 'string' },
+			at: { type: 'string' },
+			'forecast-days': { type: 'string' }
+		}
 	});
 	const run = readRun(values.run);
 	const scenario = scenarioOf(values.scenario, run.scenario);
 	if (!scenarios[scenario].respond) fail(`scenario ${scenario} has no fetch`);
 	const at = instant(values.at, '--at') ?? (run.now ? FETCH_AT : undefined);
-	console.log(JSON.stringify(await runFetch(run, scenario, at), null, '\t'));
+	const forecastDays = days(values['forecast-days'], '--forecast-days') ?? run.fetchForecastDays;
+	console.log(JSON.stringify(await runFetch(run, scenario, at, forecastDays), null, '\t'));
 }
 
 async function doctor(args: string[]) {
@@ -487,6 +548,50 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			tooltips.push({ code, text, expected, ok: expected === undefined || text === expected });
 		}
 		return { ok: tooltips.every((t) => t.ok), tooltips };
+	},
+
+	async cards({ page, run, out }) {
+		await page.goto('/');
+		const text = async (locator: Locator) =>
+			(await locator.count()) ? (await locator.innerText()).replace(/\s+/g, ' ').trim() : null;
+		const shown = {
+			stamp: await text(page.getByText('ข้อมูลล่าสุด:')),
+			maxTemp: await text(page.locator('[data-card="max-temp"]')),
+			heatIndex: await text(page.locator('[data-card="heat-index"]')),
+			forecastHeading: await text(page.locator('#forecast-heading')),
+			forecast: await page
+				.locator('.forecast li')
+				.evaluateAll((nodes) =>
+					nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+				),
+			badges: await page.locator('.badge').allInnerTexts()
+		};
+		const expected = scenarios[run.scenario].pinned?.cards?.(
+			run.forecastDays,
+			run.fetchForecastDays
+		);
+		const mismatches = expected
+			? (Object.keys(expected) as (keyof PinnedCards)[])
+					.filter((key) => JSON.stringify(shown[key]) !== JSON.stringify(expected[key]))
+					.map(
+						(key) =>
+							`${key}: ${JSON.stringify(shown[key])}, expected ${JSON.stringify(expected[key])}`
+					)
+			: [];
+		const labels = new Set(mapLevels.map((entry) => entry.label));
+		for (const badge of shown.badges) {
+			if (!labels.has(badge)) mismatches.push(`badge ${JSON.stringify(badge)} names no level`);
+		}
+		await page.locator('main').screenshot({ path: join(out, 'cards.png') });
+		writeFileSync(join(out, 'cards.aria.yml'), await page.locator('main').ariaSnapshot());
+		return {
+			ok: mismatches.length === 0,
+			forecastDays: run.forecastDays,
+			fetchForecastDays: run.fetchForecastDays,
+			pinned: Boolean(expected),
+			shown,
+			mismatches
+		};
 	},
 
 	async health({ page }) {

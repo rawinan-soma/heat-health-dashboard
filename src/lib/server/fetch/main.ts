@@ -1,10 +1,10 @@
 import { scheduledSlotAt } from '../bangkok-time.ts';
 import { clockFromEnv } from '../clock.ts';
 import { databasePath, openDb } from '../db/client.ts';
+import { forecastDaysFromEnv } from '../forecast-days.ts';
 import { runFetchJob } from './run-fetch.ts';
 import { createWeatherApi } from './weatherapi.ts';
 
-const DEFAULT_FORECAST_DAYS = 2;
 const WEATHERAPI_BASE_URL = 'https://api.weatherapi.com/v1';
 
 const db = openDb(databasePath());
@@ -22,7 +22,7 @@ const results = await runFetchJob(
 		}),
 		clock,
 		slot,
-		forecastDays: forecastDays(process.env.FORECAST_DAYS)
+		forecastDays: forecastDaysFromEnv()
 	},
 	(result) =>
 		console.log(
@@ -35,12 +35,3 @@ if (results.length === 0) {
 	);
 }
 if (results.at(-1)?.status === 'failed') process.exitCode = 1;
-
-function forecastDays(value: string | undefined): number {
-	if (!value) return DEFAULT_FORECAST_DAYS;
-	const days = Number(value);
-	if (!Number.isInteger(days) || days < 0) {
-		throw new Error(`FORECAST_DAYS must be a whole number of days, got ${value}`);
-	}
-	return days;
-}

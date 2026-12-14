@@ -32,6 +32,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Risk Level map](./province-map.md) covers the 77 coloured Provinces and the legend.
 - [Province tooltip](./province-tooltip.md) covers the tooltip a click or tap on a Province opens.
+- [National cards](./national-cards.md) covers the data time under the heading, today's national cards and the forecast cards.
 - [No-data banner](./no-data-banner.md) covers the page with no forecast left to show: first deploy, failed fetch, expired set.
 - [Health endpoint](./health.md) covers `/health` for uptime monitoring: no forecast, stale set, missing Provinces.
 - [Fetch job](./fetch-job.md) covers the scheduled fetch that fills the database: retries, rate limit, quota, malformed answers, expiry.

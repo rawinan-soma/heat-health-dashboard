@@ -1,5 +1,8 @@
 <script lang="ts">
+	import ForecastCards from '../lib/components/ForecastCards.svelte';
+	import NationalCards from '../lib/components/NationalCards.svelte';
 	import ProvinceMap from '../lib/components/ProvinceMap.svelte';
+	import { thaiDateTime } from '../lib/thai-date.ts';
 
 	let { data } = $props();
 </script>
@@ -13,6 +16,32 @@
 {/if}
 
 <main>
-	<h1>ดัชนีความร้อนรายจังหวัด</h1>
+	<header>
+		<h1>ดัชนีความร้อนรายจังหวัด</h1>
+		{#if data.fetchedAt}
+			<p class="stamp">ข้อมูลล่าสุด: {thaiDateTime(data.fetchedAt)}</p>
+		{/if}
+	</header>
+	<NationalCards national={data.national} />
+	{#if data.forecast.length}
+		<ForecastCards forecast={data.forecast} />
+	{/if}
 	<ProvinceMap provinces={data.provinces} />
 </main>
+
+<style>
+	main {
+		display: grid;
+		gap: 1rem;
+		max-width: 48rem;
+		padding: 0 1rem 2rem;
+	}
+	h1 {
+		margin: 1rem 0 0;
+	}
+	.stamp {
+		margin: 0.25rem 0 0;
+		color: #555d66;
+		font-variant-numeric: tabular-nums;
+	}
+</style>

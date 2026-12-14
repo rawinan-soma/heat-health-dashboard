@@ -30,6 +30,43 @@ export const expectedProvinces: Record<
 	'96': { name: 'นราธิวาส', level: 'no-data', label: 'ไม่มีข้อมูล' }
 };
 
+/**
+ * The national cards for that answer, worked out once with the NWS formula in
+ * docs/research/heat_index_compare.py over the 76 Provinces with a reading (Narathiwat has none):
+ * the means of the unrounded Province values, rounded after. `days` are the three days after
+ * today, as a set fetched with three forecast days holds them.
+ */
+export const expectedNational = {
+	fetchedAt: '13 ธ.ค. 2569 06:01 น.',
+	today: { maxTemp: '32.7', heatIndex: '37.8', label: 'เตือนภัย' },
+	days: [
+		{ name: 'พรุ่งนี้', date: '14 ธ.ค.', heatIndex: '38.1', label: 'เตือนภัย' },
+		{ name: 'มะรืนนี้', date: '15 ธ.ค.', heatIndex: '36.6', label: 'เตือนภัย' },
+		{ name: 'อีก 3 วัน', date: '16 ธ.ค.', heatIndex: '36.4', label: 'เตือนภัย' }
+	]
+};
+
+/**
+ * The forecast card texts, whitespace collapsed, when the page shows `shown` days from a set
+ * fetched with `fetched` forecast days: a day past the set has no data.
+ */
+export function expectedForecastCards(shown: number, fetched: number): string[] {
+	return expectedNational.days
+		.slice(0, shown)
+		.map(({ name, date, heatIndex, label }, index) =>
+			index < fetched ? `${name} ${date} ${heatIndex} °C ${label}` : `${name} ${date} — ไม่มีข้อมูล`
+		);
+}
+
+/** Today's two national card texts, whitespace collapsed. */
+export function expectedTodayCards(): { maxTemp: string; heatIndex: string } {
+	const { maxTemp, heatIndex, label } = expectedNational.today;
+	return {
+		maxTemp: `อุณหภูมิสูงสุด ${maxTemp} °C (เฉลี่ยทั้งประเทศ)`,
+		heatIndex: `ดัชนีความร้อนสูงสุด ${heatIndex} °C (เฉลี่ยทั้งประเทศ) ${label}`
+	};
+}
+
 const byDistCode: Record<string, FakeForecast> = {
 	[HOT_KHET]: { kind: 'sample', tempOffsetC: 3, humidity: 79 },
 	'2001': { kind: 'sample', tempOffsetC: 1.2, humidity: 70 },

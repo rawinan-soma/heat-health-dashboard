@@ -4,6 +4,44 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#32](https://github.com/rawinan-soma/heat-health-dashboard/pull/32) · ปิด / closes #19 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- หน้าแรกแสดงการ์ดภาพรวมทั้งประเทศของวันนี้ 2 ใบ: อุณหภูมิสูงสุด และดัชนีความร้อนสูงสุด พร้อมป้ายระดับความเสี่ยง ทั้งสองใบเป็นค่าเฉลี่ยทั้งประเทศ
+- การ์ดดัชนีความร้อนใช้ National Heat Index: เฉลี่ยดัชนีความร้อนของแต่ละจังหวัดจากค่าก่อนปัด แล้วจึงปัดผลเป็นทศนิยม 1 ตำแหน่ง การ์ดอุณหภูมิเฉลี่ยอุณหภูมิสูงสุดของแต่ละจังหวัดแบบเดียวกัน
+- จังหวัดที่ไม่มีข้อมูลไม่ถูกนับในค่าเฉลี่ย ไม่ได้นับเป็นศูนย์
+- การ์ดคาดการณ์ National Heat Index และระดับความเสี่ยง วันละใบ สำหรับวันหลังจากวันนี้ ตามจำนวนวันใน `FORECAST_DAYS`
+- วันที่ชุดข้อมูลล่าสุดไม่มีข้อมูล การ์ดจะแสดง "—" และ "ไม่มีข้อมูล" และไม่ย้อนไปใช้ข้อมูลของชุดก่อน
+- ใต้หัวเรื่องแสดงเวลาของข้อมูลที่แสดงอยู่ เช่น "ข้อมูลล่าสุด: 13 ธ.ค. 2569 06:01 น." (เวลาไทย ปี พ.ศ.)
+- ป้ายระดับทุกอันเขียนชื่อระดับเป็นตัวหนังสือ จึงอ่านได้โดยไม่ต้องดูสี
+
+Changed
+
+- สำหรับผู้ดูแลระบบ: ตอนนี้ทั้งงานดึงข้อมูลและเว็บอ่าน `FORECAST_DAYS` (ค่าเริ่มต้น 2) ให้ตั้งค่าเดียวกันทั้งสองที่ เปลี่ยนเป็น 3 ได้โดยไม่ต้องแก้โค้ด ถ้าค่าไม่ใช่จำนวนเต็มตั้งแต่ 0 ขึ้นไป เว็บจะเริ่มทำงานไม่ได้ เหมือนที่งานดึงข้อมูลทำอยู่แล้ว
+- deploy ครั้งนี้ไม่เปลี่ยนฐานข้อมูล
+- ชุดตรวจสำหรับนักพัฒนา (skill `verify` และ `forecast-lifecycle`) ตรวจการ์ดใหม่ด้วย
+
+**English**
+
+Added
+
+- The home page shows two national cards for today: the highest temperature and the highest Heat Index, with a Risk Level badge. Both are national means.
+- The Heat Index card uses the National Heat Index: the mean of the Province Heat Indexes before rounding, then rounded to one decimal place. The temperature card takes the mean of each Province's highest temperature the same way.
+- A Province with no data is left out of the mean. It is not counted as zero.
+- Forecast cards show the National Heat Index and its Risk Level, one card per day after today, for the number of days in `FORECAST_DAYS`.
+- When the latest set has no data for a day, its card shows "—" and "ไม่มีข้อมูล" (no data). The page does not fall back to an earlier set.
+- The time of the data on show appears under the heading, for example "ข้อมูลล่าสุด: 13 ธ.ค. 2569 06:01 น." (latest data, Thai time, Buddhist-era year).
+- Every level badge names its level in text, so it reads without the colour.
+
+Changed
+
+- For operators: the fetch job and the web app now both read `FORECAST_DAYS` (default 2). Set the same value for both. You can change it to 3 without a code change. If the value is not a whole number of 0 or more, the web app fails to start, as the fetch job already does.
+- This deploy does not change the database.
+- The developer checks (the `verify` and `forecast-lifecycle` skills) now cover the new cards.
+
 ### 2026-12-14 · [#31](https://github.com/rawinan-soma/heat-health-dashboard/pull/31) · ส่วนหนึ่งของ / part of #14 (ไม่ได้ปิด ticket / closes no ticket)
 
 **ภาษาไทย**

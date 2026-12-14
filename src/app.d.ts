@@ -5,6 +5,8 @@ declare global {
 		interface Locals {
 			db: Db;
 			now: () => Date;
+			/** Forecast days after today, from FORECAST_DAYS. */
+			forecastDays: number;
 		}
 	}
 }

@@ -3,7 +3,10 @@ import { legendColour } from './scenario.ts';
 
 export const FETCH_FAILED_BANNER = 'ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้';
 
-/** The page with no forecast to show: the banner above the heading and 77 grey Provinces. */
+/**
+ * The page with no forecast to show: the banner above the heading, 77 grey Provinces, no data time,
+ * and no data on the national and forecast cards.
+ */
 export async function expectNoForecastPage(page: Page) {
 	await page.goto('/');
 	const banner = page.getByRole('alert');
@@ -20,4 +23,15 @@ export async function expectNoForecastPage(page: Page) {
 		.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).fill))) {
 		expect(fill).toBe(grey);
 	}
+
+	await expect(page.getByText('ข้อมูลล่าสุด')).toHaveCount(0);
+	await expect(page.locator('[data-card="heat-index"]')).toHaveText(
+		'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+		{ useInnerText: true }
+	);
+	await expect(page.locator('[data-card="max-temp"]')).toHaveText(
+		'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+		{ useInnerText: true }
+	);
+	await expect(page.locator('.forecast li .value')).toHaveText(['—', '—']);
 }

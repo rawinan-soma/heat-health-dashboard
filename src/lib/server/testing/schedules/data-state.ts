@@ -1,4 +1,4 @@
-import { heatIndexC, riskLevel, roundHeatIndex } from '../../../heat-index.ts';
+import { heatIndexC, type RiskLevel, type RoundedHeatIndex } from '../../../heat-index.ts';
 import { points, provinces } from '../../../reference/index.ts';
 import type { Dashboard } from '../../dashboard.ts';
 import Database from 'better-sqlite3';
@@ -9,12 +9,29 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #14 and #18 for what the page and /health show, written from the tickets and not
+ * The rules of #14, #18 and #19 for what the page and /health show, written from the tickets and not
  * from dashboard.ts: they read the rows straight from SQLite and share no code with the read model
- * except the Heat Index formula and the reference data.
+ * except the Heat Index formula, the reference data and the types. The rounding and the Risk Level
+ * bands are written again here from GLOSSARY.md.
  */
 
+/** Half up to one decimal place. toPrecision drops binary noise such as 32.95 * 10 = 329.4999…. */
+const round1 = (value: number) => Math.round(Number((value * 10).toPrecision(12))) / 10;
+const rounded = (heatIndex: number) => round1(heatIndex) as RoundedHeatIndex;
+
+/** The Department of Health bands on a rounded Heat Index; below 27.0 there is no Risk Level. */
+function level(heatIndex: number): RiskLevel | null {
+	if (heatIndex >= 52) return 'extreme-danger';
+	if (heatIndex >= 42) return 'danger';
+	if (heatIndex >= 33) return 'warning';
+	if (heatIndex >= 27) return 'watch';
+	return null;
+}
+
 const TTL = DAY;
+
+/** The forecast days after today that every check asks the read model for. */
+export const FORECAST_DAYS = 2;
 
 type Row = {
 	point_id: string;
@@ -66,40 +83,69 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 	const shown = showable.sort(([a], [b]) => b - a)[0];
 	const today = bangkokDay(now);
 
-	const todayRows = shown
-		? rows.filter((r) => r.scheduled_slot === shown[0] && r.date_bkk === today)
-		: [];
-	const provincesToday = provinces.map((province) => {
+	const setRows = shown ? rows.filter((r) => r.scheduled_slot === shown[0]) : [];
+	const hottestToday = hottestPerProvince(setRows, today);
+	return {
+		today,
+		fetchedAt: shown ? new Date(shown[1] * 1000) : null,
+		provinces: provinces.map((province, i) => {
+			const hottest = hottestToday[i];
+			if (!hottest) return { provCode: province.prov_code, name: province.prov_th, reading: null };
+			const provinceHeatIndex = rounded(hottest.hi);
+			return {
+				provCode: province.prov_code,
+				name: province.prov_th,
+				reading: {
+					provinceHeatIndex,
+					riskLevel: level(provinceHeatIndex),
+					maxTempC: hottest.temp
+				}
+			};
+		}),
+		national: { date: today, reading: national(hottestToday) },
+		forecast: Array.from({ length: FORECAST_DAYS }, (_, i) => {
+			const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + (i + 1) * DAY);
+			return { date, reading: national(hottestPerProvince(setRows, date)) };
+		}),
+		missingProvinces: hottestToday.filter((h) => h === null).length,
+		fetchFailedBanner: !shown
+	};
+}
+
+/**
+ * For each Province, its Point with the highest Daily Max Heat Index on `date` and that Point's
+ * highest temperature, or null when none of its Points has an hour that day.
+ */
+function hottestPerProvince(rows: Row[], date: string) {
+	const dayRows = rows.filter((r) => r.date_bkk === date);
+	return provinces.map((province) => {
 		const ids = new Set(province.points.map((p) => p.dist_code));
-		const hours = todayRows.filter((r) => ids.has(r.point_id));
-		if (hours.length === 0)
-			return { provCode: province.prov_code, name: province.prov_th, reading: null };
 		const byPoint = new Map<string, { hi: number; temp: number }>();
-		for (const h of hours) {
+		for (const h of dayRows) {
+			if (!ids.has(h.point_id)) continue;
 			const seen = byPoint.get(h.point_id);
 			byPoint.set(h.point_id, {
 				hi: Math.max(seen?.hi ?? -Infinity, heatIndexC(h.temp_c, h.humidity)),
 				temp: Math.max(seen?.temp ?? -Infinity, h.temp_c)
 			});
 		}
-		const hottest = [...byPoint.values()].reduce((a, b) => (b.hi > a.hi ? b : a));
-		const provinceHeatIndex = roundHeatIndex(hottest.hi);
-		return {
-			provCode: province.prov_code,
-			name: province.prov_th,
-			reading: {
-				provinceHeatIndex,
-				riskLevel: riskLevel(provinceHeatIndex),
-				maxTempC: hottest.temp
-			}
-		};
+		if (byPoint.size === 0) return null;
+		return [...byPoint.values()].reduce((a, b) => (b.hi > a.hi ? b : a));
 	});
+}
+
+/**
+ * The national values of #19: the means over the Provinces with a reading, a missing Province
+ * left out, each taken over unrounded values and rounded half up to 0.1 after.
+ */
+function national(hottest: ({ hi: number; temp: number } | null)[]) {
+	const read = hottest.filter((h) => h !== null);
+	if (read.length === 0) return null;
+	const nationalHeatIndex = rounded(read.reduce((s, h) => s + h.hi, 0) / read.length);
 	return {
-		today,
-		fetchedAt: shown ? new Date(shown[1] * 1000) : null,
-		provinces: provincesToday,
-		missingProvinces: provincesToday.filter((p) => p.reading === null).length,
-		fetchFailedBanner: !shown
+		nationalHeatIndex,
+		riskLevel: level(nationalHeatIndex),
+		maxTempC: round1(read.reduce((s, h) => s + h.temp, 0) / read.length)
 	};
 }
 
@@ -139,19 +185,22 @@ export function noons(slot: number, days: number): number[] {
 /** The temperature every seeded or faked forecast gives a Point, so Provinces differ. */
 export const pointTempC = (pointIndex: number) => 30 + (pointIndex % 11);
 
-/** Rows for a set: each Point gets 12:00 Asia/Bangkok on the slot's day and the next two. */
+/**
+ * Rows for a set: each Point gets 12:00 Asia/Bangkok on the slot's day and the next two, a degree
+ * warmer each day, so a card that reads the wrong day shows a different value.
+ */
 export function setRows(seed: SetSeed) {
 	return points.flatMap((point, index) => {
 		const fetched = seed.fetchedAt(index);
 		if (fetched === null) return [];
-		return noons(seed.slot, 3).map((time) => {
+		return noons(seed.slot, 3).map((time, day) => {
 			return {
 				point_id: point.dist_code,
 				time_epoch: time / 1000,
 				date_bkk: bangkokDay(time),
 				fetched_at: fetched / 1000,
 				scheduled_slot: seed.slot / 1000,
-				temp_c: pointTempC(index),
+				temp_c: pointTempC(index) + day,
 				humidity: seed.humidity,
 				heatindex_c: 0
 			};

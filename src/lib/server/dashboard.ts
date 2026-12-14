@@ -1,13 +1,14 @@
-import { and, count, eq, isNotNull } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
 	heatIndexC,
 	riskLevel,
 	roundHeatIndex,
+	roundTenth,
 	type RiskLevel,
 	type RoundedHeatIndex
 } from '../heat-index.ts';
 import { provinces } from '../reference/index.ts';
-import { dateBkk } from './bangkok-time.ts';
+import { addDays, dateBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
 import { fetchRun, forecastHour } from './db/schema.ts';
 import { latestForecastSet, type ForecastSet } from './forecast-set.ts';
@@ -27,6 +28,21 @@ export type ProvinceToday = {
 	reading: ProvinceReading | null;
 };
 
+/**
+ * A day's national values over the Provinces with a reading that day; a Province with no reading
+ * is left out, not counted as zero. Each mean is taken over unrounded values and rounded after.
+ */
+export type NationalReading = {
+	nationalHeatIndex: RoundedHeatIndex;
+	/** null below 27.0 °C. */
+	riskLevel: RiskLevel | null;
+	/** The mean of the Provinces' highest temperatures, each from its Province Heat Index Point. */
+	maxTempC: number;
+};
+
+/** A day's national values, or null when no Province has a reading that day in the set on show. */
+export type NationalDay = { date: string; reading: NationalReading | null };
+
 export type Dashboard = {
 	/** The Asia/Bangkok day the page shows, YYYY-MM-DD. */
 	today: string;
@@ -36,6 +52,9 @@ export type Dashboard = {
 	 */
 	fetchedAt: Date | null;
 	provinces: ProvinceToday[];
+	national: NationalDay;
+	/** The configured number of days after today, in order, from the same Forecast Set. */
+	forecast: NationalDay[];
 	/** How many Provinces have no reading today. */
 	missingProvinces: number;
 	/**
@@ -52,6 +71,7 @@ export type Dashboard = {
 export type DashboardCache = {
 	finishedRuns: number;
 	today: string;
+	forecastDays: number;
 	expiresAt: Date | null;
 	dashboard: Dashboard;
 };
@@ -64,29 +84,39 @@ export type DashboardCache = {
  */
 export function cacheHolds(
 	cached: DashboardCache | undefined,
-	probe: { finishedRuns: number; today: string; now: Date }
+	probe: { finishedRuns: number; today: string; forecastDays: number; now: Date }
 ): cached is DashboardCache {
 	return (
 		cached !== undefined &&
 		cached.finishedRuns === probe.finishedRuns &&
 		cached.today === probe.today &&
+		cached.forecastDays === probe.forecastDays &&
 		(cached.expiresAt === null || probe.now.getTime() <= cached.expiresAt.getTime())
 	);
 }
 
 const cache = new WeakMap<Db, DashboardCache>();
 
-/** The page's view model, from the latest Forecast Set, computed again only when cacheHolds fails. */
-export function loadDashboard(db: Db, now: () => Date): Dashboard {
-	const probe = { finishedRuns: finishedRunCount(db), today: dateBkk(now()), now: now() };
+/**
+ * The page's view model, from the latest Forecast Set, with `forecastDays` days after today.
+ * Computed again only when cacheHolds fails.
+ */
+export function loadDashboard(db: Db, now: () => Date, forecastDays: number): Dashboard {
+	const probe = {
+		finishedRuns: finishedRunCount(db),
+		today: dateBkk(now()),
+		forecastDays,
+		now: now()
+	};
 	const cached = cache.get(db);
 	if (cacheHolds(cached, probe)) return cached.dashboard;
 
 	const forecastSet = latestForecastSet(db, now);
-	const dashboard = computeDashboard(db, probe.today, forecastSet);
+	const dashboard = computeDashboard(db, probe.today, forecastDays, forecastSet);
 	cache.set(db, {
 		finishedRuns: probe.finishedRuns,
 		today: probe.today,
+		forecastDays,
 		expiresAt: forecastSet?.expiresAt ?? null,
 		dashboard
 	});
@@ -104,34 +134,55 @@ function finishedRunCount(db: Db): number {
 
 type PointDay = { dailyMaxHeatIndex: number; maxTempC: number };
 
-function computeDashboard(db: Db, today: string, forecastSet: ForecastSet | null): Dashboard {
-	const pointDays = forecastSet ? dailyMaxByPoint(db, forecastSet, today) : new Map();
-	const provincesToday = provinces.map((province): ProvinceToday => {
-		const days = province.points
-			.map((point) => pointDays.get(point.dist_code))
-			.filter((day): day is PointDay => day !== undefined);
-		return {
-			provCode: province.prov_code,
-			name: province.prov_th,
-			reading: days.length ? provinceReading(days) : null
-		};
-	});
+function computeDashboard(
+	db: Db,
+	today: string,
+	forecastDays: number,
+	forecastSet: ForecastSet | null
+): Dashboard {
+	const dates = Array.from({ length: 1 + forecastDays }, (_, offset) => addDays(today, offset));
+	const pointDays = forecastSet
+		? dailyMaxByPoint(db, forecastSet, dates)
+		: new Map<string, Map<string, PointDay>>();
+	const [todayHottest, ...forecastHottest] = dates.map((date) =>
+		hottestPerProvince(pointDays.get(date) ?? new Map<string, PointDay>())
+	);
+	const provincesToday = provinces.map((province, index): ProvinceToday => ({
+		provCode: province.prov_code,
+		name: province.prov_th,
+		reading: todayHottest[index] && provinceReading(todayHottest[index])
+	}));
 	return {
 		today,
 		fetchedAt: forecastSet?.fetchedAt ?? null,
 		provinces: provincesToday,
+		national: { date: today, reading: nationalReading(todayHottest) },
+		forecast: forecastHottest.map((hottest, index) => ({
+			date: dates[index + 1],
+			reading: nationalReading(hottest)
+		})),
 		missingProvinces: provincesToday.filter((province) => province.reading === null).length,
 		fetchFailedBanner: forecastSet === null
 	};
 }
 
 /**
- * The Province Heat Index is the highest Daily Max Heat Index of its Points (50 for Bangkok). The
- * temperature shown with it comes from that same Point, so Bangkok's tooltip never pairs one
- * khet's Heat Index with another khet's temperature.
+ * Each Province's Point with the highest Daily Max Heat Index (one of 50 for Bangkok), in the order
+ * of `provinces`, or null when none of its Points has an hour that day. The temperature shown with
+ * a Province comes from that same Point, so Bangkok never pairs one khet's Heat Index with another
+ * khet's temperature.
  */
-function provinceReading(days: PointDay[]): ProvinceReading {
-	const hottest = days.reduce((a, b) => (b.dailyMaxHeatIndex > a.dailyMaxHeatIndex ? b : a));
+function hottestPerProvince(pointDays: Map<string, PointDay>): (PointDay | null)[] {
+	return provinces.map((province) => {
+		const days = province.points
+			.map((point) => pointDays.get(point.dist_code))
+			.filter((day): day is PointDay => day !== undefined);
+		if (days.length === 0) return null;
+		return days.reduce((a, b) => (b.dailyMaxHeatIndex > a.dailyMaxHeatIndex ? b : a));
+	});
+}
+
+function provinceReading(hottest: PointDay): ProvinceReading {
 	const provinceHeatIndex = roundHeatIndex(hottest.dailyMaxHeatIndex);
 	return {
 		provinceHeatIndex,
@@ -140,20 +191,45 @@ function provinceReading(days: PointDay[]): ProvinceReading {
 	};
 }
 
-function dailyMaxByPoint(db: Db, forecastSet: ForecastSet, day: string): Map<string, PointDay> {
+/** The National Heat Index averages the unrounded Province Heat Indexes, then rounds. */
+function nationalReading(hottest: (PointDay | null)[]): NationalReading | null {
+	const read = hottest.filter((day): day is PointDay => day !== null);
+	if (read.length === 0) return null;
+	const mean = (value: (day: PointDay) => number) =>
+		read.reduce((sum, day) => sum + value(day), 0) / read.length;
+	const nationalHeatIndex = roundHeatIndex(mean((day) => day.dailyMaxHeatIndex));
+	return {
+		nationalHeatIndex,
+		riskLevel: riskLevel(nationalHeatIndex),
+		maxTempC: roundTenth(mean((day) => day.maxTempC))
+	};
+}
+
+/** Each Point's Daily Max Heat Index and highest temperature, per day of `dates`, in the set. */
+function dailyMaxByPoint(
+	db: Db,
+	forecastSet: ForecastSet,
+	dates: string[]
+): Map<string, Map<string, PointDay>> {
 	const hours = db
 		.select({
 			pointId: forecastHour.pointId,
+			dateBkk: forecastHour.dateBkk,
 			tempC: forecastHour.tempC,
 			humidity: forecastHour.humidity
 		})
 		.from(forecastHour)
 		.where(
-			and(eq(forecastHour.scheduledSlot, forecastSet.scheduledSlot), eq(forecastHour.dateBkk, day))
+			and(
+				eq(forecastHour.scheduledSlot, forecastSet.scheduledSlot),
+				inArray(forecastHour.dateBkk, dates)
+			)
 		)
 		.all();
-	const byPoint = new Map<string, PointDay>();
+	const byDate = new Map<string, Map<string, PointDay>>();
 	for (const hour of hours) {
+		let byPoint = byDate.get(hour.dateBkk);
+		if (!byPoint) byDate.set(hour.dateBkk, (byPoint = new Map()));
 		const heatIndex = heatIndexC(hour.tempC, hour.humidity);
 		const seen = byPoint.get(hour.pointId);
 		byPoint.set(hour.pointId, {
@@ -161,5 +237,5 @@ function dailyMaxByPoint(db: Db, forecastSet: ForecastSet, day: string): Map<str
 			maxTempC: Math.max(seen?.maxTempC ?? -Infinity, hour.tempC)
 		});
 	}
-	return byPoint;
+	return byDate;
 }

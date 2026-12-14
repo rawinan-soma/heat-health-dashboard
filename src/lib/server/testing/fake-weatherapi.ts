@@ -73,6 +73,7 @@ export type FakeRequest = {
 
 export type FakeWeatherApi = {
 	baseUrl: string;
+	port: number;
 	requests: FakeRequest[];
 	close(): Promise<void>;
 };
@@ -83,9 +84,18 @@ export async function startFakeWeatherApi(
 	options: {
 		now?: () => Date;
 		respond?: Respond;
+		/**
+		 * The address to listen on, 127.0.0.1 by default. The verify skill's Compose launch listens
+		 * on the Docker bridge's gateway, so the fetch container can reach the fake.
+		 */
+		host?: string;
 	} = {}
 ): Promise<FakeWeatherApi> {
-	const { now = () => new Date(), respond = (): FakeAnswer => ({ kind: 'sample' }) } = options;
+	const {
+		now = () => new Date(),
+		respond = (): FakeAnswer => ({ kind: 'sample' }),
+		host = '127.0.0.1'
+	} = options;
 	const forecastSample = JSON.parse(readFileSync(FORECAST_SAMPLE, 'utf8')) as Sample;
 	const historySample = JSON.parse(readFileSync(HISTORY_SAMPLE, 'utf8')) as Sample;
 	const requests: FakeRequest[] = [];
@@ -141,10 +151,11 @@ export async function startFakeWeatherApi(
 		send(200, historyBody(historySample, request, endpoint.date, answer));
 	});
 
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	await new Promise<void>((done) => server.listen(0, host, done));
 	const { port } = server.address() as AddressInfo;
 	return {
-		baseUrl: `http://127.0.0.1:${port}`,
+		baseUrl: `http://${host}:${port}`,
+		port,
 		requests,
 		close: () =>
 			new Promise((done) => {

@@ -1,0 +1,38 @@
+# Deploy
+
+The production Compose project (`compose.yaml`) runs `web` all the time and starts `fetch` and `backup` on demand, all from one image. systemd timers in `ops/systemd/` start the fetch at 06:00 and 18:00 and the backup at 02:00, Asia/Bangkok. `docs/runbook.md` is the operator's guide; ADR 0003 records the choices. This journey runs the same project on this machine: the image is built from the checkout instead of pulled, the fake WeatherAPI stands in for the real one, and cloudflared stays down.
+
+## Sub-features
+
+- `compose-config` validates `compose.yaml` without printing `.env`.
+- `compose-fetch` runs `docker compose run --rm fetch` against the fake WeatherAPI into the `data` volume, and `web` serves what it wrote.
+- `compose-refusal` shows the one line and exit 0 of a manual run that the slot turns away.
+- `backup-restore` runs `ops/backup.sh` while the database is written, then `ops/restore.sh` into an emptied volume, and `web` serves the restored data.
+- `timers` fire at 06:00 and 18:00 (fetch) and 02:00 (backup) Asia/Bangkok.
+- `no-secrets` keeps keys, tokens and emails out of the tracked files.
+
+## How to get to it (user POV)
+
+- The operator follows `docs/runbook.md` on the LXC. Visitors see the page through the tunnel; the uptime monitor requests `/health`.
+
+## Driving it with control.ts
+
+Preconditions:
+
+- Docker Engine with the Compose plugin, and the Docker bridge network (`docker network inspect bridge`). The fake listens on the bridge's gateway, which `host.docker.internal` names in the fetch container (`compose.verify.yaml`).
+- Every Compose call gets an environment built from nothing and the run's own `compose.env`, which holds only the fake key. A `.env` in the repository root or a `WEATHERAPI_KEY` in your shell never reaches a container.
+
+- **Config.** `docker compose config --quiet` exits 0 and prints nothing. `docker compose --profile jobs config --services` lists `web`, `backup`, `cloudflared` and `fetch`. Never run `docker compose config` without `--quiet` on a machine with a real `.env`: it prints the values.
+- **Fetch into the volume.** Run `C launch --target compose --run compose`. It builds `heat-health-dashboard:verify-compose`, starts the project `heat-health-verify-compose` with `up -d --wait web` (web healthy), then runs `docker compose run --rm -T fetch` with the `e2e` scenario. The launch JSON shows exit 0, 258 requests and `run 4 attempt 4 partial, 125 points, history of 0 points`. `C doctor --run compose` shows `web of Compose project heat-health-verify-compose is running`, `GET / 200`, `/health 200 ... "missingProvinces":1` and the four `fetch_run` rows, read with sqlite3 inside the web container. `C drive page --run compose` and `C drive map --run compose` pass: the page `web` serves is the set `fetch` wrote to the shared volume.
+- **Refused manual run.** On the same run, `C fetch --run compose --at 2026-12-13T11:20:00Z --unfinished-since 2026-12-13T11:05:01Z` records a running attempt of the 18:00 slot, then runs the fetch container: exit 0, 0 requests, and the one line `fetch: no attempt for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T11:20:00.000Z: attempt 1, started at 2026-12-13T11:05:01.000Z, has not finished`. `C fetch --run compose --at 2026-12-13T12:30:00Z`: exit 0, 0 requests, `fetch: no attempt left for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T12:30:00.000Z: outside the hour after the slot`. These are the lines `docs/runbook.md` section 3 quotes. Both fetches keep the run's `e2e` scenario only if you pass `--scenario e2e`; otherwise `fetch` takes the run's last scenario, which is what the recipes check.
+- **Backup and restore.** `C backup --run compose`. A writer in the web container inserts into a `verify_write` table for 6 s; `ops/backup.sh` runs 1.5 s into it. Then `ops/restore.sh` runs three times: while web runs (refused, exit 3), over the existing database (refused, exit 3), and into an emptied `data` volume (exit 0, `restored: <n> fetch runs, <n> history hours`). Last, web starts again on the restored file. `ok` is true when all twelve `checks` hold, among them: the copy passes `integrity_check`, is in `delete` journal mode, holds every Fetch Run and some but not all of the written rows, and web reads the same rows and turns WAL back on. `C drive map --run compose` passes again afterwards.
+- **Timers.** `systemd-analyze calendar --iterations=2 '*-*-* 06,18:00:00 Asia/Bangkok'` gives 23:00 and 11:00 UTC; `systemd-analyze calendar '*-*-* 02:00:00 Asia/Bangkok'` gives 19:00 UTC. Read the `OnCalendar=` lines in `ops/systemd/*.timer` to be sure they are the values checked. Never install the units on this machine.
+- **No secrets.** `git grep -nIiE '(api[_-]?key|token|secret|password)\s*[:=]\s*\S{8,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}|\b[0-9a-f]{32}\b|eyJ[A-Za-z0-9_-]{20,}' -- . ':!pnpm-lock.yaml'` finds only `${...}` interpolations, the fake key `fake-weatherapi-key` and public document URLs.
+- **Proof.** `evidence/fetch-<n>.log`, `evidence/image-build.log`, `evidence/backup/result.json` with the `ops/*.sh` logs beside it, and the recipe folders.
+- **Cleanup.** `C stop --run compose` runs `docker compose --profile jobs down --volumes --remove-orphans` on the run's project and removes its image. `docker ps -a --filter label=com.docker.compose.project=heat-health-verify-compose` and `docker volume ls | grep heat-health-verify` then list nothing.
+
+## Gotchas
+
+- The smoke fetch (`pnpm smoke:fetch`, `src/lib/server/fetch/smoke.ts`) calls the real API with the real key. It is never part of this skill. `src/lib/server/fetch/smoke.test.ts` runs it against the fake.
+- `C launch --target compose` rebuilds the image unless `--no-build` is given, and `--no-build` needs the run's image to exist already. Each run has its own image, project, network and volumes, named after the run id.
+- `C backup` leaves a `verify_write` table in the run's database. It exists only in that disposable volume.

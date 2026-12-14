@@ -34,7 +34,8 @@ export const THREE_DAYS_URL = `http://127.0.0.1:${THREE_DAYS_PORT}`;
 /**
  * The global setup fills this database with a fetch at 06:01 Asia/Bangkok on 2026-12-09, 12-10,
  * 12-12 and 12-13, each of which appends its yesterday's history. There is no fetch on 12-11, so
- * the trend of 12-13 has history for four of its five days and none for 12-10.
+ * the trend of 12-13 has history for four of its five days and none for 12-10. 10 Provinces lack
+ * the history of 12-11 (trendRespond), at most what a trend day may lack, so it keeps its point.
  */
 export const TREND_DATABASE_PATH = resolve('.e2e/trend.db');
 export const TREND_PORT = 4177;

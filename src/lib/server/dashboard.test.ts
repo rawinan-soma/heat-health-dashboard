@@ -83,6 +83,18 @@ const CHIANG_MAI = '5001';
 const NARATHIWAT = '9601';
 const bangkokKhet = points.filter((p) => p.prov_code === '10').map((p) => p.dist_code);
 
+/** One hour at every Point on `day` at one reading, except the Points of the `lacking` Provinces. */
+const countryHistory = (
+	day: string,
+	tempC: number,
+	humidity: number,
+	lacking: string[] = [],
+	hour = 14
+): Hour[] =>
+	points
+		.filter((p) => !lacking.includes(p.prov_code))
+		.map((p) => ({ pointId: p.dist_code, day, hour, tempC, humidity }));
+
 describe('loadDashboard', () => {
 	it('gives a Province the Daily Max Heat Index of its Point, rounded and classified', () => {
 		const db = openDb(tempDbPath());
@@ -415,13 +427,20 @@ describe('loadDashboard', () => {
 
 	it('gives the five days before today from history, oldest first, a day without history with no reading', () => {
 		const db = openDb(tempDbPath());
+		const provinceCodes = [...new Set(points.map((p) => p.prov_code))];
+		const cooler = new Set(provinceCodes.slice(0, 38));
 		seedHistory(db, [
-			{ pointId: PHITSANULOK, day: '2026-12-08', hour: 14, tempC: 35.8, humidity: 79 },
-			{ pointId: PHITSANULOK, day: '2026-12-08', hour: 9, tempC: 28, humidity: 60 },
-			{ pointId: PHITSANULOK, day: '2026-12-10', hour: 14, tempC: 34, humidity: 70 },
-			{ pointId: PHITSANULOK, day: '2026-12-11', hour: 14, tempC: 32, humidity: 40 },
-			{ pointId: CHIANG_MAI, day: '2026-12-11', hour: 14, tempC: 33, humidity: 40 },
-			{ pointId: PHITSANULOK, day: '2026-12-12', hour: 14, tempC: 33, humidity: 41 }
+			...countryHistory('2026-12-08', 35.8, 79),
+			...countryHistory('2026-12-08', 28, 60, [], 9),
+			...countryHistory('2026-12-10', 34, 70),
+			...points.map((p) => ({
+				pointId: p.dist_code,
+				day: '2026-12-11',
+				hour: 14,
+				tempC: cooler.has(p.prov_code) ? 32 : 33,
+				humidity: 40
+			})),
+			...countryHistory('2026-12-12', 33, 41)
 		]);
 		expect(loadDashboard(db, () => now, FORECAST_DAYS).trend).toEqual([
 			{
@@ -433,7 +452,8 @@ describe('loadDashboard', () => {
 				date: '2026-12-10',
 				reading: { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 }
 			},
-			// 32.2775 and 33.7829 averaged before rounding, as for today's card.
+			// 38 Provinces at 32.2775 and 39 at 33.7829 average 33.040 before rounding (33.0); rounded
+			// first they would average 33.060 (33.1), as for today's card.
 			{
 				date: '2026-12-11',
 				reading: { nationalHeatIndex: 33.0, riskLevel: 'warning', maxTempC: 32.5 }
@@ -445,16 +465,31 @@ describe('loadDashboard', () => {
 		]);
 	});
 
+	it('gives a trend day a point with 10 Provinces lacking history, over the others, and none with 11', () => {
+		const db = openDb(tempDbPath());
+		const provinceCodes = [...new Set(points.map((p) => p.prov_code))];
+		seedHistory(db, [
+			...countryHistory('2026-12-11', 34, 70, provinceCodes.slice(0, 11)),
+			...countryHistory('2026-12-12', 34, 70, provinceCodes.slice(0, 10))
+		]);
+		const { trend } = loadDashboard(db, () => now, FORECAST_DAYS);
+		expect(trend.slice(-2)).toEqual([
+			{ date: '2026-12-11', reading: null },
+			{
+				date: '2026-12-12',
+				reading: { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 }
+			}
+		]);
+	});
+
 	it('never takes a trend day from a forecast, even from the set on show', () => {
 		const db = openDb(tempDbPath());
 		seed(db, [
 			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 28, humidity: 60 },
-			{ pointId: PHITSANULOK, day: '2026-12-12', hour: 14, tempC: 35.8, humidity: 79 },
-			{ pointId: CHIANG_MAI, day: '2026-12-11', hour: 14, tempC: 35.8, humidity: 79 }
+			...countryHistory('2026-12-12', 35.8, 79),
+			...countryHistory('2026-12-11', 35.8, 79)
 		]);
-		seedHistory(db, [
-			{ pointId: PHITSANULOK, day: '2026-12-11', hour: 14, tempC: 34, humidity: 70 }
-		]);
+		seedHistory(db, countryHistory('2026-12-11', 34, 70));
 		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(dashboard.fetchedAt).toEqual(fetchedAt);
 		expect(dashboard.trend.find((day) => day.date === '2026-12-12')?.reading).toBeNull();
@@ -467,10 +502,7 @@ describe('loadDashboard', () => {
 
 	it('leaves history of today and of six days ago out of the trend', () => {
 		const db = openDb(tempDbPath());
-		seedHistory(db, [
-			{ pointId: PHITSANULOK, day: '2026-12-07', hour: 14, tempC: 34, humidity: 70 },
-			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 }
-		]);
+		seedHistory(db, [...countryHistory('2026-12-07', 34, 70), ...countryHistory(today, 34, 70)]);
 		const { trend } = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(trend.map((day) => day.date)).toEqual([
 			'2026-12-08',
@@ -482,29 +514,27 @@ describe('loadDashboard', () => {
 		expect(trend.every((day) => day.reading === null)).toBe(true);
 	});
 
-	it('gives Bangkok its hottest khet on a trend day and leaves Provinces without history out', () => {
+	it('gives Bangkok its hottest khet on a trend day', () => {
 		const db = openDb(tempDbPath());
 		seedHistory(db, [
-			{ pointId: PHITSANULOK, day: '2026-12-12', hour: 14, tempC: 34, humidity: 70 },
+			...countryHistory('2026-12-12', 34, 70, ['10']),
 			...bangkokKhet.map((pointId, i) => ({
 				pointId,
 				day: '2026-12-12',
 				hour: 14,
-				tempC: i === 7 ? 33.15 : 25,
-				humidity: i === 7 ? 41 : 50
+				tempC: i === 7 ? 34 : 25,
+				humidity: i === 7 ? 70 : 50
 			}))
 		]);
 		expect(loadDashboard(db, () => now, FORECAST_DAYS).trend.at(-1)).toEqual({
 			date: '2026-12-12',
-			reading: { nationalHeatIndex: 40.5, riskLevel: 'warning', maxTempC: 33.6 }
+			reading: { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 }
 		});
 	});
 
 	it('shows the trend when no Forecast Set is left to show', () => {
 		const db = openDb(tempDbPath());
-		seedHistory(db, [
-			{ pointId: PHITSANULOK, day: '2026-12-12', hour: 14, tempC: 34, humidity: 70 }
-		]);
+		seedHistory(db, countryHistory('2026-12-12', 34, 70));
 		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(dashboard.fetchFailedBanner).toBe(true);
 		expect(dashboard.trend.at(-1)?.reading?.nationalHeatIndex).toBe(46.8);
@@ -512,17 +542,13 @@ describe('loadDashboard', () => {
 
 	it('computes the trend again after a Fetch Run appends history, and moves it with the day', () => {
 		const db = openDb(tempDbPath());
-		seedHistory(db, [
-			{ pointId: PHITSANULOK, day: '2026-12-11', hour: 14, tempC: 34, humidity: 70 }
-		]);
+		seedHistory(db, countryHistory('2026-12-11', 34, 70));
 		const readings = (at: Date) =>
 			loadDashboard(db, () => at, FORECAST_DAYS).trend.map(
 				(day) => day.reading?.nationalHeatIndex ?? null
 			);
 		expect(readings(now)).toEqual([null, null, null, 46.8, null]);
-		seedHistory(db, [
-			{ pointId: PHITSANULOK, day: '2026-12-12', hour: 14, tempC: 33, humidity: 41 }
-		]);
+		seedHistory(db, countryHistory('2026-12-12', 33, 41));
 		expect(readings(now)).toEqual([null, null, null, 46.8, 34.0]);
 		expect(readings(new Date('2026-12-13T17:00:00Z'))).toEqual([null, null, 46.8, 34.0, null]);
 	});

@@ -6,6 +6,7 @@ Below the map, the page charts the National Heat Index of the five days before t
 
 - `trend-points` draws one marker per day with history, with `data-date`, `data-value` and `data-level`.
 - `trend-gap` leaves a day without history without a marker and breaks the line there.
+- `trend-partial` keeps the marker of a day that at most 10 Provinces lack history for (averaged over the others), and leaves a day that 11 or more lack without a marker, like a day without history.
 - `trend-labels` names all five days and shows each value, or `—`, under its day.
 - `trend-table` gives the same values and level names as a table for screen readers.
 - `trend-history-only` takes no value from a forecast, even for a day the Forecast Set holds hours of.
@@ -22,6 +23,7 @@ Preconditions:
 - The server clock 2026-12-13 12:00 Asia/Bangkok (the default), so the trend covers 2026-12-08 to 12-12.
 
 - **Four days and a gap.** Run `C launch --run trend --scenario trend`. Launch fetches at 06:01 on 2026-12-09, 12-10, 12-12 and 12-13 (`TREND_FETCHES_AT` in `tests/e2e/database.ts`), each appending its yesterday's history; there is no fetch on 12-11, so 12-10 has none. Then run `C drive trend --run trend`. `ok: true`, `pinned: true`, `points: 4`, `lines: 2`, and `shown` is `2026-12-08 33.9`, `2026-12-09 37.0`, `2026-12-10 -`, `2026-12-11 39.3`, `2026-12-12 43.2`. The values are pinned in `expectedTrend` in `tests/e2e/scenario.ts`. Repeat with `--browser firefox` and `--viewport 360x800`.
+- **Too few Provinces.** In the `trend` run, 10 Provinces lack the history of 12-11 (`fetch-3.log` lists their `history point <code> of 2026-12-11: HTTP 500` lines), and 12-11 still shows `39.3`. Run `C launch --run few --scenario trend-few --no-build`, where 11 Provinces lack it, then `C drive trend --run few`. `ok: true`, `points: 3`, `lines: 1`, and `shown` has `2026-12-11 -`.
 - **History rows behind it.** `C doctor --run trend` prints `history_hour by day`: 126 Points and 3024 hours on each of 12-08, 12-09, 12-11 and 12-12, and `history_points` 126 on the first attempt of each fetch.
 - **One fetch.** The baseline run (`e2e`) has history of 12-12 only: `C drive trend --run <baseline>` shows one marker, on 12-12, and no line.
 - **Short answers dropped.** Run `C launch --run short --scenario history-short`, then `C drive trend --run short`. `points: 0`, every value `—`, and `fetch-1.log` lists `history point <code> of 2026-12-12: 13 of 24 hours, dropped` for every Point. The forecast cards still show today, so the trend ignores the set's hours.

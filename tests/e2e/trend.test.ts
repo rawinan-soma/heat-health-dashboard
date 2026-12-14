@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FETCHED_URL, TREND_URL } from './database.ts';
-import { expectedTrend } from './scenario.ts';
+import { expectedTrend, PARTIAL_TREND_DAY } from './scenario.ts';
 
 const trend = (page: Page) => page.getByRole('region', { name: /แนวโน้ม 5 วันที่ผ่านมา/ });
 
@@ -31,6 +31,15 @@ test.describe('with history for four of the five days', () => {
 		);
 		const xs = shown.map((point) => point.x);
 		expect(xs).toEqual([...xs].sort((a, b) => a - b));
+	});
+
+	test('keeps the point of a day that 10 Provinces lack history for', async ({ page }) => {
+		await page.goto('/');
+		const partial = expectedTrend.find((day) => day.date === PARTIAL_TREND_DAY)!;
+		await expect(trend(page).locator(`circle[data-date="${PARTIAL_TREND_DAY}"]`)).toHaveAttribute(
+			'data-value',
+			partial.heatIndex!
+		);
 	});
 
 	test('breaks the line at the missing day', async ({ page }) => {

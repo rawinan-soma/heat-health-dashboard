@@ -107,10 +107,13 @@ export function expectedDashboard(db: Db, now: number, graceMs = 0): Dashboard {
 			return { date, reading: national(hottestPerProvince(setRows, date)) };
 		}),
 		// #20: the five days before today, oldest first, from history_hour alone. A day without
-		// history has no reading, whatever forecast rows exist for it.
+		// history, or with more than 10 Provinces missing it (the owner's rule on PR #33), has no
+		// reading, whatever forecast rows exist for it.
 		trend: Array.from({ length: 5 }, (_, i) => {
 			const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) - (5 - i) * DAY);
-			return { date, reading: national(hottestPerProvince(history, date)) };
+			const hottest = hottestPerProvince(history, date);
+			const missing = hottest.filter((h) => h === null).length;
+			return { date, reading: missing > 10 ? null : national(hottest) };
 		}),
 		missingProvinces: hottestToday.filter((h) => h === null).length,
 		fetchFailedBanner: !shown

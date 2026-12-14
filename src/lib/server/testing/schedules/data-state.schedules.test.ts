@@ -26,14 +26,15 @@ const midnight = Date.parse('2026-04-14T17:00:00Z');
 
 /**
  * History in every state, around the trend windows of 2026-04-14 (04-09 to 04-13) and 04-15
- * (04-10 to 04-14): 04-10 has none, 04-11 lacks 11 Provinces, and 04-13 and 04-14 have none
+ * (04-10 to 04-14): 04-10 has none, 04-11 lacks 11 Provinces (no point), 04-12 lacks 10 (a
+ * point), and 04-13 and 04-14 have none
  * until an attempt appends them, though the sets hold forecast rows for those days.
  */
 const history: HistorySeed[] = [
 	{ date: '2026-04-08' },
 	{ date: '2026-04-09' },
 	{ date: '2026-04-11', lacks: (i) => firstEleven.has(points[i].dist_code) },
-	{ date: '2026-04-12' }
+	{ date: '2026-04-12', lacks: (i) => firstTen.has(points[i].dist_code) }
 ];
 
 const firstTen = new Set(provinces.slice(0, 10).flatMap((p) => p.points.map((pt) => pt.dist_code)));

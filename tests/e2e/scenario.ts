@@ -108,10 +108,31 @@ const trendOffsetC: Record<string, number> = {
 	'2026-12-12': 2.5
 };
 
-export const trendRespond: Respond = (_, __, endpoint) =>
-	endpoint.name === 'history'
-		? { kind: 'sample', tempOffsetC: trendOffsetC[endpoint.date] ?? 0 }
-		: { kind: 'sample' };
+/** The day whose history some Provinces lack in the trend database. */
+export const PARTIAL_TREND_DAY = '2026-12-11';
+
+/**
+ * The trend answers, with the history of PARTIAL_TREND_DAY failing (HTTP 500) for the first
+ * `lacking` Provinces. A trend day keeps its point while at most 10 Provinces lack history, and
+ * every Point reads the same, so the value stays the same.
+ */
+export function trendRespondLacking(lacking: number): Respond {
+	const codes = [...new Set(points.map((p) => p.prov_code))].slice(0, lacking);
+	const failing = new Set(
+		points.filter((p) => codes.includes(p.prov_code)).map((p) => p.dist_code)
+	);
+	return (at, _, endpoint) => {
+		if (endpoint.name !== 'history') return { kind: 'sample' };
+		const point = points.find((p) => p.lat === at.lat && p.lon === at.lon);
+		if (endpoint.date === PARTIAL_TREND_DAY && point && failing.has(point.dist_code)) {
+			return { kind: 'error', status: 500, code: 0, message: 'Internal application error.' };
+		}
+		return { kind: 'sample', tempOffsetC: trendOffsetC[endpoint.date] ?? 0 };
+	};
+}
+
+/** The trend database's answers: 10 Provinces lack the history of PARTIAL_TREND_DAY. */
+export const trendRespond: Respond = trendRespondLacking(10);
 
 /** The trend at FETCHED_NOW over the trend database, oldest first; null is a day without history. */
 export const expectedTrend: {

@@ -12,6 +12,7 @@ import { addDays, dateBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
 import { fetchRun, forecastHour, historyHour } from './db/schema.ts';
 import { latestForecastSet, type ForecastSet } from './forecast-set.ts';
+import { MAX_MISSING_PROVINCES } from './health.ts';
 
 /** Today's values of a Province. A Province with no forecast hour today has no reading. */
 export type ProvinceReading = {
@@ -63,7 +64,8 @@ export type Dashboard = {
 	forecast: NationalDay[];
 	/**
 	 * The TREND_DAYS days before today, oldest first, from recorded history only: never from a
-	 * forecast, so a day without history has no reading. Shown whether or not a set is on show.
+	 * forecast, so a day without history, or with more than MAX_MISSING_PROVINCES Provinces
+	 * lacking it, has no reading. Shown whether or not a set is on show.
 	 */
 	trend: NationalDay[];
 	/** How many Provinces have no reading today. */
@@ -181,7 +183,7 @@ function computeDashboard(
 		})),
 		trend: trendDates.map((date) => ({
 			date,
-			reading: nationalReading(hottestPerProvince(historyDays.get(date) ?? new Map()))
+			reading: trendReading(hottestPerProvince(historyDays.get(date) ?? new Map()))
 		})),
 		missingProvinces: provincesToday.filter((province) => province.reading === null).length,
 		fetchFailedBanner: forecastSet === null
@@ -211,6 +213,16 @@ function provinceReading(hottest: PointDay): ProvinceReading {
 		riskLevel: riskLevel(provinceHeatIndex),
 		maxTempC: hottest.maxTempC
 	};
+}
+
+/**
+ * A trend day's reading: the national values over the Provinces with history that day, or null
+ * when more than MAX_MISSING_PROVINCES lack it, so a day fetched for only part of the country
+ * leaves a gap instead of a mean that cannot be compared with the other days.
+ */
+function trendReading(hottest: (PointDay | null)[]): NationalReading | null {
+	const missing = hottest.filter((day) => day === null).length;
+	return missing > MAX_MISSING_PROVINCES ? null : nationalReading(hottest);
 }
 
 /** The National Heat Index averages the unrounded Province Heat Indexes, then rounds. */

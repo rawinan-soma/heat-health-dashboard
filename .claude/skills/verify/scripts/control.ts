@@ -35,8 +35,10 @@ import {
 	expectedTooltip,
 	expectedTrend,
 	legendColour,
+	PARTIAL_TREND_DAY,
 	respond as e2eRespond,
-	trendRespond
+	trendRespond,
+	trendRespondLacking
 } from '../../../../tests/e2e/scenario.ts';
 
 const usage =
@@ -196,12 +198,24 @@ const scenarios: Record<string, Scenario> = {
 	},
 	trend: {
 		description:
-			'fetches at 06:01 on 2026-12-09, 12-10, 12-12 and 12-13 with history warmer or cooler by the day, so the trend of 12-13 has four points and none for 12-10 (tests/e2e/scenario.ts)',
+			'fetches at 06:01 on 2026-12-09, 12-10, 12-12 and 12-13 with history warmer or cooler by the day, so the trend of 12-13 has four points and none for 12-10; 10 Provinces lack the history of 12-11, which keeps its point (tests/e2e/scenario.ts)',
 		respond: trendRespond,
 		fetchesAt: TREND_FETCHES_AT,
 		pinned: {
 			levels: {},
 			trend: expectedTrend.map((day) => `${day.date} ${day.heatIndex ?? '-'}`)
+		}
+	},
+	'trend-few': {
+		description:
+			'the trend scenario with 11 Provinces lacking the history of 12-11, more than the 10 a trend day may lack, so 12-11 has no point either',
+		respond: trendRespondLacking(11),
+		fetchesAt: TREND_FETCHES_AT,
+		pinned: {
+			levels: {},
+			trend: expectedTrend.map(
+				(day) => `${day.date} ${day.date === PARTIAL_TREND_DAY ? '-' : (day.heatIndex ?? '-')}`
+			)
 		}
 	},
 	'history-short': {

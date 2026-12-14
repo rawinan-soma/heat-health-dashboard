@@ -269,6 +269,22 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"date"/
 	},
 	{
+		name: 'a trend day with 10 Provinces lacking history has no point',
+		file: dashboard,
+		find: 'missing > MAX_MISSING_PROVINCES ? null',
+		replace: 'missing >= MAX_MISSING_PROVINCES ? null',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'a trend day with 11 Provinces lacking history keeps its point',
+		file: dashboard,
+		find: 'missing > MAX_MISSING_PROVINCES ? null',
+		replace: 'missing > MAX_MISSING_PROVINCES + 1 ? null',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
+	},
+	{
 		name: '/health calls a set stale at exactly 13 h',
 		file: health,
 		find: 'now.getTime() - fetchedAt.getTime() > MAX_SET_AGE_MS',

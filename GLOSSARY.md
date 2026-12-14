@@ -31,7 +31,7 @@ The mean of the Province Heat Indexes for one day, over the Provinces that have 
 _Avoid_: National max, country heat index
 
 **Trend** (แนวโน้ม 5 วัน):
-The National Heat Index of each of the five days before today, from History only. A day without History has no value and no point on the chart; a forecast never fills it.
+The National Heat Index of each of the five days before today, from History only, over the Provinces with History that day (unrounded values averaged, then rounded, as for the National Heat Index). A day has a value only when at most 10 Provinces lack History for it, the same bound as `/health`; a day without History, or with 11 or more Provinces lacking it, has no value and no point on the chart. A forecast never fills it.
 _Avoid_: History chart, past forecast
 
 ### Risk

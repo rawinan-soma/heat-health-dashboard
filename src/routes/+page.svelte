@@ -81,7 +81,7 @@
 		justify-content: center;
 		margin: 0;
 		padding: 0.625rem 1rem;
-		border-bottom: 1px solid #f2d27a;
+		border-bottom: 1px solid var(--color-banner-line);
 		background: var(--color-warning);
 		color: var(--color-warning-content);
 		font-weight: 600;

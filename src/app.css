@@ -11,7 +11,10 @@
 	logs: false;
 }
 
-/* Light only. The values are those of DESIGN.md; the level colours live in src/lib/map-level.ts. */
+/*
+ * Light only. The values are those of DESIGN.md. The Risk Level colours live in src/lib/map-level.ts
+ * and no token here may reuse one.
+ */
 @plugin 'daisyui/theme' {
 	name: 'heat';
 	default: true;
@@ -30,11 +33,11 @@
 	--color-neutral-content: #ffffff;
 	--color-info: #1e3f73;
 	--color-info-content: #ffffff;
-	--color-success: #7cc242;
-	--color-success-content: #1a1d21;
+	--color-success: #2e7d32;
+	--color-success-content: #ffffff;
 	--color-warning: #fff4d6;
 	--color-warning-content: #1a1d21;
-	--color-error: #d32f2f;
+	--color-error: #b3261e;
 	--color-error-content: #ffffff;
 	--radius-selector: 0.5rem;
 	--radius-field: 0.5rem;
@@ -48,6 +51,7 @@
 	--font-sans: 'Kanit', ui-sans-serif, system-ui, sans-serif;
 	--color-muted: #555d66;
 	--color-line: #dde1e6;
+	--color-banner-line: #f2d27a;
 }
 
 @layer base {

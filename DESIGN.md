@@ -6,7 +6,7 @@ The page is light only: there is no dark mode.
 
 ## Type
 
-- **Font**: Kanit on the whole page, self-hosted from `@fontsource/kanit`, Thai and Latin subsets only, weights 400 (text) and 600 (headings, values, level names). There is no request to a font service.
+- **Font**: Kanit on the whole page, self-hosted from `@fontsource/kanit`, Thai and Latin subsets only, weights 400 (text) and 600 (headings, values, level names). There is no request to a font service. The font's licence (SIL OFL 1.1) is served with it at `/licenses/kanit-OFL.txt`.
 - **Numbers**: tabular figures everywhere (`font-variant-numeric: tabular-nums` on `html`), so values line up in cards, lists and the trend.
 - Body text is 1rem. Section titles are 1rem at weight 600. Values on the cards are 1.375–1.875rem at weight 600.
 
@@ -14,23 +14,25 @@ The page is light only: there is no dark mode.
 
 The theme is the daisyUI 5 theme `heat` in `src/app.css`, on Tailwind v4. daisyUI's classes carry the prefix `d-`, so they never clash with the page's own class names.
 
-| Token                     | Value     | Use                                                                                                 |
-| ------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
-| `--color-primary`         | `#1e3f73` | น้ำเงินกรมท่า: section title bands, the table header, the page title, focus rings, the pinned Province |
-| `--color-primary-content` | `#ffffff` | Text on the primary colour (10.43:1)                                                                |
-| `--color-secondary`       | `#e8edf5` | The data-time pill and a pinned name in the list, with primary text (8.87:1)                        |
-| `--color-base-100`        | `#ffffff` | Cards                                                                                               |
-| `--color-base-200`        | `#f2f4f7` | Page background                                                                                     |
-| `--color-base-300`        | `#dde1e6` | Borders of buttons and the tooltip                                                                  |
-| `--color-line`            | `#dde1e6` | Card borders and chart grid lines                                                                   |
-| `--color-base-content`    | `#1a1d21` | Text                                                                                                |
-| `--color-muted`           | `#555d66` | Secondary text: 6.68:1 on white, 6.06:1 on the page background, at least 5.53:1 on every level tint |
-| `--color-warning`         | `#fff4d6` | Background of the fetch-failed bar, with text `#1a1d21` (15.43:1)                                   |
-| `--color-error`           | `#d32f2f` | The emergency line "กรณีฉุกเฉิน โทร 1669" on the page background (4.52:1)                              |
+| Token                     | Value     | Use                                                                                                    |
+| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------ |
+| `--color-primary`         | `#1e3f73` | น้ำเงินกรมท่า: section title bands, the table header, the page title, focus rings, the pinned Province    |
+| `--color-primary-content` | `#ffffff` | Text on the primary colour (10.43:1)                                                                   |
+| `--color-secondary`       | `#e8edf5` | The data-time pill and a pinned name in the list, with primary text (8.87:1)                           |
+| `--color-base-100`        | `#ffffff` | Cards                                                                                                  |
+| `--color-base-200`        | `#f2f4f7` | Page background                                                                                        |
+| `--color-base-300`        | `#dde1e6` | Borders of buttons and the tooltip                                                                     |
+| `--color-line`            | `#dde1e6` | Card borders and chart grid lines                                                                      |
+| `--color-banner-line`     | `#f2d27a` | The line under the fetch-failed bar                                                                    |
+| `--color-base-content`    | `#1a1d21` | Text                                                                                                   |
+| `--color-muted`           | `#555d66` | Secondary text: 6.68:1 on white, 6.06:1 on the page background, at least 5.53:1 on every level tint    |
+| `--color-warning`         | `#fff4d6` | Background of the fetch-failed bar, with text `#1a1d21` (15.43:1)                                      |
+| `--color-error`           | `#b3261e` | The emergency line "กรณีฉุกเฉิน โทร 1669" on the page background (5.93:1). A red no Risk Level uses       |
+| `--color-success`         | `#2e7d32` | Not used on the page. Kept apart from the เฝ้าระวัง green so a daisyUI success class cannot show a level |
 
 ### Risk Level colours
 
-These colours mark Risk Levels and the two grey states only. Nothing else on the page uses them. `src/lib/map-level.ts` holds them, and `src/lib/design.test.ts` checks that this table matches it and that every badge passes WCAG 2.2 AA for normal text (4.5:1).
+These colours mark Risk Levels and the two grey states only. Nothing else on the page uses them, and no theme token in `src/app.css` reuses one. `src/lib/map-level.ts` holds them, and `src/lib/design.test.ts` checks that this table matches it, that no theme token reuses a fill, and that every badge passes WCAG 2.2 AA for normal text (4.5:1).
 
 | Level     | Fill      | Badge text | Contrast | Tint      |
 | --------- | --------- | ---------- | -------- | --------- |
@@ -54,10 +56,10 @@ The advice table's faces fill a circle with the level's colour and draw the face
 
 ## Layout
 
-The source order is the phone's reading order. The grid in `src/routes/+page.svelte` places the parts on wider screens.
+The source order is the phone's reading order. The grid in `src/routes/+page.svelte` places the parts on wider screens. The breakpoints are in `src/lib/breakpoints.ts`. CSS media queries cannot read it, so `+page.svelte`, `ProvinceMap.svelte` and `AdviceTable.svelte` repeat 760, 761 and 1024.
 
-- **Phone (up to 760 px)**: one column. Title and data time, the two national cards side by side, the map with the legend under it, the forecast, the dangerous-Province lists, the trend, the advice as one card per level, then the footer.
-- **Tablet (761–1023 px)**: two columns. The cards on top, the map beside the forecast and the trend, then the lists, the advice table and the footer.
+- **Phone (up to 760 px)**: one column. Title and data time, the two national cards side by side, the map with the legend under it at every phone width, the forecast, the dangerous-Province lists, the trend, the advice as one card per level, then the footer.
+- **Tablet (761–1023 px)**: two columns. The cards on top, the map beside the forecast and the trend (the legend beside the map when the card has room, otherwise under it), then the lists, the advice table and the footer.
 - **Wide (1024 px and up)**: four columns. The map with the legend beside it on the left, three rows high. The national cards and the forecast under them in the middle. The trend on the right. The dangerous-Province lists across the middle and right columns. The advice table at full width, then the footer.
 - The fetch-failed bar is at the very top, at full width, above the title.
 - The page is at most 90rem wide, with a 1rem gutter on each side. No part scrolls sideways at 360 px.

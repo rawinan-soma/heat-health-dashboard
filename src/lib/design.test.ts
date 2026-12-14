@@ -50,4 +50,13 @@ describe('Risk Level colours', () => {
 		expect(contrast('#1a1d21', tint)).toBeGreaterThanOrEqual(4.5);
 		expect(contrast('#555d66', tint)).toBeGreaterThanOrEqual(4.5);
 	});
+
+	it('no theme token in app.css reuses a level fill', () => {
+		const tokens =
+			readFileSync('src/app.css', 'utf8')
+				.toLowerCase()
+				.match(/#[0-9a-f]{6}/g) ?? [];
+		const fills = mapLevels.map(({ color }) => color);
+		expect(tokens.filter((hex) => fills.includes(hex))).toEqual([]);
+	});
 });

@@ -2,6 +2,7 @@
 	import HardHat from '@lucide/svelte/icons/hard-hat';
 	import Users from '@lucide/svelte/icons/users';
 	import { advice } from '../advice.ts';
+	import type { RiskLevel } from '../heat-index.ts';
 	import { mapLevelStyle } from '../map-level.ts';
 	import Card from './Card.svelte';
 	import LevelFace from './LevelFace.svelte';
@@ -9,6 +10,14 @@
 	const PUBLIC = 'คำแนะนำสำหรับประชาชนทั่วไป';
 	const AT_RISK = 'คำแนะนำสำหรับกลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง';
 </script>
+
+{#snippet levelName(level: RiskLevel, faceSize: number)}
+	<LevelFace {level} size={faceSize} />
+	<span>
+		<span class="name">{mapLevelStyle[level].label}</span>
+		<span class="range">{mapLevelStyle[level].range}</span>
+	</span>
+{/snippet}
 
 <!-- One of the two forms shows at a time: the table on a wide screen, a card per level on a phone. -->
 <Card tag="section" class="advice" aria-labelledby="advice-heading">
@@ -26,12 +35,7 @@
 				{@const style = mapLevelStyle[row.level]}
 				<tr data-level={row.level} style:background={style.tint}>
 					<th scope="row">
-						<span class="level">
-							<LevelFace level={row.level} />
-							<span>
-								<span class="name">{style.label}</span> <span class="range">{style.range}</span>
-							</span>
-						</span>
+						<span class="level">{@render levelName(row.level, 40)}</span>
 					</th>
 					<td>{row.public}</td>
 					<td>{row.atRisk}</td>
@@ -43,12 +47,7 @@
 		{#each advice as row (row.level)}
 			{@const style = mapLevelStyle[row.level]}
 			<li data-level={row.level} style:background={style.tint} style:--level-color={style.color}>
-				<h3 class="level">
-					<LevelFace level={row.level} size={36} />
-					<span>
-						<span class="name">{style.label}</span> <span class="range">{style.range}</span>
-					</span>
-				</h3>
+				<h3 class="level">{@render levelName(row.level, 36)}</h3>
 				<p><strong>{PUBLIC}:</strong> {row.public}</p>
 				<p><strong>{AT_RISK}:</strong> {row.atRisk}</p>
 			</li>
@@ -60,7 +59,7 @@
 	h2 {
 		margin: 0 0 0.75rem;
 		color: var(--color-primary);
-		font-size: 1.125rem;
+		font-size: 1rem;
 		font-weight: 600;
 	}
 	table {

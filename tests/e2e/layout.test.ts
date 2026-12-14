@@ -11,6 +11,7 @@ import {
 	inside,
 	layoutBoxes,
 	layoutProblems,
+	mapCanvas,
 	pageSections
 } from './page-layout.ts';
 import { pointInsideProvince } from './province-point.ts';
@@ -18,25 +19,34 @@ import { pointInsideProvince } from './province-point.ts';
 test.use({ baseURL: FETCHED_URL });
 
 const PHONE = { width: 360, height: 800 };
+const WIDE_PHONE = { width: 430, height: 932 };
+const TABLET = { width: 900, height: 1000 };
 const DESKTOP = { width: 1280, height: 900 };
 
-test.describe('on a 360 px phone', () => {
-	test.use({ viewport: PHONE });
-
-	test('stacks the parts in one column in the order of #14, with the legend under the map', async ({
+for (const viewport of [PHONE, WIDE_PHONE]) {
+	test(`stacks the parts in one column in the order of #14 with the legend under the map, at ${viewport.width} px`, async ({
 		page
 	}) => {
+		await page.setViewportSize(viewport);
 		await page.goto('/');
-		expect(layoutProblems(await layoutBoxes(page), PHONE.width)).toEqual([]);
-	});
-
-	test('does not scroll sideways', async ({ page }) => {
-		await page.goto('/');
+		expect(layoutProblems(await layoutBoxes(page), viewport.width)).toEqual([]);
 		const overflow = await page.evaluate(
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		);
-		expect(overflow).toBe(0);
+		expect(overflow, 'no sideways scroll').toBe(0);
 	});
+}
+
+test('puts the cards on top and the map beside the forecast and the trend, at 900 px', async ({
+	page
+}) => {
+	await page.setViewportSize(TABLET);
+	await page.goto('/');
+	expect(layoutProblems(await layoutBoxes(page), TABLET.width)).toEqual([]);
+});
+
+test.describe('on a 360 px phone', () => {
+	test.use({ viewport: PHONE });
 
 	test('shows the advice as one card per level instead of a table', async ({ page }) => {
 		await page.goto('/');
@@ -98,7 +108,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 	}) => {
 		await page.setViewportSize(viewport);
 		await page.goto('/');
-		const canvas = pageSections(page).map.locator('.canvas');
+		const canvas = mapCanvas(page);
 		for (const provCode of EDGE_PROVINCES) {
 			const point = await pointInsideProvince(page, provCode);
 			expect(point, `a point inside province ${provCode}`).not.toBeNull();

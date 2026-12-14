@@ -60,7 +60,7 @@
 	</h2>
 	<div class="map-box">
 		<figure class="map">
-			<div class="canvas" bind:this={canvas}>
+			<div class="canvas" data-map-canvas bind:this={canvas}>
 				<svg viewBox="0 0 {MAP_WIDTH} {MAP_HEIGHT}" aria-hidden="true">
 					{#each provinceShapes as shape (shape.provCode)}
 						{@const level = mapLevelOf(byCode.get(shape.provCode)?.reading ?? null)}
@@ -152,41 +152,46 @@
 </Card>
 
 <style>
-	/* The legend sits beside the map when the card is wide enough, and under it otherwise. */
+	/*
+	 * On a phone (760 px or less) the legend is always under the map (#14). On a wider screen it sits
+	 * beside the map when the card has room for both.
+	 */
 	.map-box {
 		container-type: inline-size;
 	}
 	.map {
 		margin: 0;
 	}
-	@container (min-width: 22rem) {
-		.map {
-			display: flex;
-			gap: 1rem;
-			align-items: flex-start;
-		}
-		.map .canvas {
-			flex: 1 1 auto;
-			min-width: 0;
-		}
-		.map figcaption {
-			flex: 0 0 9.5rem;
-		}
-		.map .legend-title {
-			margin-top: 0;
-		}
-		.map .legend {
-			flex-direction: column;
-			flex-wrap: nowrap;
-			gap: 0.5rem;
-		}
-		.map .legend li {
-			display: grid;
-			grid-template-columns: 1.25rem 1fr;
-			column-gap: 0.5rem;
-		}
-		.map .range {
-			grid-column: 2;
+	@media (min-width: 761px) {
+		@container (min-width: 22rem) {
+			.map {
+				display: flex;
+				gap: 1rem;
+				align-items: flex-start;
+			}
+			.map .canvas {
+				flex: 1 1 auto;
+				min-width: 0;
+			}
+			.map figcaption {
+				flex: 0 0 9.5rem;
+			}
+			.map .legend-title {
+				margin-top: 0;
+			}
+			.map .legend {
+				flex-direction: column;
+				flex-wrap: nowrap;
+				gap: 0.5rem;
+			}
+			.map .legend li {
+				display: grid;
+				grid-template-columns: 1.25rem 1fr;
+				column-gap: 0.5rem;
+			}
+			.map .range {
+				grid-column: 2;
+			}
 		}
 	}
 	.canvas {

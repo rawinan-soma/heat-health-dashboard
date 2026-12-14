@@ -35,6 +35,7 @@ import {
 	inside,
 	layoutBoxes,
 	layoutProblems,
+	mapCanvas,
 	pageSections,
 	PHONE_MAX_WIDTH
 } from '../../../../tests/e2e/page-layout.ts';
@@ -621,7 +622,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			: await sections.advice.getByRole('listitem').count();
 		if (otherForm) problems.push(`the advice shows both forms`);
 
-		const canvas = sections.map.locator('.canvas');
+		const canvas = mapCanvas(page);
 		const tooltips: { code: string; inside: boolean }[] = [];
 		for (const code of EDGE_PROVINCES) {
 			const point = await pointInsideProvince(page, code);

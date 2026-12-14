@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 
-/** The widest viewport that gets the phone's one-column layout, and the narrowest four-column one. */
-export const PHONE_MAX_WIDTH = 760;
-export const WIDE_MIN_WIDTH = 1024;
+import { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH } from '../../src/lib/breakpoints.ts';
+
+export { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH };
 
 /** The page's parts in the phone's reading order (#14), which is also their source order. */
 export const pageSections = (page: Page) => ({
@@ -24,20 +24,40 @@ export async function boxOf(locator: Locator): Promise<Box | null> {
 	return b && { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height };
 }
 
-/** Every part's box, plus the map drawing and its legend. A part the page lacks is null. */
+/** The map drawing, where the Provinces and their tooltip are, without its legend. */
+export const mapCanvas = (page: Page) => page.locator('[data-map-canvas]');
+
+type Part = SectionName | 'mapDrawing' | 'legend' | 'maxTempCard' | 'heatIndexCard';
+
+/** Every part's box, plus the map drawing, its legend and each national card. Null when missing. */
 export async function layoutBoxes(page: Page) {
 	const sections = pageSections(page);
-	const boxes = {} as Record<SectionName | 'mapDrawing' | 'legend', Box | null>;
+	const boxes = {} as Record<Part, Box | null>;
 	for (const [name, locator] of Object.entries(sections))
 		boxes[name as SectionName] = await boxOf(locator);
-	boxes.mapDrawing = await boxOf(sections.map.locator('svg').first());
+	boxes.mapDrawing = await boxOf(mapCanvas(page));
 	boxes.legend = await boxOf(page.getByRole('list', { name: 'ระดับความเสี่ยง' }));
+	boxes.maxTempCard = await boxOf(page.locator('[data-card="max-temp"]'));
+	boxes.heatIndexCard = await boxOf(page.locator('[data-card="heat-index"]'));
 	return boxes;
 }
 
+const READING_ORDER: SectionName[] = [
+	'heading',
+	'cards',
+	'map',
+	'forecast',
+	'dangerous',
+	'trend',
+	'advice',
+	'footer'
+];
+
 /**
- * What breaks the layout of #14 at this viewport width, as sentences; empty when it holds. A phone
- * stacks the parts in reading order with the legend under the map. A wide screen puts the map and
+ * What breaks the layout of #14 at this viewport width, as sentences; empty when it holds. The two
+ * national cards are side by side at every width. A phone stacks the parts in reading order with
+ * the legend under the map. A tablet puts the cards on top, the map beside the forecast and the
+ * trend, then the lists, the advice and the footer. A wide screen puts the map and
  * legend on the left three rows high, the cards then the forecast in the middle, the trend on the
  * right, the lists under the middle and right, then the advice at full width and the footer.
  */
@@ -52,20 +72,39 @@ export function layoutProblems(
 	const near = (x: number, y: number) => Math.abs(x - y) < 2;
 	const check = (ok: boolean, problem: string) => ok || problems.push(problem);
 
+	check(
+		near(b.maxTempCard.top, b.heatIndexCard.top) && b.heatIndexCard.left >= b.maxTempCard.right,
+		'the two national cards are not side by side'
+	);
 	if (width <= PHONE_MAX_WIDTH) {
-		const order = Object.keys(boxes).filter(
-			(name) => name !== 'mapDrawing' && name !== 'legend'
-		) as SectionName[];
-		order.slice(1).forEach((name, i) => {
-			check(b[name].top >= b[order[i]].bottom - 1, `${name} does not start below ${order[i]}`);
+		READING_ORDER.slice(1).forEach((name, i) => {
+			const before = READING_ORDER[i];
+			check(b[name].top >= b[before].bottom - 1, `${name} does not start below ${before}`);
 		});
-		for (const name of order) {
+		for (const name of READING_ORDER) {
 			check(b[name].left >= 0 && b[name].right <= width, `${name} leaves the screen`);
 		}
 		check(b.legend.top >= b.mapDrawing.bottom, 'the legend is not under the map');
 		return problems;
 	}
-	if (width < WIDE_MIN_WIDTH) return problems;
+	if (width < WIDE_MIN_WIDTH) {
+		check(b.map.top >= b.cards.bottom, 'the map is not under the cards');
+		check(b.map.right <= b.forecast.left, 'the map is not left of the forecast');
+		check(near(b.map.top, b.forecast.top), 'the forecast does not start on the map row');
+		check(b.trend.top >= b.forecast.bottom, 'the trend is not under the forecast');
+		check(near(b.trend.left, b.forecast.left), 'the trend is not in the forecast column');
+		check(
+			b.dangerous.top >= Math.max(b.map.bottom, b.trend.bottom),
+			'the lists are not under the map and the trend'
+		);
+		check(
+			near(b.dangerous.left, b.map.left) && near(b.dangerous.right, b.trend.right),
+			'the lists are not full width'
+		);
+		check(b.advice.top >= b.dangerous.bottom, 'the advice is not under the lists');
+		check(b.footer.top >= b.advice.bottom, 'the footer is not last');
+		return problems;
+	}
 
 	check(b.map.right <= b.cards.left, 'the map is not left of the cards');
 	check(near(b.map.top, b.cards.top), 'the map does not start on the cards row');

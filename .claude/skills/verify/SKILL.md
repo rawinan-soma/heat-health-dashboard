@@ -50,7 +50,7 @@ A second fetch into a live run:
 
 `--unfinished-since <iso>` first records the next attempt of the fetch's slot as started then, with no status, as a fetch job killed mid-attempt leaves it (see `fetch-lease` in `features/fetch-job.md`).
 
-The Dashboard Image of a node run, made by the real `dashboard-image` job entry from the run's render page into `<run>/dashboard-image/`, which the run's server reads (see `features/dashboard-image.md`):
+The Dashboard Image, made by the real `dashboard-image` job from the run's render page into the folder the run's server reads: on a node run the job entry writes `<run>/dashboard-image/`, and on a compose run `docker compose run --rm dashboard-image` writes the `images` volume (see `features/dashboard-image.md`):
 
 ```sh
 ./.claude/skills/verify/scripts/control.ts image --run demo
@@ -60,7 +60,7 @@ Several runs can live side by side. Each has its own port, build copy, database 
 
 ## The production Compose project
 
-`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake WeatherAPI on the Docker bridge's gateway. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume. `stop` takes the project down with its volumes and removes its image. See `features/deploy.md`.
+`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the app image and the `dashboard-image` job's image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake WeatherAPI on the Docker bridge's gateway. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume. `image --run <id>` runs `docker compose run --rm dashboard-image`, the command the systemd unit runs after each fetch job. `stop` takes the project down with its volumes and removes both images. See `features/deploy.md`.
 
 The Compose calls get an environment built from nothing and the run's own `compose.env`, which holds only the fake key, so a real `.env` or `WEATHERAPI_KEY` in your shell never reaches a container.
 

@@ -71,7 +71,7 @@ const usage =
 
   launch  [--run <id>] [--target node|compose] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
-  image   --run <id>                 (a node run: makes the Dashboard Image as the job does)
+  image   --run <id>                 (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
   drive   <page|layout|map|tooltip|provinces|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
@@ -303,7 +303,7 @@ type Run = {
 	/** The FORECAST_DAYS of the latest fetch, which sets how many days its set holds. */
 	fetchForecastDays: number;
 	/** The Compose project of a `--target compose` run; absent for a `node build` run. */
-	compose?: { project: string; image: string };
+	compose?: { project: string; image: string; jobImage: string };
 };
 
 const paths = (dir: string) => ({
@@ -392,6 +392,7 @@ type Target = {
 		at: Date | undefined,
 		forecastDays: number
 	): Promise<ProcessResult & { requests: number }>;
+	makeImage(): Promise<ProcessResult>;
 	stop(): Promise<void>;
 };
 
@@ -461,6 +462,18 @@ function nodeTarget(run: Run): Target {
 				now: at,
 				env: { FORECAST_DAYS: String(forecastDays) }
 			}),
+		makeImage: () =>
+			collect(
+				spawn(process.execPath, ['src/jobs/dashboard-image.ts'], {
+					cwd: ROOT,
+					env: {
+						PATH: process.env.PATH,
+						HOME: process.env.HOME,
+						DASHBOARD_IMAGE_URL: `${run.url}/dashboard-image`,
+						DASHBOARD_IMAGE_DIR: p.images
+					}
+				})
+			),
 		async stop() {
 			if (isUp()) {
 				process.kill(-run.pid!, 'SIGTERM');
@@ -478,7 +491,7 @@ function nodeTarget(run: Run): Target {
 
 function composeTarget(run: Run): Target {
 	const p = paths(run.dir);
-	const { project, image } = run.compose!;
+	const { project, image, jobImage } = run.compose!;
 	const isUp = () => compose(run, ['ps', '--status', 'running', '-q', 'web']).stdout.trim() !== '';
 	return {
 		describe: `web of Compose project ${project} is running`,
@@ -490,13 +503,14 @@ function composeTarget(run: Run): Target {
 					`WEATHERAPI_KEY=${FAKE_WEATHERAPI_KEY}`,
 					`FORECAST_DAYS=${forecastDays}`,
 					'CLOUDFLARE_TUNNEL_TOKEN=',
+					`SITE_URL=${VERIFY_SITE_URL}`,
 					`VERIFY_RUN=${image.split(':verify-')[1]}`,
 					`VERIFY_PORT=${run.port}`,
 					`VERIFY_NOW=${now?.toISOString() ?? ''}`
 				].join('\n') + '\n'
 			);
 			if (build) {
-				const result = compose(run, ['build', 'web']);
+				const result = compose(run, ['build', 'web', 'dashboard-image']);
 				writeFileSync(join(p.evidence, 'image-build.log'), result.stdout + result.stderr);
 				if (result.status !== 0) {
 					fail(`docker compose build failed; see ${p.evidence}/image-build.log`);
@@ -522,10 +536,18 @@ function composeTarget(run: Run): Target {
 				await fake.close();
 			}
 		},
+		// The command the systemd unit runs after each fetch job.
+		makeImage: () =>
+			collect(
+				spawn('docker', ['compose', 'run', '--rm', '-T', 'dashboard-image'], {
+					cwd: ROOT,
+					env: composeEnv(run)
+				})
+			),
 		async stop() {
-			// The project's containers, network and volumes, then its image: all made by this run.
+			// The project's containers, network and volumes, then its images: all made by this run.
 			composeOrFail(run, ['--profile', 'jobs', 'down', '--volumes', '--remove-orphans']);
-			spawnSync('docker', ['image', 'rm', image], { encoding: 'utf8' });
+			spawnSync('docker', ['image', 'rm', image, jobImage], { encoding: 'utf8' });
 			rmSync(p.composeEnv, { force: true });
 		}
 	};
@@ -699,7 +721,8 @@ async function launch(args: string[]) {
 		const name = id.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
 		run.compose = {
 			project: `heat-health-verify-${name}`,
-			image: `heat-health-dashboard:verify-${name}`
+			image: `heat-health-dashboard:verify-${name}`,
+			jobImage: `heat-health-dashboard/dashboard-image:verify-${name}`
 		};
 	}
 	writeRun(run);
@@ -1459,24 +1482,13 @@ async function backup(args: string[]) {
 }
 
 /**
- * Runs the real `dashboard-image` entry against a node run's render page, as the job does after a
- * fetch, writing into the folder that run's server reads.
+ * Runs the real `dashboard-image` job against the run's render page, as systemd does after a fetch,
+ * writing into the folder or volume that run's server reads.
  */
 async function image(args: string[]) {
 	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
 	const run = readRun(values.run);
-	if (run.compose) fail('image drives a node run; the compose project has no dashboard-image yet');
-	const result = await collect(
-		spawn(process.execPath, ['src/jobs/dashboard-image.ts'], {
-			cwd: ROOT,
-			env: {
-				PATH: process.env.PATH,
-				HOME: process.env.HOME,
-				DASHBOARD_IMAGE_URL: `${run.url}/dashboard-image`,
-				DASHBOARD_IMAGE_DIR: paths(run.dir).images
-			}
-		})
-	);
+	const result = await targetOf(run).makeImage();
 	writeFileSync(
 		join(paths(run.dir).evidence, 'dashboard-image.log'),
 		result.stdout + result.stderr

@@ -1,8 +1,12 @@
 <script lang="ts">
+	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import AdviceTable from '../lib/components/AdviceTable.svelte';
 	import DangerousProvinces from '../lib/components/DangerousProvinces.svelte';
 	import ForecastCards from '../lib/components/ForecastCards.svelte';
 	import NationalCards from '../lib/components/NationalCards.svelte';
 	import ProvinceMap from '../lib/components/ProvinceMap.svelte';
+	import SiteFooter from '../lib/components/SiteFooter.svelte';
 	import TrendChart from '../lib/components/TrendChart.svelte';
 	import { nextFocus, type MapEvent, type MapFocus } from '../lib/map-focus.ts';
 	import { provinceShape } from '../lib/province-shapes.ts';
@@ -30,43 +34,138 @@
 </svelte:head>
 
 {#if data.fetchFailedBanner}
-	<p role="alert">ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้</p>
+	<p role="alert" class="banner">
+		<TriangleAlert size={20} aria-hidden="true" />
+		ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้
+	</p>
 {/if}
 
-<main>
+<div class="page">
 	<header>
 		<h1>ดัชนีความร้อนรายจังหวัด</h1>
 		{#if data.fetchedAt}
-			<p class="stamp">ข้อมูลล่าสุด: {thaiDateTime(data.fetchedAt)}</p>
+			<p class="stamp">
+				<CalendarClock size={18} aria-hidden="true" />
+				ข้อมูลล่าสุด: {thaiDateTime(data.fetchedAt)}
+			</p>
 		{/if}
 	</header>
-	<NationalCards national={data.national} />
-	{#if data.forecast.length}
-		<ForecastCards forecast={data.forecast} />
-	{/if}
-	<ProvinceMap provinces={data.provinces} {focus} {onfocus} />
-	<DangerousProvinces
-		lists={data.dangerousProvinces}
-		hasReadings={data.missingProvinces < data.provinces.length}
-		pinned={focus?.pinned ? focus.anchor.provCode : null}
-		onselect={select}
-	/>
-	<TrendChart trend={data.trend} />
-</main>
+	<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
+	<main>
+		<div class="area cards"><NationalCards national={data.national} /></div>
+		<div class="area map">
+			<ProvinceMap provinces={data.provinces} {focus} {onfocus} />
+		</div>
+		{#if data.forecast.length}
+			<div class="area forecast"><ForecastCards forecast={data.forecast} /></div>
+		{/if}
+		<div class="area dangerous">
+			<DangerousProvinces
+				lists={data.dangerousProvinces}
+				hasReadings={data.missingProvinces < data.provinces.length}
+				pinned={focus?.pinned ? focus.anchor.provCode : null}
+				onselect={select}
+			/>
+		</div>
+		<div class="area trend"><TrendChart trend={data.trend} /></div>
+		<div class="area advice"><AdviceTable /></div>
+	</main>
+	<SiteFooter />
+</div>
 
 <style>
-	main {
-		display: grid;
-		gap: 1rem;
-		max-width: 48rem;
-		padding: 0 1rem 2rem;
+	.banner {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		justify-content: center;
+		margin: 0;
+		padding: 0.625rem 1rem;
+		border-bottom: 1px solid #f2d27a;
+		background: var(--color-warning);
+		color: var(--color-warning-content);
+		font-weight: 600;
+		text-align: center;
+	}
+	.page {
+		max-width: 90rem;
+		margin: 0 auto;
+		padding: 0 1rem;
+	}
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1.5rem;
+		align-items: center;
+		justify-content: space-between;
+		padding: 1rem 0;
 	}
 	h1 {
-		margin: 1rem 0 0;
+		margin: 0;
+		color: var(--color-primary);
+		font-size: clamp(1.375rem, 4vw, 2rem);
+		font-weight: 600;
+		line-height: 1.25;
 	}
 	.stamp {
-		margin: 0.25rem 0 0;
-		color: #555d66;
-		font-variant-numeric: tabular-nums;
+		display: inline-flex;
+		gap: 0.375rem;
+		align-items: center;
+		margin: 0;
+		padding: 0.25rem 0.75rem;
+		border-radius: 999px;
+		background: var(--color-secondary);
+		color: var(--color-secondary-content);
+	}
+	main {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
+		padding-bottom: 1rem;
+	}
+	.area {
+		min-width: 0;
+	}
+	@media (min-width: 761px) {
+		main {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-template-areas:
+				'cards cards'
+				'map forecast'
+				'map trend'
+				'dangerous dangerous'
+				'advice advice';
+		}
+	}
+	@media (min-width: 1024px) {
+		main {
+			grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr);
+			grid-template-rows: auto auto 1fr auto;
+			grid-template-areas:
+				'map cards cards trend'
+				'map forecast forecast trend'
+				'map dangerous dangerous dangerous'
+				'advice advice advice advice';
+		}
+	}
+	@media (min-width: 761px) {
+		.cards {
+			grid-area: cards;
+		}
+		.map {
+			grid-area: map;
+		}
+		.forecast {
+			grid-area: forecast;
+		}
+		.dangerous {
+			grid-area: dangerous;
+		}
+		.trend {
+			grid-area: trend;
+		}
+		.advice {
+			grid-area: advice;
+		}
 	}
 </style>

@@ -71,7 +71,7 @@ const usage =
 
   launch  [--run <id>] [--target node|compose] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
-  image   --run <id>                 (a node run: makes the Dashboard Image as the job does)
+  image   --run <id> [--url <url>]   (a node run: makes the Dashboard Image as the job does)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
   drive   <page|layout|map|tooltip|provinces|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
@@ -1460,10 +1460,14 @@ async function backup(args: string[]) {
 
 /**
  * Runs the real `dashboard-image` entry against a node run's render page, as the job does after a
- * fetch, writing into the folder that run's server reads.
+ * fetch, writing into the folder that run's server reads. `--url` points it at another page, to
+ * see a render that fails.
  */
 async function image(args: string[]) {
-	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const { values } = parseArgs({
+		args,
+		options: { run: { type: 'string' }, url: { type: 'string' } }
+	});
 	const run = readRun(values.run);
 	if (run.compose) fail('image drives a node run; the compose project has no dashboard-image yet');
 	const result = await collect(
@@ -1472,8 +1476,10 @@ async function image(args: string[]) {
 			env: {
 				PATH: process.env.PATH,
 				HOME: process.env.HOME,
-				DASHBOARD_IMAGE_URL: `${run.url}/dashboard-image`,
-				DASHBOARD_IMAGE_DIR: paths(run.dir).images
+				DASHBOARD_IMAGE_URL: values.url ?? `${run.url}/dashboard-image`,
+				DASHBOARD_IMAGE_DIR: paths(run.dir).images,
+				// The job removes an expired image by its own clock, so it runs on the server's.
+				...(run.now ? { FIXED_NOW: run.now } : {})
 			}
 		})
 	);

@@ -1,13 +1,13 @@
 # Dashboard Image
 
-A button at the top right of the header, `บันทึกเป็นภาพ (ข้อมูล 06:00 น.)` with the lucide `download` icon, downloads the Dashboard Image: a JPG of the whole page in the wide-screen layout, 1920 px wide, named `heat-health-2026-12-13-0600.jpg` for the 06:00 slot of 2026-12-13. The `dashboard-image` job makes it after each fetch job by photographing the render page `/dashboard-image`, which shows the same parts as `/` in the wide-screen layout at any viewport, with no button, tooltip, highlight or the hint `แตะชื่อจังหวัดเพื่อดูบนแผนที่…` (it stays on `/`), plus the line `ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.` and the site's address from `SITE_URL`. The button shows only while the image shows the Fetch Run that recorded its status last and the Forecast Set on show has not expired; otherwise it is hidden (#50; #51 shows it disabled as `ภาพยังไม่พร้อม`).
+A button at the top right of the header, `บันทึกเป็นภาพ (ข้อมูล 06:00 น.)` with the lucide `download` icon, downloads the Dashboard Image: a JPG of the whole page in the wide-screen layout, 1920 px wide, named `heat-health-2026-12-13-0600.jpg` for the 06:00 slot of 2026-12-13. The `dashboard-image` job makes it after each fetch job by photographing the render page `/dashboard-image`, which shows the same parts as `/` in the wide-screen layout at any viewport, with no button, tooltip, highlight or the hint `แตะชื่อจังหวัดเพื่อดูบนแผนที่…` (it stays on `/`), plus the line `ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.` and the site's address from `SITE_URL`. The image is ready only while it shows the Fetch Run that recorded its status last and the Forecast Set on show has not expired. Otherwise the button stays in place, disabled, as `ภาพยังไม่พร้อม` (#51): with no image yet, after a newer Fetch Run with a status, and when the Forecast Set is expired or absent. A Fetch Run with no status yet does not change it. A server without `DASHBOARD_IMAGE_DIR` makes no image at all and shows no button.
 
 ## Sub-features
 
-- `button` shows the label with the slot time on a wide screen, and only the icon at 760 px or less, with the full label as its accessible name. It is a plain link to `/dashboard-image.jpg` and adds no client JavaScript.
+- `button` shows the label with the slot time on a wide screen, and only the icon at 760 px or less, with the full label as its accessible name. It is a plain link to `/dashboard-image.jpg` and adds no client JavaScript. When the image is not ready it is a disabled `<button>` in the same place with the same icon, labelled and named `ภาพยังไม่พร้อม`, icon-only at 760 px or less.
 - `download` answers `/dashboard-image.jpg` with `image/jpeg` and `Content-Disposition: attachment; filename="heat-health-YYYY-MM-DD-HHMM.jpg"` (the slot in Asia/Bangkok time) while ready, and 404 otherwise. It never makes an image.
 - `render-page` `/dashboard-image` is server-rendered only (`csr = false`), `noindex`, 1280 px wide at any viewport, and carries `data-fetch-run-id`, `data-scheduled-slot` and `data-forecast-expires-at` on `[data-dashboard-image]` for the job to read.
-- `job` `src/jobs/dashboard-image.ts` opens `DASHBOARD_IMAGE_URL` at 1280x800, scale 1.5, waits for Kanit and the map, takes a full-page JPEG at quality 85 and renames the JPG and then `dashboard-image.json` into `DASHBOARD_IMAGE_DIR`, removing any other JPG there.
+- `job` `src/jobs/dashboard-image.ts` opens `DASHBOARD_IMAGE_URL` at 1280x800, scale 1.5, waits for Kanit and the map, takes a full-page JPEG at quality 85 and renames the JPG and then `dashboard-image.json` into `DASHBOARD_IMAGE_DIR`, removing any other JPG and any `.tmp` file a crashed run left there. Each run first removes an image whose Forecast Set has expired (or whose metadata it cannot read), by the clock `FIXED_NOW` sets or the real one. A render page with no Forecast Set on show makes no image, removes the old one and exits 0. A render page that does not open exits 1 and leaves an image that has not expired.
 
 ## How to get to it (user POV)
 
@@ -20,15 +20,18 @@ Preconditions:
 
 - The baseline run, launched with `--target node` (the default). Its server gets `DASHBOARD_IMAGE_DIR=<run>/dashboard-image` and `SITE_URL=https://heat.example.org`.
 
-- **No image yet.** Right after `C launch --run <id>`, `/` has no button and `/dashboard-image.jpg` answers 404.
+- **No image yet.** Right after `C launch --run <id>`, `/` shows the disabled `ภาพยังไม่พร้อม` button and `/dashboard-image.jpg` answers 404.
 - **Make the image.** Run `C image --run <id>`. It exits 0 and prints `dashboard-image: heat-health-2026-12-13-0600.jpg of Fetch Run 4`. `<run>/dashboard-image/` then holds that JPG and `dashboard-image.json`; `evidence/dashboard-image.log` keeps the output.
 - **Button and download.** Reload `/`: the button reads `บันทึกเป็นภาพ (ข้อมูล 06:00 น.)`. `curl -sI <url>/dashboard-image.jpg` shows `200`, `image/jpeg` and the attachment name. Open the JPG and check by eye: the wide layout, the Kanit font, the map, the footer, `ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.` and `https://heat.example.org` at the top right, and no `แตะชื่อจังหวัดเพื่อดูบนแผนที่…` under the dangerous Provinces.
-- **A newer Fetch Run.** Run `C fetch --run <id>`, then reload `/`: the button is gone and the download answers 404 until `C image --run <id>` runs again.
-- **Phone.** `C drive a11y --run <id> --viewport 360x800` after the image is made: the button is icon-only and `violations` is `[]`.
+- **A newer Fetch Run.** Run `C fetch --run <id> --at 2026-12-13T11:01:00Z`, a fetch in the 18:00 slot (the e2e scenario's 06:00 slot has used its four attempts, so a plain `C fetch` records no Fetch Run), then reload `/`: the button reads `ภาพยังไม่พร้อม` and is disabled, and the download answers 404 until `C image --run <id>` runs again. `<run>/dashboard-image/` still holds the older image.
+- **A render that fails.** Run `C image --run <id> --url <url>/no-such-page`. It exits 1 (the log shows `the render page answered 404`) and `<run>/dashboard-image/` keeps its files.
+- **No Forecast Set on show.** Launch a run whose set has expired, for example `C launch --run old --fetch-at 2026-12-11T23:01:00Z` (30 hours before the server's clock), copy another run's `dashboard-image/` folder into `<run>/dashboard-image/`, and run `C image --run old`: it exits 0, prints `the page shows no Forecast Set, so no image` and empties the folder; `/` shows `ภาพยังไม่พร้อม` and the download answers 404. `/health` answers as it did before.
+- **Phone.** `C drive a11y --run <id> --viewport 360x800`, before and after the image is made: the button is icon-only, named `ภาพยังไม่พร้อม` or with the slot time, and `violations` is `[]`.
 
 ## Gotchas
 
 - The `layout` recipe counts every link but the download one, so it passes before and after `C image`.
 - A `--target compose` run has no `dashboard-image` service yet (#52), so `C image` refuses it.
 - The job is Playwright's Chromium from `@playwright/test`, the same version the e2e tests use.
-- `tests/e2e/dashboard-image.test.ts` runs the same journeys in CI against the server on the fetched database, whose image the global setup makes with the real job entry.
+- `tests/e2e/dashboard-image.test.ts` runs the same journeys in CI against the server on the fetched database, whose image the global setup makes with the real job entry, and against servers whose image is stale (a fetch after the image), or was removed by the job (expired set, empty database). The global setup leaves a `.tmp` file in the fetched database's folder after its first image and then runs the job again, and one in the expired and empty databases' folders before their run; each run removes it. The failing-render journeys run the job into a test's own folder, on the Chromium project only.
+- `/health` never reads the image folder: `dashboard-image.test.ts` (unit) checks it answers the same with a ready image as with none.

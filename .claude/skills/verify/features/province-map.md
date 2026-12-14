@@ -25,5 +25,5 @@ Preconditions:
 
 ## Gotchas
 
-- The SVG is `aria-hidden`, so the ARIA snapshot shows only the legend. Read levels from `data-level`, not from the accessibility tree.
+- The SVG is `aria-hidden`, so the ARIA snapshot shows the legend and the hidden table of levels, not the map. Read the map's levels from `data-level`. The table is checked by the `provinces` recipe.
 - Fills are compared as computed colours. A level whose legend entry is missing makes the swatch lookup fail, which is a real defect.

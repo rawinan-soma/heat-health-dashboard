@@ -56,7 +56,7 @@ The advice table's faces fill a circle with the level's colour and draw the face
 
 ## Layout
 
-The source order is the phone's reading order. The grid in `src/routes/+page.svelte` places the parts on wider screens. The breakpoints are in `src/lib/breakpoints.ts`. CSS media queries cannot read it, so `+page.svelte`, `ProvinceMap.svelte` and `AdviceTable.svelte` repeat 760, 761 and 1024.
+The source order is the phone's reading order. The grid in `src/lib/components/DashboardPage.svelte` places the parts on wider screens. The breakpoints are in `src/lib/breakpoints.ts` and apply to the width of that component's `page` container: on `/` the width the page has, which is the viewport's less a classic scrollbar where the browser shows one (about 15 px on desktop Windows and Linux; phones and macOS overlay theirs), and a fixed 1280 px on the Dashboard Image's page `/dashboard-image`. CSS container queries cannot read it, so `DashboardPage.svelte`, `ProvinceMap.svelte`, `AdviceTable.svelte` and `+page.svelte` repeat 760, 761 and 1024.
 
 - **Phone (up to 760 px)**: one column. Title and data time, the two national cards side by side, the map with the legend under it at every phone width, the forecast, the dangerous-Province lists, the trend, the advice as one card per level, then the footer.
 - **Tablet (761–1023 px)**: two columns. The cards on top, the map beside the forecast and the trend (the legend beside the map when the card has room, otherwise under it), then the lists, the advice table and the footer.

@@ -205,7 +205,9 @@ async function ask(
 			const locals = {
 				db,
 				now: () => new Date(now),
-				forecastDays: FORECAST_DAYS
+				forecastDays: FORECAST_DAYS,
+				imageDir: null,
+				siteUrl: null
 			} satisfies App.Locals;
 			const response = await healthRoute({ locals } as Parameters<typeof healthRoute>[0]);
 			answer = { via, status: response.status, body: await response.json() };

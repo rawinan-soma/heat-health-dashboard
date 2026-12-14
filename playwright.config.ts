@@ -11,9 +11,11 @@ import {
 	FULL_DATABASE_PATH,
 	FULL_PORT,
 	FULL_URL,
+	IMAGE_DIR,
 	NEXT_MORNING_NOW,
 	NEXT_MORNING_PORT,
 	NEXT_MORNING_URL,
+	SITE_URL,
 	THREE_DAYS_PORT,
 	THREE_DAYS_URL,
 	TREND_DATABASE_PATH,
@@ -47,6 +49,7 @@ export default defineConfig({
 	// Playwright starts these in order, before the global setup. The first builds the app and serves
 	// an empty database, as on its first deploy; the second serves the database the global setup
 	// fills with the fetch entry; the third serves a database whose only fetch has expired; the
+	// second also serves the Dashboard Image the global setup makes from its render page; the
 	// fourth serves the fetched database again with three forecast days configured; the fifth serves
 	// a database fetched on several days, for the trend; the sixth serves the full page the quality
 	// gates measure; the seventh serves the fetched database again the next morning, when yesterday
@@ -67,7 +70,9 @@ export default defineConfig({
 				HOST: '127.0.0.1',
 				PORT: String(FETCHED_PORT),
 				DATABASE_PATH: FETCHED_DATABASE_PATH,
-				FIXED_NOW: FETCHED_NOW.toISOString()
+				FIXED_NOW: FETCHED_NOW.toISOString(),
+				DASHBOARD_IMAGE_DIR: IMAGE_DIR,
+				SITE_URL
 			},
 			timeout: 60_000,
 			stdout: 'ignore',

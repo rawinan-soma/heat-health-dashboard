@@ -131,12 +131,12 @@
 		display: block;
 		font-weight: 600;
 	}
-	@media (max-width: 760px) {
+	@container page (max-width: 760px) {
 		.wide {
 			display: none;
 		}
 	}
-	@media (min-width: 761px) {
+	@container page (min-width: 761px) {
 		.narrow {
 			display: none;
 		}

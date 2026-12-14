@@ -103,6 +103,14 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 	return {
 		today,
 		fetchedAt: shown ? new Date(shown[1] * 1000) : null,
+		forecastSet: shown
+			? {
+					scheduledSlot: new Date(shown[0] * 1000),
+					fetchedAt: new Date(shown[1] * 1000),
+					expiresAt: new Date(shown[1] * 1000 + TTL)
+				}
+			: null,
+		latestFinishedRunId: lastToFinish(db),
 		provinces: provincesToday,
 		// #21: the Provinces at each of the two highest levels, the highest Province Heat Index
 		// first and, at the same value, the lower province code first.
@@ -127,6 +135,29 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 		missingProvinces: hottestToday.filter((h) => h === null).length,
 		fetchFailedBanner: !shown
 	};
+}
+
+/**
+ * #48: the Dashboard Image is tied to the latest Fetch Run with a status, the one that recorded it
+ * last: the latest finish time, and at the same second the later attempt. Runs with no status have
+ * not finished and never count.
+ */
+function lastToFinish(db: Db): number | null {
+	const runs = db.$client.prepare('SELECT id, finished_at, status FROM fetch_run').all() as {
+		id: number;
+		finished_at: number | null;
+		status: string | null;
+	}[];
+	let last: (typeof runs)[number] | null = null;
+	for (const run of runs) {
+		if (run.status === null) continue;
+		const finished = run.finished_at ?? 0;
+		const lastFinished = last?.finished_at ?? 0;
+		if (!last || finished > lastFinished || (finished === lastFinished && run.id > last.id)) {
+			last = run;
+		}
+	}
+	return last?.id ?? null;
 }
 
 function listed(today: Dashboard['provinces'], at: DangerousRiskLevel) {

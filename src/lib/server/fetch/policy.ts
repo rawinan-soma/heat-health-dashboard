@@ -70,7 +70,8 @@ export function requestDelayMs(lastRequestAt: Date | null, now: Date): number {
 /**
  * An attempt's status describes the slot's Forecast Set after it: ok when every Point is in the
  * set, failed when none is, partial otherwise. An attempt the quota stopped is failed whatever the
- * set holds.
+ * set holds; run-fetch.ts passes only a stop in the forecast requests, since history does not
+ * change the status.
  */
 export function attemptStatus(outcome: {
 	setPoints: number;

@@ -11,9 +11,14 @@
 	const HEIGHT = 170;
 	const margin = { top: 14, right: 16, bottom: 44, left: 36 };
 
-	const values = $derived(
-		trend.flatMap((day) => (day.reading ? [day.reading.nationalHeatIndex] : []))
+	const points = $derived(
+		trend.flatMap((day) =>
+			day.reading
+				? [{ date: day.date, value: day.reading.nationalHeatIndex, reading: day.reading }]
+				: []
+		)
 	);
+	const values = $derived(points.map((point) => point.value));
 	const x = $derived(
 		scalePoint<string>()
 			.domain(trend.map((day) => day.date))
@@ -25,13 +30,6 @@
 			.domain(values.length ? [Math.min(...values) - 1, Math.max(...values) + 1] : [27, 42])
 			.range([HEIGHT - margin.bottom, margin.top])
 			.nice(4)
-	);
-	const points = $derived(
-		trend.flatMap((day) =>
-			day.reading
-				? [{ date: day.date, value: day.reading.nationalHeatIndex, reading: day.reading }]
-				: []
-		)
 	);
 	/** One line per run of consecutive days with a reading: a day without one leaves a gap. */
 	const runs = $derived(

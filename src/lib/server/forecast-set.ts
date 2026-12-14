@@ -27,7 +27,7 @@ export type ForecastSet = { scheduledSlot: Date; fetchedAt: Date; expiresAt: Dat
  * The Forecast Set of the latest Scheduled Slot, or null when it has expired or there is none.
  * An earlier set is never older than the latest one, so it has expired too.
  */
-export function latestForecastSet(db: Db, now: () => Date): ForecastSet | null {
+export function latestForecastSet(db: Pick<Db, 'select'>, now: () => Date): ForecastSet | null {
 	const [row] = db
 		.select({ scheduledSlot: forecastHour.scheduledSlot, fetchedAt: min(forecastHour.fetchedAt) })
 		.from(forecastHour)

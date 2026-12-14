@@ -214,8 +214,10 @@ function checkJob(sim: Sim, job: string) {
 			}
 		});
 		assert(waits <= 5, `${job} attempt ${result.attempt} waits on 429 ${waits} times, more than 5`);
+		// The status describes the Forecast Set: a 403 in history ends the slot but is not a failure.
+		const forecastQuota = asked.some((r) => r.endpoint === 'forecast' && r.answer === QUOTA.label);
 		const expected =
-			result.stoppedBy === 'quota' || result.forecastPoints === 0
+			forecastQuota || result.forecastPoints === 0
 				? 'failed'
 				: result.forecastPoints === points.length
 					? 'ok'

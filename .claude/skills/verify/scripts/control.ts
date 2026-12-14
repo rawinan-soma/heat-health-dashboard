@@ -211,6 +211,13 @@ const scenarios: Record<string, Scenario> = {
 			endpoint.name === 'history' ? { kind: 'short' } : { kind: 'sample' },
 		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
 	},
+	'history-quota': {
+		description:
+			'every history answer is HTTP 403 code 2007, so the attempt stops at the first history request, stays ok for its complete Forecast Set and retries no more',
+		respond: (_, __, endpoint) =>
+			endpoint.name === 'history' ? QUOTA_EXCEEDED : { kind: 'sample' },
+		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
+	},
 	empty: { description: 'no fetch at all, as on a first deploy', respond: null }
 };
 

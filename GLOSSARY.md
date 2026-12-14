@@ -47,7 +47,7 @@ The scheduled time of a fetch, 06:00 or 18:00 Asia/Bangkok. The retries within t
 _Avoid_: Run time, batch
 
 **Fetch Run**:
-One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok, partial or failed. The status and point count describe the slot's Forecast Set after the attempt: ok when every Point is in it, failed when none is or when the monthly quota stopped the attempt, partial otherwise. A slot has at most four attempts, all within the hour after it, and a retry asks only for the Points the set still lacks. A Fetch Run with no status is still running or stopped before it could record its result.
+One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok, partial or failed. The status and point count describe the slot's Forecast Set after the attempt: ok when every Point is in it, failed when none is or when the monthly quota stopped its forecast requests, partial otherwise. A slot has at most four attempts, all within the hour after it, and a retry asks only for the Points the set still lacks. A Fetch Run with no status is still running or stopped before it could record its result.
 _Avoid_: Job, sync
 
 **Forecast Set** (ชุด forecast):
@@ -55,5 +55,5 @@ The forecast hours fetched for one Scheduled Slot, from all its Fetch Runs. A se
 _Avoid_: Batch, snapshot
 
 **History** (ข้อมูลย้อนหลัง):
-The hours WeatherAPI recorded for a past day at a Point, kept for good. Each Fetch Run asks yesterday's History of the Points that do not yet have all 24 hours of it and keeps an answer only when it holds all 24. History never changes a Fetch Run's status or causes a retry.
+The hours WeatherAPI recorded for a past day at a Point, kept for good. Each Fetch Run asks yesterday's History of the Points that do not yet have all 24 hours of it and keeps an answer only when it holds all 24. History never changes a Fetch Run's status or causes a retry. A monthly quota stop while asking History still ends the attempt and the slot's retries, and is recorded in the Fetch Run's error, but the status still describes the Forecast Set.
 _Avoid_: Actuals, observations (WeatherAPI's history is its archived forecast)

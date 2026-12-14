@@ -125,9 +125,9 @@ export function loadDashboard(db: Db, now: () => Date, forecastDays: number): Da
 
 	// One read transaction, so every statement sees the same committed state: the fetch job may
 	// commit between two statements, and its one transaction writes forecast and history together.
-	const { forecastSet, dashboard } = db.transaction(() => {
-		const forecastSet = latestForecastSet(db, now);
-		return { forecastSet, dashboard: computeDashboard(db, probe.today, forecastDays, forecastSet) };
+	const { forecastSet, dashboard } = db.transaction((tx) => {
+		const forecastSet = latestForecastSet(tx, now);
+		return { forecastSet, dashboard: computeDashboard(tx, probe.today, forecastDays, forecastSet) };
 	});
 	cache.set(db, {
 		finishedRuns: probe.finishedRuns,
@@ -151,7 +151,7 @@ function finishedRunCount(db: Db): number {
 type PointDay = { dailyMaxHeatIndex: number; maxTempC: number };
 
 function computeDashboard(
-	db: Db,
+	db: Reader,
 	today: string,
 	forecastDays: number,
 	forecastSet: ForecastSet | null
@@ -227,22 +227,17 @@ function nationalReading(hottest: (PointDay | null)[]): NationalReading | null {
 	};
 }
 
-type HourRow = { pointId: string; dateBkk: string; tempC: number; humidity: number };
+type Reader = Pick<Db, 'select'>;
 
 /** Each Point's Daily Max Heat Index and highest temperature, per day of `dates`, in the set. */
 function forecastDailyMax(
-	db: Db,
+	db: Reader,
 	forecastSet: ForecastSet,
 	dates: string[]
 ): Map<string, Map<string, PointDay>> {
 	return dailyMaxByPoint(
 		db
-			.select({
-				pointId: forecastHour.pointId,
-				dateBkk: forecastHour.dateBkk,
-				tempC: forecastHour.tempC,
-				humidity: forecastHour.humidity
-			})
+			.select(hourColumns(forecastHour))
 			.from(forecastHour)
 			.where(
 				and(
@@ -255,20 +250,26 @@ function forecastDailyMax(
 }
 
 /** The same per day of `dates`, from recorded history. */
-function historyDailyMax(db: Db, dates: string[]): Map<string, Map<string, PointDay>> {
+function historyDailyMax(db: Reader, dates: string[]): Map<string, Map<string, PointDay>> {
 	return dailyMaxByPoint(
 		db
-			.select({
-				pointId: historyHour.pointId,
-				dateBkk: historyHour.dateBkk,
-				tempC: historyHour.tempC,
-				humidity: historyHour.humidity
-			})
+			.select(hourColumns(historyHour))
 			.from(historyHour)
 			.where(inArray(historyHour.dateBkk, dates))
 			.all()
 	);
 }
+
+function hourColumns(table: typeof forecastHour | typeof historyHour) {
+	return {
+		pointId: table.pointId,
+		dateBkk: table.dateBkk,
+		tempC: table.tempC,
+		humidity: table.humidity
+	};
+}
+
+type HourRow = { pointId: string; dateBkk: string; tempC: number; humidity: number };
 
 function dailyMaxByPoint(hours: HourRow[]): Map<string, Map<string, PointDay>> {
 	const byDate = new Map<string, Map<string, PointDay>>();

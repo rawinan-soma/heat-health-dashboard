@@ -642,7 +642,7 @@ describe('runFetch history of yesterday', () => {
 		]);
 	});
 
-	it('stops the whole attempt on HTTP 403 code 2007 in history, keeping the history it got', async () => {
+	it('stops the whole attempt on HTTP 403 code 2007 in history, keeping the history it got and the status of the set', async () => {
 		const db = openDb(tempDbPath());
 		const sixth = points[5];
 		const { deps, fake } = await setUp(
@@ -655,7 +655,7 @@ describe('runFetch history of yesterday', () => {
 		expect(historyRequests(fake)).toHaveLength(6);
 		expect(results).toHaveLength(1);
 		expect(results[0]).toMatchObject({
-			status: 'failed',
+			status: 'ok',
 			forecastPoints: 126,
 			historyPoints: 5,
 			stoppedBy: 'quota'
@@ -665,6 +665,25 @@ describe('runFetch history of yesterday', () => {
 		expect(run.error).toBe(
 			`quota exceeded, attempt stopped; history point ${sixth.dist_code} of ${YESTERDAY}: HTTP 403 code 2007: API key has exceeded calls per month quota.`
 		);
+	});
+
+	it('makes no retry after HTTP 403 code 2007 in history, and keeps a partial set partial', async () => {
+		const db = openDb(tempDbPath());
+		const [first, second] = points;
+		const { deps, fake } = await setUp(db, (at, _nth, endpoint) => {
+			if (endpoint.name === 'forecast' && pointAt(at) === first) return SERVER_ERROR;
+			if (endpoint.name === 'history' && pointAt(at) === second) return QUOTA_EXCEEDED;
+			return { kind: 'sample' };
+		});
+		const results = await runFetchJob(deps);
+
+		expect(results.map((r) => [r.attempt, r.status, r.forecastPoints, r.stoppedBy])).toEqual([
+			[1, 'partial', 125, 'quota']
+		]);
+		expect(forecastRequests(fake)).toHaveLength(126);
+		expect(historyRequests(fake)).toHaveLength(2);
+		const [run] = db.select().from(fetchRun).all();
+		expect(run.error).toMatch(/^quota exceeded, attempt stopped; history point /);
 	});
 
 	it('shares the five waits on 429 between forecast and history requests', async () => {

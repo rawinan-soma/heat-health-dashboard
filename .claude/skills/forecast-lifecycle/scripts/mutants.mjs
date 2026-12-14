@@ -77,8 +77,14 @@ const mutants = [
 	{
 		name: 'an attempt keeps asking after 403 code 2007',
 		file: runFetch,
-		find: '\t\t\tstoppedBy = step.stop;\n\t\t\tbreak;',
-		replace: '\t\t\tstoppedBy ??= step.stop;',
+		find: "\t\t\tif (step.kind === 'stop-attempt') return step.stop;\n\t\t}\n\t\treturn null;",
+		replace: "\t\t\tif (step.kind === 'stop-attempt') stop ??= step.stop;\n\t\t}\n\t\treturn stop;",
+		also: [
+			[
+				'): Promise<AttemptStop | null> => {\n',
+				'): Promise<AttemptStop | null> => {\n\t\tlet stop: AttemptStop | null = null;\n'
+			]
+		],
 		check: slot,
 		expect: /keeps asking after 403 code 2007|moves on to the next Point after a 429/
 	},
@@ -197,18 +203,26 @@ const mutants = [
 	{
 		name: 'a history answer under 24 hours is kept',
 		file: runFetch,
-		find: 'if (day.length >= HOURS_PER_DAY) recorded.push',
-		replace: 'if (day.length >= HOURS_PER_DAY - 1) recorded.push',
+		find: 'if (day.length < HOURS_PER_DAY) return',
+		replace: 'if (day.length < HOURS_PER_DAY - 1) return',
 		check: slot,
 		expect: /a short or failed answer wrote|records \d+ history Points for \d+ complete answers/
 	},
 	{
 		name: 'history is asked after a quota stop',
 		file: runFetch,
-		find: 'if (stoppedBy === null) {',
-		replace: "if (stoppedBy !== 'rate-limit') {",
+		find: '\t\tforecastStop ??\n',
+		replace: "\t\t(forecastStop === 'quota' ? null : forecastStop) ??\n",
 		check: slot,
 		expect: /asks history after 403 code 2007|keeps asking after 403 code 2007/
+	},
+	{
+		name: 'a quota stop in history makes the attempt failed',
+		file: runFetch,
+		find: '\t\t\t\tstoppedBy: forecastStop\n',
+		replace: '\t\t\t\tstoppedBy\n',
+		check: slot,
+		expect: /with \d+ of \d+ Points is failed, not (ok|partial)/
 	},
 	{
 		name: 'the expiry delete removes history too',
@@ -224,15 +238,15 @@ const mutants = [
 		file: runFetch,
 		find: '\tconst finishedAt = clock.now();\n\tconst outcome = db.transaction(',
 		replace:
-			'\tdb.transaction((tx) => {\n\t\tfor (const { point, hours } of recorded) {\n\t\t\ttx.insert(historyHour).values(hours.map((hour) => historyRow(point, run.startedAt, hour))).onConflictDoNothing().run();\n\t\t}\n\t});\n\tconst finishedAt = clock.now();\n\tconst outcome = db.transaction(',
+			'\tdb.transaction((tx) => {\n\t\tfor (const { point, hours } of historyFetched) {\n\t\t\ttx.insert(historyHour).values(hours.map((hour) => hourRow(point, run.startedAt, hour))).onConflictDoNothing().run();\n\t\t}\n\t});\n\tconst finishedAt = clock.now();\n\tconst outcome = db.transaction(',
 		check: readerWriter,
 		expect: /writes history_hour without finishing a Fetch Run/
 	},
 	{
 		name: 'the page reads the dashboard in several statements',
 		file: dashboard,
-		find: 'const { forecastSet, dashboard } = db.transaction(() => {',
-		replace: 'const { forecastSet, dashboard } = [0].map(() => {',
+		find: 'const { forecastSet, dashboard } = db.transaction((tx) => {',
+		replace: 'const { forecastSet, dashboard } = [db].map((tx) => {',
 		also: [['\t});\n\tcache.set(db, {', '\t})[0];\n\tcache.set(db, {']],
 		check: readerWriter,
 		expect: /which no committed state gives/

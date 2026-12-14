@@ -105,9 +105,7 @@ function instants(state: State): number[] {
 }
 
 /**
- * Checks the page and /health at `now`. Returns `late` when they show the known finding, a set
- * shown up to 999 ms past its expiry because the read model compares whole seconds, and
- * `laterDayMissing` when the set on show has today but lacks a forecast day, and the Risk Levels
+ * Checks the page and /health at `now`. Returns `laterDayMissing` when the set on show has today but lacks a forecast day, and the Risk Levels
  * today's Provinces reach and the listed levels left empty while Provinces have a reading.
  */
 function checkAt(
@@ -115,7 +113,6 @@ function checkAt(
 	now: number,
 	context: string
 ): {
-	late: boolean;
 	laterDayMissing: boolean;
 	trendDayFromForecastOnly: boolean;
 	levels: string[];
@@ -123,10 +120,7 @@ function checkAt(
 } {
 	const shown = loadDashboard(db, () => new Date(now), FORECAST_DAYS);
 	const where = `${context}, now ${new Date(now).toISOString()}`;
-	const exact = expectedDashboard(db, now);
-	const late =
-		!isDeepStrictEqual(shown, exact) && isDeepStrictEqual(shown, expectedDashboard(db, now, 999));
-	const expected = late ? expectedDashboard(db, now, 999) : exact;
+	const expected = expectedDashboard(db, now);
 	// vitest's deep equality is slow over thousands of checks, so it only runs to print a mismatch.
 	if (!isDeepStrictEqual(shown, expected)) expect(shown, where).toEqual(expected);
 	const health = healthOf(shown, new Date(now));
@@ -148,13 +142,12 @@ function checkAt(
 				list.length ? [] : [level]
 			)
 		: [];
-	return { late, laterDayMissing, trendDayFromForecastOnly, levels, emptyLists };
+	return { laterDayMissing, trendDayFromForecastOnly, levels, emptyLists };
 }
 
 describe('what the page and /health show', () => {
 	it('follows the rules in every data state, at every instant a rule turns', () => {
 		let checks = 0;
-		let late = 0;
 		let laterDayMissing = 0;
 		let forecastOnly = 0;
 		const levelChecks = new Map<string, number>();
@@ -169,7 +162,6 @@ describe('what the page and /health show', () => {
 			// One connection for the whole timeline, so the cache carries over from one instant to the next.
 			for (const now of instants(state)) {
 				const seen = checkAt(db, now, label(state));
-				if (seen.late) late++;
 				if (seen.laterDayMissing) laterDayMissing++;
 				if (seen.trendDayFromForecastOnly) forecastOnly++;
 				tally(levelChecks, seen.levels);
@@ -178,9 +170,8 @@ describe('what the page and /health show', () => {
 			}
 			db.$client.close();
 		}
-		// `late` counts the instants of the known finding below, which this test lets pass.
 		console.info(
-			`${checks} checks over 125 data states, ${late} show a set past its expiry, ${laterDayMissing} lack a later forecast day, ${forecastOnly} have a trend day with forecast rows and no history`
+			`${checks} checks over 125 data states, ${laterDayMissing} lack a later forecast day, ${forecastOnly} have a trend day with forecast rows and no history`
 		);
 		expect(checks).toBeGreaterThan(1000);
 		expect(laterDayMissing, 'a state where the set on show lacks a later day').toBeGreaterThan(0);
@@ -199,23 +190,15 @@ describe('what the page and /health show', () => {
 		}
 	}, 120_000);
 
-	// Known finding, not fixed here: setFetchedSince compares whole seconds, so a set stays on the
-	// page and in /health up to 999 ms after forecastExpiry. The test above lets those instants
-	// pass (checkAt's grace). When this test fails, the finding is fixed: remove the grace from
-	// checkAt and turn this test into one that the set is gone at expiry + 1 ms.
-	it('shows a set up to 999 ms past its expiry (known finding)', () => {
+	it('shows a set at its expiry and no set from 1 ms after it', () => {
 		const db = freshDb();
 		const fetchedAt = slots[2] + 7 * SECOND;
 		writeSets(db, [{ slot: slots[2], fetchedAt: () => fetchedAt, humidity: 60 }]);
 		const expiry = fetchedAt + 24 * HOUR;
-		const shownAfter = [1, 500, 999].filter(
+		const shownAt = [0, 1, 500, 999, SECOND].filter(
 			(ms) => loadDashboard(db, () => new Date(expiry + ms), FORECAST_DAYS).fetchedAt !== null
 		);
-		expect(
-			shownAfter,
-			'the finding is fixed: update this test and checkAt as the comment above says'
-		).toEqual([1, 500, 999]);
-		expect(loadDashboard(db, () => new Date(expiry + SECOND), FORECAST_DAYS).fetchedAt).toBeNull();
+		expect(shownAt, 'the set shows only up to its expiry').toEqual([0]);
 		db.$client.close();
 	});
 

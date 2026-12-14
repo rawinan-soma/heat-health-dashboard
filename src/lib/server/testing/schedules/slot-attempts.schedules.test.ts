@@ -69,13 +69,17 @@ type Sim = SimResult & {
 /**
  * Sets of earlier slots in the database when the job starts. The one from 36 h before has expired
  * already; the one from 24 h before expires at slot + 7 s, during the slot's attempts; the one from
- * 12 h before stays valid through the slot's hour.
+ * 12 h before stays valid through the slot's hour. The one fetched exactly 24 h before the slot
+ * expires at slot + 0, so an attempt that starts at the slot finishes a fraction of a second past it.
  */
-const earlierSets: SetSeed[] = [36, 24, 12].map((hoursBefore) => ({
-	slot: slot.getTime() - hoursBefore * HOUR,
-	fetchedAt: () => slot.getTime() - hoursBefore * HOUR + 7 * SECOND,
-	humidity: 50
-}));
+const earlierSets: SetSeed[] = [
+	...[36, 24, 12].map((hoursBefore) => ({
+		slot: slot.getTime() - hoursBefore * HOUR,
+		fetchedAt: () => slot.getTime() - hoursBefore * HOUR + 7 * SECOND,
+		humidity: 50
+	})),
+	{ slot: slot.getTime() - 25 * HOUR, fetchedAt: () => slot.getTime() - 24 * HOUR, humidity: 50 }
+];
 
 /** The slot's yesterday, whose history its attempts complete, and an older recorded day. */
 const YESTERDAY = '2026-04-13';

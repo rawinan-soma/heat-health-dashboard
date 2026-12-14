@@ -4,6 +4,7 @@ import { points } from '../reference/index.ts';
 import { loadDashboard, type Dashboard } from './dashboard.ts';
 import { openDb, type Db } from './db/client.ts';
 import { fetchRun, forecastHour, historyHour } from './db/schema.ts';
+import { healthOf } from './health.ts';
 import { tempDbPath } from './testing/temp-db.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -364,6 +365,22 @@ describe('loadDashboard', () => {
 		const expired = loadDashboard(db, () => new Date(lastShown.getTime() + 1000), FORECAST_DAYS);
 		expect(expired.fetchedAt).toBeNull();
 		expect(expired.fetchFailedBanner).toBe(true);
+	});
+
+	it('shows the set at its expiry and the state with no set 1 ms later, in the page and /health', () => {
+		const db = openDb(tempDbPath());
+		seed(db, [{ pointId: PHITSANULOK, day: '2026-12-14', hour: 14, tempC: 28, humidity: 60 }]);
+		const expiry = fetchedAt.getTime() + 24 * HOUR;
+		const atExpiry = loadDashboard(db, () => new Date(expiry), FORECAST_DAYS);
+		expect(atExpiry.fetchedAt).toEqual(fetchedAt);
+		expect(province(atExpiry, '65')?.reading).not.toBeNull();
+		for (const late of [1, 500, 999]) {
+			const shown = loadDashboard(db, () => new Date(expiry + late), FORECAST_DAYS);
+			expect(shown.fetchedAt, `${late} ms after expiry`).toBeNull();
+			expect(shown.provinces.every((p) => p.reading === null)).toBe(true);
+			expect(shown.fetchFailedBanner).toBe(true);
+			expect(healthOf(shown, new Date(expiry + late)).body.problems).toContain('no-forecast');
+		}
 	});
 
 	it('has no data anywhere on an empty database, and shows the banner', () => {

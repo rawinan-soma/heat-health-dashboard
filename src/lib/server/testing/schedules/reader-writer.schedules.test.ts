@@ -42,8 +42,16 @@ type Setup = {
 
 const everyPoint = (at: number) => () => at;
 
-// The page's own statements stop here when `gate` is set; every other connection runs freely.
-let gate: { sqlite: Database.Database; before: () => void } | null = null;
+type Via = Setup['via'];
+
+// The web process's statements stop here when `gate` is set; every other connection runs freely.
+// The gate also counts the request's read transactions and keeps any statement run outside one.
+let gate: {
+	sqlite: Database.Database;
+	before: () => void;
+	transactions: number;
+	outside: string[];
+} | null = null;
 // Inside a read transaction SQLite takes its snapshot at the first read, and no later commit is
 // visible to the transaction. So the page stops before statements outside a transaction and
 // before the first read inside one; stopping elsewhere would only explore states it cannot see.
@@ -53,9 +61,12 @@ for (const method of ['all', 'get', 'run', 'iterate'] as const) {
 	const original = statement[method];
 	statement[method] = function (this: Database.Statement, ...args: unknown[]) {
 		if (gate && this.database === gate.sqlite) {
-			if (/^BEGIN\b/.test(this.source)) snapshotTaken = false;
-			else if (!/^(COMMIT|ROLLBACK)\b/.test(this.source)) {
+			if (/^BEGIN\b/.test(this.source)) {
+				snapshotTaken = false;
+				gate.transactions++;
+			} else if (!/^(COMMIT|ROLLBACK)\b/.test(this.source)) {
 				const inTransaction = gate.sqlite.inTransaction;
+				if (!inTransaction) gate.outside.push(this.source);
 				if (!inTransaction || !snapshotTaken) gate.before();
 				if (inTransaction) snapshotTaken = true;
 			}
@@ -112,7 +123,8 @@ class Writer {
 	}
 }
 
-async function scenario(choose: Choose, setup: Setup) {
+/** Runs the scenario and returns every /health status it saw, the page's included. */
+async function scenario(choose: Choose, setup: Setup): Promise<number[]> {
 	const path = tempDbPath();
 	const seed = openDb(path);
 	writeSets(seed, setup.before);
@@ -139,42 +151,27 @@ async function scenario(choose: Choose, setup: Setup) {
 		}
 		last = now;
 	});
+	const statuses: number[] = [];
 	try {
 		for (const now of setup.requests) {
-			// The page may show what any committed state during its request gives, and nothing else.
+			// A request may answer what any committed state during it gives, and nothing else.
 			const allowed = [expectedDashboard(reference, now)];
-			gate = {
-				sqlite: page.$client,
-				before: () => {
-					while (writer.running && choose(['the page reads', 'the fetch job commits']) === 1) {
-						writer.step();
-						allowed.push(expectedDashboard(reference, now));
-					}
+			const { answer } = await ask(setup.via, page, now, () => {
+				while (writer.running && choose(['the web process reads', 'the fetch job commits']) === 1) {
+					writer.step();
+					allowed.push(expectedDashboard(reference, now));
 				}
-			};
-			if (setup.via === 'health') {
-				const response = await healthRoute({
-					locals: { db: page, now: () => new Date(now), forecastDays: FORECAST_DAYS }
-				} as Parameters<typeof healthRoute>[0]);
-				gate = null;
-				checkHealth(response.status, await response.json(), allowed, now, writer.commits);
-			} else {
-				const shown = loadDashboard(page, () => new Date(now), FORECAST_DAYS);
-				gate = null;
-				checkShown(shown, allowed, now, writer.commits);
-			}
+			});
+			statuses.push(check(answer, allowed, now, writer.commits));
 		}
 		writer.finish();
 		if (historyWrites === 0) throw new Error('the fetch job never wrote history_hour');
-		// Once the job is done, a request at the last instant must show the final state: no cache
+		// Once the job is done, a request at the last instant must answer the final state: no cache
 		// may keep what an earlier request saw.
 		const last = setup.requests.at(-1)!;
-		checkShown(
-			loadDashboard(page, () => new Date(last), FORECAST_DAYS),
-			[expectedDashboard(reference, last)],
-			last,
-			writer.commits
-		);
+		const { answer } = await ask(setup.via, page, last, () => {});
+		statuses.push(check(answer, [expectedDashboard(reference, last)], last, writer.commits));
+		return statuses;
 	} finally {
 		gate = null;
 		if (writer.running) writer.finish();
@@ -183,125 +180,149 @@ async function scenario(choose: Choose, setup: Setup) {
 	}
 }
 
-function checkShown(shown: Dashboard, allowed: Dashboard[], now: number, commits: number) {
-	const match = allowed.find((expected) => isDeepStrictEqual(shown, expected));
-	if (!match) {
-		const missing = shown.missingProvinces;
-		throw new Error(
-			`at ${new Date(now).toISOString()} the page shows the set fetched at ${shown.fetchedAt?.toISOString() ?? 'none'} with ${missing} Provinces missing and the banner ${shown.fetchFailedBanner ? 'on' : 'off'}, which no committed state gives (after ${commits} commits)`
-		);
+type Answer =
+	{ via: 'page'; dashboard: Dashboard } | { via: 'health'; status: number; body: Health['body'] };
+
+const who = (via: Via) => (via === 'page' ? 'the page' : '/health');
+
+type Reads = { transactions: number; outside: string[] };
+
+/**
+ * One request through the page's loadDashboard or the real /health route, stopping before its
+ * statements. Returns its answer and how it read.
+ */
+async function ask(
+	via: Via,
+	db: Db,
+	now: number,
+	before: () => void
+): Promise<{ answer: Answer; reads: Reads }> {
+	const reads = { sqlite: db.$client, before, transactions: 0, outside: [] as string[] };
+	gate = reads;
+	let answer: Answer;
+	try {
+		if (via === 'health') {
+			const locals = {
+				db,
+				now: () => new Date(now),
+				forecastDays: FORECAST_DAYS
+			} satisfies App.Locals;
+			const response = await healthRoute({ locals } as Parameters<typeof healthRoute>[0]);
+			answer = { via, status: response.status, body: await response.json() };
+		} else {
+			answer = { via, dashboard: loadDashboard(db, () => new Date(now), FORECAST_DAYS) };
+		}
+	} finally {
+		gate = null;
 	}
-	const health = healthOf(shown, new Date(now));
-	expect(health).toEqual(expectedHealth(match, now));
+	return { answer, reads: { transactions: reads.transactions, outside: reads.outside } };
 }
 
-/** Every status /health answered, so a test can say which it must be. */
-const healthStatuses = new Set<number>();
+/** Fails unless the request read in exactly one read transaction, the cache's count included. */
+function expectOneTransaction(via: Via, reads: Reads, request: string) {
+	expect(
+		reads.outside,
+		`${request}, ${who(via)} runs statements outside its read transaction, so it can read across a commit`
+	).toEqual([]);
+	expect(reads.transactions, `${request}, ${who(via)} reads in more than one transaction`).toBe(1);
+}
 
-function checkHealth(
-	status: number,
-	body: Health['body'],
-	allowed: Dashboard[],
-	now: number,
-	commits: number
-) {
-	healthStatuses.add(status);
+/** Throws unless `answer` is what some state in `allowed` gives; returns its /health status. */
+function check(answer: Answer, allowed: Dashboard[], now: number, commits: number): number {
+	const at = new Date(now).toISOString();
+	if (answer.via === 'page') {
+		const shown = answer.dashboard;
+		const match = allowed.find((expected) => isDeepStrictEqual(shown, expected));
+		if (!match) {
+			throw new Error(
+				`at ${at} the page shows the set fetched at ${shown.fetchedAt?.toISOString() ?? 'none'} with ${shown.missingProvinces} Provinces missing and the banner ${shown.fetchFailedBanner ? 'on' : 'off'}, which no committed state gives (after ${commits} commits)`
+			);
+		}
+		const health = healthOf(shown, new Date(now));
+		expect(health).toEqual(expectedHealth(match, now));
+		return health.httpStatus;
+	}
 	const answers = allowed.map((dashboard) => expectedHealth(dashboard, now));
+	const { status, body } = answer;
 	if (!answers.some((a) => a.httpStatus === status && isDeepStrictEqual(a.body, body))) {
 		throw new Error(
-			`at ${new Date(now).toISOString()} /health answers ${status} ${JSON.stringify(body)}, which no committed state gives (committed states answer ${answers.map((a) => a.httpStatus).join(', ')}, after ${commits} commits)`
+			`at ${at} /health answers ${status} ${JSON.stringify(body)}, which no committed state gives (committed states answer ${answers.map((a) => a.httpStatus).join(', ')}, after ${commits} commits)`
 		);
 	}
+	return status;
 }
 
-describe('the page reading while the fetch job writes', () => {
-	it('shows a committed state when a retry completes a partial set', async () => {
-		const { runs } = await explore((choose) =>
-			scenario(choose, {
-				before: [
-					{
-						slot: slot - 12 * HOUR,
-						fetchedAt: everyPoint(slot - 12 * HOUR + 7 * SECOND),
-						humidity: 50
-					}
-				],
-				attempts: ['half', 'all'],
-				requests: [slot + MINUTE, slot + 20 * MINUTE],
-				via: 'page'
-			})
-		);
-		console.info(`a retry completes a partial set: ${runs} paths`);
+/** Explores `setup` and returns its path count and the /health statuses its paths reached. */
+async function exploreStatuses(setup: Setup) {
+	const statuses = new Set<number>();
+	const { runs } = await explore(async (choose) => {
+		for (const status of await scenario(choose, setup)) statuses.add(status);
+	});
+	return { runs, statuses: [...statuses].sort((a, b) => a - b) };
+}
+
+describe.each(['page', 'health'] as const)('%s reading while the fetch job writes', (via) => {
+	// The checks below explore commits only where a request reads outside a transaction or takes
+	// its snapshot. A statement outside the transaction, such as the cache's count of finished Fetch
+	// Runs, could read another state than the one the request answers with (#36), even where no
+	// answer the paths reach shows it.
+	it("reads in one read transaction, the cache's count included", async () => {
+		const path = tempDbPath();
+		const db = openDb(path);
+		writeSets(db, [
+			{ slot: slot - 12 * HOUR, fetchedAt: everyPoint(slot - 12 * HOUR + 7 * SECOND), humidity: 50 }
+		]);
+		try {
+			for (const request of ['computed', 'from the cache']) {
+				const { reads } = await ask(via, db, slot + MINUTE, () => {});
+				expectOneTransaction(via, reads, request);
+			}
+		} finally {
+			db.$client.close();
+		}
+	});
+
+	// A set from 12 h earlier answers 200, the attempt's partial set 503 (it never falls back to the
+	// older set), and the retry's whole set 200 again. The set's time, its readings and its missing
+	// Provinces must all come from one of those states.
+	it('answers as a committed state when a retry completes a partial set', async () => {
+		const { runs, statuses } = await exploreStatuses({
+			before: [
+				{
+					slot: slot - 12 * HOUR,
+					fetchedAt: everyPoint(slot - 12 * HOUR + 7 * SECOND),
+					humidity: 50
+				}
+			],
+			attempts: ['half', 'all'],
+			requests: [slot + MINUTE, slot + 20 * MINUTE],
+			via
+		});
+		console.info(`${via}, a retry completes a partial set: ${runs} paths`);
 		expect(runs).toBeGreaterThan(10);
+		expect(statuses).toEqual([200, 503]);
 	}, 120_000);
 
-	// /health while the partial set and then the whole one commit: 200 before, 503 with the
-	// partial set, 200 after the retry. Its set's time and its missing Provinces must come from
-	// the same state.
-	it('/health answers as a committed state when a retry completes a partial set', async () => {
-		healthStatuses.clear();
-		const { runs } = await explore((choose) =>
-			scenario(choose, {
-				before: [
-					{
-						slot: slot - 12 * HOUR,
-						fetchedAt: everyPoint(slot - 12 * HOUR + 7 * SECOND),
-						humidity: 50
-					}
-				],
-				attempts: ['half', 'all'],
-				requests: [slot + MINUTE, slot + 20 * MINUTE],
-				via: 'health'
-			})
-		);
-		console.info(`/health while a retry completes a partial set: ${runs} paths`);
-		expect(runs).toBeGreaterThan(10);
-		expect([...healthStatuses].sort()).toEqual([200, 503]);
-	}, 120_000);
-
-	// The page picks the set and reads its hours. The set is still valid at the page's instant, but
-	// the fetch job, whose clock is a few seconds later, deletes it as expired. Before #20 the page
-	// read in separate statements, and a commit in between showed the deleted set's time with every
-	// Province missing; it now reads in one transaction, so that state can never show.
-	it('shows a committed state when an attempt deletes the only set', async () => {
-		const { runs } = await explore((choose) =>
-			scenario(choose, {
-				before: [
-					{
-						slot: slot - 24 * HOUR,
-						fetchedAt: everyPoint(slot - 24 * HOUR + 7 * SECOND),
-						humidity: 50
-					}
-				],
-				attempts: ['all'],
-				requests: [slot + 5 * SECOND],
-				via: 'page'
-			})
-		);
-		console.info(`the attempt that deletes the only set: ${runs} paths`);
+	// The request picks the set and reads its hours. The set is still valid at the request's
+	// instant, but the fetch job, whose clock is a few seconds later, deletes it as expired. Before
+	// #20 the page read in separate statements, and a commit in between showed the deleted set's
+	// time with every Province missing, and /health answered 503 for it (#36). Before the commit
+	// /health answers 503 stale (the set is over 13 h old), after it 200 with the new set.
+	it('answers as a committed state when an attempt deletes the only set', async () => {
+		const { runs, statuses } = await exploreStatuses({
+			before: [
+				{
+					slot: slot - 24 * HOUR,
+					fetchedAt: everyPoint(slot - 24 * HOUR + 7 * SECOND),
+					humidity: 50
+				}
+			],
+			attempts: ['all'],
+			requests: [slot + 5 * SECOND],
+			via
+		});
+		console.info(`${via}, the attempt that deletes the only set: ${runs} paths`);
 		expect(runs).toBeGreaterThan(2);
-	}, 120_000);
-
-	// The same commit while /health reads. Before it the set is over 13 h old, so /health answers
-	// 503 stale; after it, 200 with the new set. Read across the commit, /health would answer 503
-	// with every Province missing, which neither state gives.
-	it('/health answers as a committed state when an attempt deletes the only set', async () => {
-		healthStatuses.clear();
-		const { runs } = await explore((choose) =>
-			scenario(choose, {
-				before: [
-					{
-						slot: slot - 24 * HOUR,
-						fetchedAt: everyPoint(slot - 24 * HOUR + 7 * SECOND),
-						humidity: 50
-					}
-				],
-				attempts: ['all'],
-				requests: [slot + 5 * SECOND],
-				via: 'health'
-			})
-		);
-		console.info(`/health while an attempt deletes the only set: ${runs} paths`);
-		expect(runs).toBeGreaterThan(2);
-		expect([...healthStatuses].sort()).toEqual([200, 503]);
+		expect(statuses).toEqual([200, 503]);
 	}, 120_000);
 });

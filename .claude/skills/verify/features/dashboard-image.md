@@ -1,6 +1,6 @@
 # Dashboard Image
 
-A button at the top right of the header, `บันทึกเป็นภาพ (ข้อมูล 06:00 น.)` with the lucide `download` icon, downloads the Dashboard Image: a JPG of the whole page in the wide-screen layout, 1920 px wide, named `heat-health-2026-12-13-0600.jpg` for the 06:00 slot of 2026-12-13. The `dashboard-image` job makes it after each fetch job by photographing the render page `/dashboard-image`, which shows the same parts as `/` in the wide-screen layout at any viewport, with no button, tooltip or highlight, plus the line `ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.` and the site's address from `SITE_URL`. The button shows only while the image shows the Fetch Run that recorded its status last and the Forecast Set on show has not expired; otherwise it is hidden (#50; #51 shows it disabled as `ภาพยังไม่พร้อม`).
+A button at the top right of the header, `บันทึกเป็นภาพ (ข้อมูล 06:00 น.)` with the lucide `download` icon, downloads the Dashboard Image: a JPG of the whole page in the wide-screen layout, 1920 px wide, named `heat-health-2026-12-13-0600.jpg` for the 06:00 slot of 2026-12-13. The `dashboard-image` job makes it after each fetch job by photographing the render page `/dashboard-image`, which shows the same parts as `/` in the wide-screen layout at any viewport, with no button, tooltip, highlight or the hint `แตะชื่อจังหวัดเพื่อดูบนแผนที่…` (it stays on `/`), plus the line `ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.` and the site's address from `SITE_URL`. The button shows only while the image shows the Fetch Run that recorded its status last and the Forecast Set on show has not expired; otherwise it is hidden (#50; #51 shows it disabled as `ภาพยังไม่พร้อม`).
 
 ## Sub-features
 
@@ -22,7 +22,7 @@ Preconditions:
 
 - **No image yet.** Right after `C launch --run <id>`, `/` has no button and `/dashboard-image.jpg` answers 404.
 - **Make the image.** Run `C image --run <id>`. It exits 0 and prints `dashboard-image: heat-health-2026-12-13-0600.jpg of Fetch Run 4`. `<run>/dashboard-image/` then holds that JPG and `dashboard-image.json`; `evidence/dashboard-image.log` keeps the output.
-- **Button and download.** Reload `/`: the button reads `บันทึกเป็นภาพ (ข้อมูล 06:00 น.)`. `curl -sI <url>/dashboard-image.jpg` shows `200`, `image/jpeg` and the attachment name. Open the JPG and check by eye: the wide layout, the Kanit font, the map, the footer, `ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.` and `https://heat.example.org` at the top right.
+- **Button and download.** Reload `/`: the button reads `บันทึกเป็นภาพ (ข้อมูล 06:00 น.)`. `curl -sI <url>/dashboard-image.jpg` shows `200`, `image/jpeg` and the attachment name. Open the JPG and check by eye: the wide layout, the Kanit font, the map, the footer, `ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.` and `https://heat.example.org` at the top right, and no `แตะชื่อจังหวัดเพื่อดูบนแผนที่…` under the dangerous Provinces.
 - **A newer Fetch Run.** Run `C fetch --run <id>`, then reload `/`: the button is gone and the download answers 404 until `C image --run <id>` runs again.
 - **Phone.** `C drive a11y --run <id> --viewport 360x800` after the image is made: the button is icon-only and `violations` is `[]`.
 

@@ -11,6 +11,7 @@
 		lists,
 		hasReadings,
 		pinned,
+		hint,
 		onselect
 	}: {
 		lists: Dashboard['dangerousProvinces'];
@@ -18,6 +19,8 @@
 		hasReadings: boolean;
 		/** The Province pinned on the map, if any. */
 		pinned: string | null;
+		/** Whether to show how to pin a Province: false in the Dashboard Image, where nothing can be tapped. */
+		hint: boolean;
 		onselect: (provCode: string) => void;
 	} = $props();
 </script>
@@ -63,7 +66,7 @@
 			</div>
 		{/each}
 	</div>
-	{#if dangerousRiskLevels.some((level) => lists[level].length)}
+	{#if hint && dangerousRiskLevels.some((level) => lists[level].length)}
 		<p class="hint">แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด</p>
 	{/if}
 </Card>

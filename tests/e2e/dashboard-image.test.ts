@@ -9,6 +9,7 @@ test.use({ baseURL: FETCHED_URL });
 const LABEL = 'บันทึกเป็นภาพ (ข้อมูล 06:00 น.)';
 const FILE_NAME = 'heat-health-2026-12-13-0600.jpg';
 const PHONE = { width: 360, height: 800 };
+const TAP_HINT = 'แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด';
 
 /** The pixel width a JPEG's start-of-frame marker records. */
 function jpegWidth(jpg: Buffer): number {
@@ -55,7 +56,13 @@ test('renders the image page in the wide-screen layout with its data time and ad
 	await expect(page.getByText(SITE_URL)).toBeVisible();
 	await expect(page.getByRole('link', { name: /บันทึกเป็นภาพ/ })).toHaveCount(0);
 	await expect(page.getByRole('tooltip')).toHaveCount(0);
+	await expect(page.getByText(TAP_HINT), 'nothing can be tapped in an image').toHaveCount(0);
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+});
+
+test('shows how to pin a Province on the page, which the image leaves out', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.getByText(TAP_HINT)).toBeVisible();
 });
 
 test('keeps only the icon of the button at 360 px, with its full name for a screen reader', async ({

@@ -78,6 +78,7 @@
 					lists={data.dangerousProvinces}
 					hasReadings={data.missingProvinces < data.provinces.length}
 					pinned={focus?.pinned ? focus.anchor.provCode : null}
+					hint={!image}
 					onselect={select}
 				/>
 			</div>

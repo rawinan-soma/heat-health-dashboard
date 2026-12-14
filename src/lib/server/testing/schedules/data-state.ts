@@ -103,6 +103,21 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 	return {
 		today,
 		fetchedAt: shown ? new Date(shown[1] * 1000) : null,
+		forecastSet: shown
+			? {
+					scheduledSlot: new Date(shown[0] * 1000),
+					fetchedAt: new Date(shown[1] * 1000),
+					expiresAt: new Date(shown[1] * 1000 + TTL)
+				}
+			: null,
+		// The Dashboard Image is tied to the Fetch Run that recorded its status last.
+		latestFinishedRunId:
+			(db.$client
+				.prepare(
+					'SELECT id FROM fetch_run WHERE status IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1'
+				)
+				.pluck()
+				.get() as number | undefined) ?? null,
 		provinces: provincesToday,
 		// #21: the Provinces at each of the two highest levels, the highest Province Heat Index
 		// first and, at the same value, the lower province code first.

@@ -89,7 +89,7 @@ test.describe('on a wide screen', () => {
 });
 
 for (const viewport of [PHONE, DESKTOP]) {
-	test(`the footer has every line of #14 and the page has no link, at ${viewport.width} px`, async ({
+	test(`the footer has every line of #14 and the page has no link but the image download, at ${viewport.width} px`, async ({
 		page
 	}) => {
 		await page.setViewportSize(viewport);
@@ -97,8 +97,11 @@ for (const viewport of [PHONE, DESKTOP]) {
 		const footer = pageSections(page).footer;
 		await expect(footer.locator('p')).toHaveText(expectedFooterLines);
 		await expect(page.getByText('แหล่งข้อมูลอุตุนิยมวิทยา')).toHaveCount(0);
-		await expect(page.getByRole('link')).toHaveCount(0);
-		await expect(page.locator('body a, body [href]')).toHaveCount(0);
+		// #48 adds one link, the Dashboard Image download in the header.
+		const links = page.locator('body a, body [href]');
+		await expect(links).toHaveCount(1);
+		await expect(links).toHaveAttribute('href', /dashboard-image\.jpg$/);
+		await expect(footer.getByRole('link')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /1669/ })).toHaveCount(0);
 		await expect(footer.getByText('กรณีฉุกเฉิน โทร 1669')).toBeVisible();
 	});

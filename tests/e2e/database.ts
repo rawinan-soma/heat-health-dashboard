@@ -69,3 +69,12 @@ export const FULL_FETCHES_AT = fetchesDaysBefore([4, 3, 2, 1, 0]);
 
 /** The port of the servers the render-time gate starts on the full database, one at a time. */
 export const RENDER_TIME_PORT = 4179;
+
+/**
+ * The folder the fetched database's server reads the Dashboard Image from. The global setup runs
+ * the real `dashboard-image` entry against that server's render page and writes the image here.
+ */
+export const IMAGE_DIR = resolve('.e2e/dashboard-image');
+
+/** The public address the render page prints on the image. */
+export const SITE_URL = 'https://heat.example.org';

@@ -4,14 +4,17 @@ import { openDb } from '../../src/lib/server/db/client.ts';
 import { forecastHour } from '../../src/lib/server/db/schema.ts';
 import { latestForecastSet } from '../../src/lib/server/forecast-set.ts';
 import { runFetchEntry } from '../../src/lib/server/testing/fetch-entry.ts';
+import { runNode } from '../../src/lib/server/testing/spawn.ts';
 import {
 	EXPIRED_DATABASE_PATH,
 	EXPIRED_FETCH_AT,
 	FETCH_AT,
 	FETCHED_DATABASE_PATH,
 	FETCHED_NOW,
+	FETCHED_URL,
 	FULL_DATABASE_PATH,
 	FULL_FETCHES_AT,
+	IMAGE_DIR,
 	TREND_DATABASE_PATH,
 	TREND_FETCHES_AT
 } from './database.ts';
@@ -37,12 +40,29 @@ export default async function globalSetup() {
 			);
 		}
 	}
+	const image = await runNode(['src/lib/server/dashboard-image-job/main.ts'], {
+		...browserEnv(),
+		DASHBOARD_IMAGE_URL: `${FETCHED_URL}/dashboard-image`,
+		DASHBOARD_IMAGE_DIR: IMAGE_DIR
+	});
+	if (image.status !== 0) {
+		throw new Error(`the dashboard-image entry failed (${image.status}): ${image.stderr}`);
+	}
 	const missing = pointsMissingFromSet(FULL_DATABASE_PATH);
 	if (missing.length) {
 		throw new Error(
 			`the full database's Forecast Set lacks ${missing.length} of ${points.length} Points: ${missing.join(', ')}`
 		);
 	}
+}
+
+/** Where Playwright finds its browsers, for the entry's process, which gets no other environment. */
+function browserEnv(): Record<string, string> {
+	const { HOME, PLAYWRIGHT_BROWSERS_PATH } = process.env;
+	return {
+		...(HOME ? { HOME } : {}),
+		...(PLAYWRIGHT_BROWSERS_PATH ? { PLAYWRIGHT_BROWSERS_PATH } : {})
+	};
 }
 
 /**

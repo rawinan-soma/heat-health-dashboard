@@ -71,6 +71,7 @@ const usage =
 
   launch  [--run <id>] [--target node|compose] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
+  image   --run <id>                 (a node run: makes the Dashboard Image as the job does)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
   drive   <page|layout|map|tooltip|provinces|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
@@ -310,8 +311,12 @@ const paths = (dir: string) => ({
 	composeEnv: join(dir, 'compose.env'),
 	build: join(dir, 'build'),
 	db: join(dir, 'heat-health.db'),
+	images: join(dir, 'dashboard-image'),
 	evidence: join(dir, 'evidence')
 });
+
+/** The address the render page prints on the Dashboard Image of a verify run. */
+const VERIFY_SITE_URL = 'https://heat.example.org';
 
 function fail(message: string): never {
 	console.error(`control: ${message}`);
@@ -427,6 +432,8 @@ function nodeTarget(run: Run): Target {
 					PORT: String(run.port),
 					DATABASE_PATH: p.db,
 					FORECAST_DAYS: String(forecastDays),
+					DASHBOARD_IMAGE_DIR: p.images,
+					SITE_URL: VERIFY_SITE_URL,
 					...(now ? { FIXED_NOW: now.toISOString() } : {})
 				}
 			});
@@ -837,7 +844,11 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		const footer = collapse(await sections.footer.locator('p').allInnerTexts());
 		if (JSON.stringify(footer) !== JSON.stringify(expectedFooterLines))
 			problems.push('the footer lines differ from #14');
-		const links = await page.locator('body a, body [href], [role="link"]').count();
+		// #48 adds one link, the Dashboard Image download in the header.
+		const links = await page
+			.locator('body a, body [href], [role="link"]')
+			.and(page.locator(':not([href$="dashboard-image.jpg"])'))
+			.count();
 		if (links) problems.push(`${links} links on the page`);
 
 		const adviceForm = phone ? 'cards' : 'table';
@@ -1447,6 +1458,33 @@ async function backup(args: string[]) {
 	if (!ok) process.exitCode = 1;
 }
 
+/**
+ * Runs the real `dashboard-image` entry against a node run's render page, as the job does after a
+ * fetch, writing into the folder that run's server reads.
+ */
+async function image(args: string[]) {
+	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const run = readRun(values.run);
+	if (run.compose) fail('image drives a node run; the compose project has no dashboard-image yet');
+	const result = await collect(
+		spawn(process.execPath, ['src/lib/server/dashboard-image-job/main.ts'], {
+			cwd: ROOT,
+			env: {
+				PATH: process.env.PATH,
+				HOME: process.env.HOME,
+				DASHBOARD_IMAGE_URL: `${run.url}/dashboard-image`,
+				DASHBOARD_IMAGE_DIR: paths(run.dir).images
+			}
+		})
+	);
+	writeFileSync(
+		join(paths(run.dir).evidence, 'dashboard-image.log'),
+		result.stdout + result.stderr
+	);
+	console.log(JSON.stringify(result, null, '\t'));
+	if (result.status !== 0) process.exitCode = 1;
+}
+
 async function stop(args: string[]) {
 	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
 	const run = readRun(values.run);
@@ -1469,6 +1507,7 @@ const [command, ...rest] = process.argv.slice(2);
 const commands: Record<string, (args: string[]) => unknown> = {
 	launch,
 	fetch: fetchAgain,
+	image,
 	doctor,
 	backup,
 	drive,

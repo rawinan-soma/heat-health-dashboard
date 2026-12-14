@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
 	heatIndexC,
 	riskLevel,
@@ -66,6 +66,13 @@ export type Dashboard = {
 	 * when there is none to show.
 	 */
 	fetchedAt: Date | null;
+	/** The Forecast Set on show, or null when there is none to show. */
+	forecastSet: ForecastSet | null;
+	/**
+	 * The latest Fetch Run with a status, read with the rest of the page, or null before any run
+	 * finished. A Dashboard Image is ready only while it shows this run.
+	 */
+	latestFinishedRunId: number | null;
 	provinces: ProvinceToday[];
 	/**
 	 * Today's Provinces at each listed Risk Level, hottest first, Provinces with the same Province
@@ -164,6 +171,21 @@ function finishedRunCount(db: Reader): number {
 	return finished;
 }
 
+/**
+ * The Fetch Run that recorded its status last. An older attempt may finish after a newer one, and
+ * its writes are then the latest data, so this goes by finish time, not by id.
+ */
+function latestFinishedRunId(db: Reader): number | null {
+	const [row] = db
+		.select({ id: fetchRun.id })
+		.from(fetchRun)
+		.where(isNotNull(fetchRun.status))
+		.orderBy(desc(fetchRun.finishedAt), desc(fetchRun.id))
+		.limit(1)
+		.all();
+	return row?.id ?? null;
+}
+
 type PointDay = { dailyMaxHeatIndex: number; maxTempC: number };
 
 function computeDashboard(
@@ -189,6 +211,8 @@ function computeDashboard(
 	return {
 		today,
 		fetchedAt: forecastSet?.fetchedAt ?? null,
+		forecastSet,
+		latestFinishedRunId: latestFinishedRunId(db),
 		provinces: provincesToday,
 		dangerousProvinces: dangerousProvinces(provincesToday),
 		national: { date: today, reading: nationalReading(todayHottest) },

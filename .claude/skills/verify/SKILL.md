@@ -50,6 +50,12 @@ A second fetch into a live run:
 
 `--unfinished-since <iso>` first records the next attempt of the fetch's slot as started then, with no status, as a fetch job killed mid-attempt leaves it (see `fetch-lease` in `features/fetch-job.md`).
 
+The Dashboard Image of a node run, made by the real `dashboard-image` job entry from the run's render page into `<run>/dashboard-image/`, which the run's server reads (see `features/dashboard-image.md`):
+
+```sh
+./.claude/skills/verify/scripts/control.ts image --run demo
+```
+
 Several runs can live side by side. Each has its own port, build copy, database and evidence folder. `list` shows them.
 
 ## The production Compose project
@@ -77,7 +83,7 @@ The browser context uses locale `th-TH` and time zone `Asia/Bangkok`, as `playwr
 Recipes:
 
 - `page` loads `/` and saves a full-page screenshot and an ARIA snapshot of `body`. It reports the title, every `role=alert` text, whether the page scrolls sideways (`overflowX`) and the bytes each resource took on the wire as `node build` serves them.
-- `layout` loads `/` and checks the layout of #14 for the viewport width with `layoutProblems` from `tests/e2e/page-layout.ts`, the same rules as `tests/e2e/layout.test.ts`: the two national cards sit side by side, at 760 px or less the parts stack in reading order with the legend under the map, from 761 to 1023 px they sit on two columns, and at 1024 px or more on the four-column grid. It also checks that the page does not scroll sideways, the footer lines of #14, that the page has no link, the advice (a table on a wide screen, one card per level on a phone, word for word from the mockup), and that the tooltip of each Province at the map's edges (`EDGE_PROVINCES`) stays inside the map. It saves `layout.png`, `advice.png`, `footer.png`, `tooltip-edge-<code>.png` and `layout.aria.yml`.
+- `layout` loads `/` and checks the layout of #14 for the viewport width with `layoutProblems` from `tests/e2e/page-layout.ts`, the same rules as `tests/e2e/layout.test.ts`: the two national cards sit side by side, at 760 px or less the parts stack in reading order with the legend under the map, from 761 to 1023 px they sit on two columns, and at 1024 px or more on the four-column grid. It also checks that the page does not scroll sideways, the footer lines of #14, that the page has no link but the Dashboard Image download, the advice (a table on a wide screen, one card per level on a phone, word for word from the mockup), and that the tooltip of each Province at the map's edges (`EDGE_PROVINCES`) stays inside the map. It saves `layout.png`, `advice.png`, `footer.png`, `tooltip-edge-<code>.png` and `layout.aria.yml`.
 - `map` reads every `path[data-prov-code]`. It checks that there are 77 and that each fill equals the legend swatch of its `data-level`. In the `e2e` scenario it also checks the level of each Province in `expectedProvinces`. It saves a screenshot of `figure.map`.
 - `tooltip [codes...]` clicks a point inside each Province (`pointInsideProvince` in `tests/e2e/province-point.ts`), reads the `role=tooltip` text and screenshots the map with the tooltip open. With no codes it uses the six Provinces of `expectedProvinces` in the `e2e` scenario, or `10` otherwise. In the `e2e` scenario it compares each text with the expected one.
 - `provinces` reads the dangerous-Province section and compares it with the scenario's pinned lines (`e2e`, `full`, `empty`). It then drives the first listed Province (or Bangkok): a click on its name and a second click, hover, click, mouse leave and a second click on the map, Tab with Enter, Space and Escape, and in Chromium three taps in a touch context. Each step checks the highlighted path, the tooltip and its `data-pinned`. Last, it checks that the hidden table gives every Province a level in the accessibility tree and that the map stays out of it. It saves `list-pinned.png`, `map-pinned.png`, `keyboard-pinned.png`, `touch-pinned.png` and `provinces.aria.yml`.

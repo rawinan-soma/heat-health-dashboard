@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { dateBkk } from '../../src/lib/server/bangkok-time.ts';
 import { thaiShortDate } from '../../src/lib/thai-date.ts';
 import { EXPIRED_URL, FETCHED_NOW, FETCHED_URL, TREND_URL } from './database.ts';
 import { expectedTrend, PARTIAL_TREND_DAY } from './scenario.ts';
@@ -9,9 +10,7 @@ const trend = (page: Page) =>
 type Source = 'trend' | 'outlook';
 
 /** The servers' day in Asia/Bangkok: the first day of the Outlook. */
-const FETCHED_TODAY = new Date(FETCHED_NOW.getTime() + 7 * 60 * 60 * 1000)
-	.toISOString()
-	.slice(0, 10);
+const FETCHED_TODAY = dateBkk(FETCHED_NOW);
 
 /** Each marker of `source` with its date and value as the DOM states them, left to right. */
 const markers = (page: Page, source: Source = 'trend') =>

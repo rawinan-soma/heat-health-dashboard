@@ -14,21 +14,21 @@ The page is light only: there is no dark mode.
 
 The theme is the daisyUI 5 theme `heat` in `src/app.css`, on Tailwind v4. daisyUI's classes carry the prefix `d-`, so they never clash with the page's own class names.
 
-| Token                     | Value     | Use                                                                                                    |
-| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------ |
-| `--color-primary`         | `#1e3f73` | น้ำเงินกรมท่า: section title bands, the table header, the page title, focus rings, the pinned Province    |
-| `--color-primary-content` | `#ffffff` | Text on the primary colour (10.43:1)                                                                   |
-| `--color-secondary`       | `#e8edf5` | The data-time pill and a pinned name in the list, with primary text (8.87:1)                           |
-| `--color-base-100`        | `#ffffff` | Cards                                                                                                  |
-| `--color-base-200`        | `#f2f4f7` | Page background                                                                                        |
-| `--color-base-300`        | `#dde1e6` | Borders of buttons and the tooltip                                                                     |
-| `--color-line`            | `#dde1e6` | Card borders and chart grid lines                                                                      |
-| `--color-banner-line`     | `#f2d27a` | The line under the fetch-failed bar                                                                    |
-| `--color-base-content`    | `#1a1d21` | Text                                                                                                   |
-| `--color-muted`           | `#555d66` | Secondary text: 6.68:1 on white, 6.06:1 on the page background, at least 5.53:1 on every level tint    |
-| `--color-warning`         | `#fff4d6` | Background of the fetch-failed bar, with text `#1a1d21` (15.43:1)                                      |
-| `--color-error`           | `#b3261e` | The emergency line "กรณีฉุกเฉิน โทร 1669" on the page background (5.93:1). A red no Risk Level uses       |
-| `--color-success`         | `#2e7d32` | Not used on the page. Kept apart from the เฝ้าระวัง green so a daisyUI success class cannot show a level |
+| Token                     | Value     | Use                                                                                                          |
+| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| `--color-primary`         | `#1e3f73` | น้ำเงินกรมท่า: section title bands, the table header, the page title, focus rings, the pinned Province          |
+| `--color-primary-content` | `#ffffff` | Text on the primary colour (10.43:1)                                                                         |
+| `--color-secondary`       | `#e8edf5` | The data-time pill, a pinned name in the list and the trend chart's today column, with primary text (8.87:1) |
+| `--color-base-100`        | `#ffffff` | Cards                                                                                                        |
+| `--color-base-200`        | `#f2f4f7` | Page background                                                                                              |
+| `--color-base-300`        | `#dde1e6` | Borders of buttons and the tooltip                                                                           |
+| `--color-line`            | `#dde1e6` | Card borders and chart grid lines                                                                            |
+| `--color-banner-line`     | `#f2d27a` | The line under the fetch-failed bar                                                                          |
+| `--color-base-content`    | `#1a1d21` | Text                                                                                                         |
+| `--color-muted`           | `#555d66` | Secondary text: 6.68:1 on white, 6.06:1 on the page background, at least 5.53:1 on every level tint          |
+| `--color-warning`         | `#fff4d6` | Background of the fetch-failed bar, with text `#1a1d21` (15.43:1)                                            |
+| `--color-error`           | `#b3261e` | The emergency line "กรณีฉุกเฉิน โทร 1669" on the page background (5.93:1). A red no Risk Level uses             |
+| `--color-success`         | `#2e7d32` | Not used on the page. Kept apart from the เฝ้าระวัง green so a daisyUI success class cannot show a level       |
 
 ### Risk Level colours
 
@@ -69,4 +69,4 @@ The source order is the phone's reading order. The grid in `src/routes/+page.sve
 
 - The advice is the Department of Health's text from the mockup, word for word (`src/lib/advice.ts`), lowest level first.
 - The footer has the lines of #14 and nothing else: no links, no "แหล่งข้อมูลอุตุนิยมวิทยา" line. "กรณีฉุกเฉิน โทร 1669" is text, not a button or a `tel:` link, and it is not fixed to the screen. `app.html` turns off telephone-number detection so that iOS does not make it a link.
-- No label "ค่าคาดการณ์" on the cards or the map, and no section on how the values are calculated.
+- No label "ค่าคาดการณ์" on the cards or the map (the trend chart's legend names its dashed Outlook line "ค่าคาดการณ์", as #45 requires), and no section on how the values are calculated.

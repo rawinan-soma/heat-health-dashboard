@@ -30,3 +30,15 @@ export const EXPIRED_FETCH_AT = new Date(FETCH_AT.getTime() - 24 * 60 * 60 * 100
 /** The fetched database again, served with FORECAST_DAYS=3, one more day than its set holds. */
 export const THREE_DAYS_PORT = 4176;
 export const THREE_DAYS_URL = `http://127.0.0.1:${THREE_DAYS_PORT}`;
+
+/**
+ * The global setup fills this database with a fetch at 06:01 Asia/Bangkok on 2026-12-09, 12-10,
+ * 12-12 and 12-13, each of which appends its yesterday's history. There is no fetch on 12-11, so
+ * the trend of 12-13 has history for four of its five days and none for 12-10.
+ */
+export const TREND_DATABASE_PATH = resolve('.e2e/trend.db');
+export const TREND_PORT = 4177;
+export const TREND_URL = `http://127.0.0.1:${TREND_PORT}`;
+export const TREND_FETCHES_AT = [4, 3, 1, 0].map(
+	(daysBefore) => new Date(FETCH_AT.getTime() - daysBefore * 24 * 60 * 60 * 1000)
+);

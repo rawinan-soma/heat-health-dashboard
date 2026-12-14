@@ -30,6 +30,10 @@ A Province's Daily Max Heat Index: its single Point's value, or for Bangkok the 
 The mean of the Province Heat Indexes for one day, over the Provinces that have a reading that day (all 77 when none is missing). It averages the unrounded values, then rounds half up to one decimal place and is classified like a Province Heat Index. A Province with no reading is left out, never counted as zero.
 _Avoid_: National max, country heat index
 
+**Trend** (แนวโน้ม 5 วัน):
+The National Heat Index of each of the five days before today, from History only. A day without History has no value and no point on the chart; a forecast never fills it.
+_Avoid_: History chart, past forecast
+
 ### Risk
 
 **Risk Level** (ระดับความเสี่ยง):
@@ -49,3 +53,7 @@ _Avoid_: Job, sync
 **Forecast Set** (ชุด forecast):
 The forecast hours fetched for one Scheduled Slot, from all its Fetch Runs. A set is as old as its oldest fetch and may be shown until that fetch is 24 hours old; then it expires as a whole. The page shows the set of the latest Scheduled Slot while it has not expired, and never falls back to an earlier set for the Points it lacks.
 _Avoid_: Batch, snapshot
+
+**History** (ข้อมูลย้อนหลัง):
+The hours WeatherAPI recorded for a past day at a Point, kept for good. Each Fetch Run asks yesterday's History of the Points that do not yet have all 24 hours of it and keeps an answer only when it holds all 24. History never changes a Fetch Run's status or causes a retry.
+_Avoid_: Actuals, observations (WeatherAPI's history is its archived forecast)

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { FakeAnswer } from '../../src/lib/server/testing/fake-weatherapi.ts';
+import type { FakeAnswer, Respond } from '../../src/lib/server/testing/fake-weatherapi.ts';
 import { points } from '../../src/lib/reference/index.ts';
 import type { Coordinates } from '../../src/lib/server/fetch/weatherapi.ts';
 import type { MapLevel } from '../../src/lib/map-level.ts';
@@ -94,3 +94,35 @@ export function legendColour(page: Page, level: string): Promise<string> {
 		.locator(`.legend li[data-level="${level}"] .swatch`)
 		.evaluate((node) => getComputedStyle(node).backgroundColor);
 }
+
+/**
+ * The trend database's answers: every Point gets the recorded samples, its history moved warmer or
+ * cooler by the day, so each trend day differs. Every Point reads the same, so each National Heat
+ * Index is the sample day's highest Heat Index at that offset, worked out once with the NWS
+ * formula in docs/research/heat_index_compare.py and rounded half up.
+ */
+const trendOffsetC: Record<string, number> = {
+	'2026-12-08': -1.5,
+	'2026-12-09': 0,
+	'2026-12-11': 1,
+	'2026-12-12': 2.5
+};
+
+export const trendRespond: Respond = (_, __, endpoint) =>
+	endpoint.name === 'history'
+		? { kind: 'sample', tempOffsetC: trendOffsetC[endpoint.date] ?? 0 }
+		: { kind: 'sample' };
+
+/** The trend at FETCHED_NOW over the trend database, oldest first; null is a day without history. */
+export const expectedTrend: {
+	date: string;
+	label: string;
+	heatIndex: string | null;
+	level?: MapLevel;
+}[] = [
+	{ date: '2026-12-08', label: '8 ธ.ค.', heatIndex: '33.9', level: 'warning' },
+	{ date: '2026-12-09', label: '9 ธ.ค.', heatIndex: '37.0', level: 'warning' },
+	{ date: '2026-12-10', label: '10 ธ.ค.', heatIndex: null },
+	{ date: '2026-12-11', label: '11 ธ.ค.', heatIndex: '39.3', level: 'warning' },
+	{ date: '2026-12-12', label: '12 ธ.ค.', heatIndex: '43.2', level: 'danger' }
+];

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, banner, /health) and saves screenshots, ARIA snapshots and JSON results. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job or /health.
+description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, national and forecast cards, banner, /health) and saves screenshots, ARIA snapshots and JSON results. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job or /health.
 ---
 
 # Verify heat-health-dashboard
@@ -12,7 +12,7 @@ Everything goes through one helper, `.claude/skills/verify/scripts/control.ts`. 
 ## Secrets: never the real WeatherAPI
 
 - The helper fetches only through `runFetchEntry` (`src/lib/server/testing/fetch-entry.ts`). It starts the fake WeatherAPI on a random local port and passes `WEATHERAPI_BASE_URL` and the fake key `fake-weatherapi-key`.
-- The web server starts with a clean environment (`PATH`, `HOST`, `PORT`, `DATABASE_PATH`, `FIXED_NOW`). It never sees a key, even if your shell or `.env` has one.
+- The web server starts with a clean environment (`PATH`, `HOST`, `PORT`, `DATABASE_PATH`, `FORECAST_DAYS`, `FIXED_NOW`). It never sees a key, even if your shell or `.env` has one.
 - Never run `pnpm fetch` or `node src/lib/server/fetch/main.ts` yourself for verification. Without `WEATHERAPI_BASE_URL` it calls the real API.
 - Never print, log or commit a WeatherAPI key. The evidence files hold only fake-API traffic.
 
@@ -27,7 +27,7 @@ Launch does these steps in order:
 1. Runs `pnpm build`. Add `--no-build` to reuse the current `build/` when nothing changed since the last build.
 2. Copies `build/` into `.verify/<run>/build`, so a later rebuild never changes a running instance.
 3. Starts `node .verify/<run>/build` on a free port (or `--port <n>`), on the empty database `.verify/<run>/heat-health.db`. The server applies the migrations when it starts.
-4. Waits until `GET /` answers 200 with the page heading `ดัชนีความร้อนรายจังหวัด`. Ready means the page renders, not only that the port is open.
+4. Waits until `GET /` answers 200 with the page heading `ดัชนีความร้อนรายจังหวัด` (an `<h1>` with any attributes). Ready means the page renders, not only that the port is open.
 5. Runs the real fetch entry once against the fake WeatherAPI, as the `fetch` service does in production, into the database the server already serves.
 
 Launch prints the run as JSON: `url`, `pid`, the clock, the scenario, the fetch result and the evidence folder.
@@ -35,15 +35,16 @@ Launch prints the run as JSON: `url`, `pid`, the clock, the scenario, the fetch 
 Options:
 
 - `--scenario <name>` chooses what the fake WeatherAPI answers. `e2e` is the default. It is the pinned scenario of `tests/e2e/scenario.ts`: one Province per Risk Level and Narathiwat (`96`) failing with HTTP 500, so the run is `partial` with 125 points. Its pinned levels and tooltip texts are checked by the `map` and `tooltip` recipes. `full` gives every Point the recorded sample, so the run is `ok` with all 126 points. `all-fail` makes every Point fail on every attempt, so the slot ends `failed` and the page shows the no-data banner. `retry`, `rate-limit`, `rate-limit-stop`, `quota` and `malformed` cover the fetch job's retries and errors, `many-missing` fails 11 Provinces for `/health`, and `chiang-mai-missing` is a later partial set (see `features/fetch-job.md` and `features/health.md`). `empty` runs no fetch, as on a first deploy.
-- A scenario is an entry of `scenarios` in `control.ts`: `respond` (the fake's answer per Point and per request count, or null for no fetch), `expectFailure` (the fetch is meant to exit 1) and `pinned` (levels and tooltip texts the recipes check). The recipes check the pins of the latest fetch's scenario.
+- A scenario is an entry of `scenarios` in `control.ts`: `respond` (the fake's answer per Point and per request count, or null for no fetch), `expectFailure` (the fetch is meant to exit 1) and `pinned` (levels, tooltip texts and national cards the recipes check). The recipes check the pins of the latest fetch's scenario.
 - A slot has at most four attempts, all starting within the hour after it, and a fetch outside that hour calls nothing. The fetch runs on a stopped clock that its waits move forward, so four attempts 15 minutes apart take seconds.
+- `--forecast-days <n>` sets `FORECAST_DAYS`, the forecast days after today, for the server and the fetch (default 2, as in production). `--fetch-forecast-days <n>` gives the fetch another value, for example a server on 3 days over a set fetched for 2, so a configured day is missing from the set. `fetch --forecast-days <n>` sets it for that fetch only; otherwise a fetch keeps the run's last value.
 - `--now <iso>` stops the server's clock (`FIXED_NOW`, read by `clockFromEnv` in `src/lib/server/clock.ts`). The default is `FETCHED_NOW` from `tests/e2e/database.ts`, 2026-12-13 12:00 Asia/Bangkok. `--live-clock` runs the server on the real clock instead.
 - `--fetch-at <iso>` stops the fetch's clock. The default is `FETCH_AT` from `tests/e2e/database.ts`, 06:01 Asia/Bangkok on 2026-12-13, inside the 06:00 slot's hour. With `--live-clock` the default is the real clock, which makes no attempt outside a slot's hour. Pick another slot's hour to make a set older than the server's "now": `2026-12-11T23:01:00Z` for an expired set, `2026-12-12T11:01:00Z` for a stale one. `fetch --at` takes the same defaults.
 
 A second fetch into a live run:
 
 ```sh
-./.claude/skills/verify/scripts/control.ts fetch --run demo [--scenario all-fail] [--at <iso>]
+./.claude/skills/verify/scripts/control.ts fetch --run demo [--scenario all-fail] [--at <iso>] [--forecast-days <n>]
 ```
 
 Several runs can live side by side. Each has its own port, build copy, database and evidence folder. `list` shows them.
@@ -69,6 +70,7 @@ Recipes:
 - `page` loads `/` and saves a full-page screenshot and an ARIA snapshot of `body`. It reports the title, every `role=alert` text, whether the page scrolls sideways (`overflowX`) and the bytes each resource took on the wire as `node build` serves them.
 - `map` reads every `path[data-prov-code]`. It checks that there are 77 and that each fill equals the legend swatch of its `data-level`. In the `e2e` scenario it also checks the level of each Province in `expectedProvinces`. It saves a screenshot of `figure.map`.
 - `tooltip [codes...]` clicks a point inside each Province (`pointInsideProvince` in `tests/e2e/province-point.ts`), reads the `role=tooltip` text and screenshots the map with the tooltip open. With no codes it uses the six Provinces of `expectedProvinces` in the `e2e` scenario, or `10` otherwise. In the `e2e` scenario it compares each text with the expected one.
+- `cards` loads `/` and reads the data time under the heading, the two today cards, the forecast heading and every forecast card, as whitespace-collapsed text. In the `e2e` scenario it compares them with `expectedNational` in `tests/e2e/scenario.ts`, for the run's `FORECAST_DAYS` and the latest fetch's, so a day past the set must read `ไม่มีข้อมูล`. In every scenario it checks that each badge names one of the six levels. It saves `cards.png` (the whole `main`) and `cards.aria.yml`.
 - `health` requests `/health` and records the status and body. It does not judge them: compare them with `features/health.md`.
 
 Each recipe prints a JSON summary and exits 1 when `ok` is false. The feature map in `features/` gives the full journeys and their expected results.
@@ -108,7 +110,6 @@ Proof standards:
 
 Add a scenario to `scenarios` or a recipe to `recipes` in `control.ts`, and a feature file to `features/`, in the same PR as the feature. Keep every new journey on the fake WeatherAPI.
 
-- **#19 national cards.** Add a `cards` recipe that reads the today card, the forecast cards and the data time under the heading by role and accessible name, and compares them with values pinned in the scenario. Forecast days come from `FORECAST_DAYS`. Pass it to the fetch through the `env` option of `runFetchEntry`. The web server starts with a clean environment (see `spawn` in `launch`), so if the page reads N from the environment too, add `FORECAST_DAYS` to the server's env there, or the page silently falls back to its default.
 - **#20 history chart.** The fake needs a `history.json` route. Fill five days with repeated `fetch --at <day>` calls, then add a `trend` recipe that counts the chart's points in the DOM, including a scenario with a missing day. History must never be filled with forecast values, so pin the expected points from history alone.
 - **#21 dangerous provinces and map interaction.** Add a `provinces` recipe that clicks a name in the list and checks the highlighted path, taps a Province twice to pin and unpin the tooltip, and repeats with the keyboard only (`page.keyboard`). Save the ARIA snapshot to prove a screen reader reads every Province's level without the map. Add a scenario where a Risk Level has no Province (for example `full`, where no Province is `extreme-danger`) and check the list shows that level as empty. The ticket checks this in `loadDashboard` tests, so the recipe is the user-facing complement, not a substitute.
 - **#22 design system.** Drive `page` at `--viewport 360x800` and at 1280x900. Check section order in the ARIA snapshot, `overflowX: false` at 360 px, the footer lines, no links, and the advice table or cards. Add pinned expectations to a `layout` recipe if the snapshot is not enough.

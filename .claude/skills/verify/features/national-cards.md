@@ -1,0 +1,36 @@
+# National cards
+
+Under the heading, the page shows when the Forecast Set on show was fetched (`ข้อมูลล่าสุด: 13 ธ.ค. 2569 06:01 น.`, Asia/Bangkok, Buddhist era). Below it are two cards for today: the national highest temperature and the National Heat Index with its Risk Level badge, both the mean over the Provinces with a reading (`เฉลี่ยทั้งประเทศ`). Then one forecast card per day after today, as many as `FORECAST_DAYS` (default 2), each with the National Heat Index of that day and its badge. A day the set has no hours for shows `—` and `ไม่มีข้อมูล`. Every badge names its level in text.
+
+## Sub-features
+
+- `data-time` shows the set's fetch time under the heading, and nothing when no set is on show.
+- `today-cards` shows today's mean highest temperature and National Heat Index with its badge.
+- `forecast-cards` shows one card per configured day, named `พรุ่งนี้`, `มะรืนนี้`, then `อีก <n> วัน`, with the date.
+- `forecast-day-missing` shows a configured day that the set lacks as `—` and `ไม่มีข้อมูล`.
+- `no-data-cards` shows `—` and `ไม่มีข้อมูล` on every card when no set is on show.
+- `badge-text` gives every badge a level name, never colour alone.
+
+## How to get to it (user POV)
+
+- Open `/`. The cards sit between the heading and the map, the two today cards side by side, also at 360 px.
+
+## Driving it with control.ts
+
+Preconditions:
+
+- The baseline run (scenario `e2e`, server and fetch with `FORECAST_DAYS` 2) unless a journey names another.
+
+- **Today and two days.** Run `C drive cards --run <id>`. `ok: true` and `pinned: true`. `shown.stamp` is `ข้อมูลล่าสุด: 13 ธ.ค. 2569 06:01 น.`, `shown.maxTemp` is `อุณหภูมิสูงสุด 32.7 °C (เฉลี่ยทั้งประเทศ)`, `shown.heatIndex` is `ดัชนีความร้อนสูงสุด 37.8 °C (เฉลี่ยทั้งประเทศ) เตือนภัย`, and `shown.forecast` is `พรุ่งนี้ 14 ธ.ค. 38.1 °C เตือนภัย` and `มะรืนนี้ 15 ธ.ค. 36.6 °C เตือนภัย`. The values are pinned in `expectedNational` in `tests/e2e/scenario.ts`. Repeat with `--browser firefox` and `--viewport 360x800`.
+- **Three days configured, set fetched for two.** Run `C launch --run missing --forecast-days 3 --fetch-forecast-days 2`, then `C drive cards --run missing`. The third card reads `อีก 3 วัน 16 ธ.ค. — ไม่มีข้อมูล`.
+- **Three days.** Run `C launch --run three --forecast-days 3`, then `C drive cards --run three`. The third card reads `อีก 3 วัน 16 ธ.ค. 36.4 °C เตือนภัย`. This shows N changes with configuration only.
+- **No set.** Run `C launch --run all-fail --scenario all-fail` (or `--scenario empty`), then `C drive cards --run all-fail`. `pinned: false`, so check by eye: `shown.stamp` is null and every card reads `—` with `ไม่มีข้อมูล`.
+- **Badges.** Every recipe run checks each `.badge` text against the six level labels and lists any other text in `mismatches`.
+- **Proof.** `cards.png` (the whole `main`) and `cards.aria.yml` with `result.json` in `evidence/cards-<browser>-<viewport>/`. `fetch-<n>.log` records the fetch's `FORECAST_DAYS`.
+
+## Gotchas
+
+- The server and the fetch read `FORECAST_DAYS` separately. `launch --forecast-days` sets both unless `--fetch-forecast-days` differs; `fetch --forecast-days` sets the next fetch only. The cards recipe expects a day past the latest fetch's days to show no data.
+- The pins hold for the fixed clocks only (server 2026-12-13 12:00, fetch 06:01 Asia/Bangkok). With `--now`, `--fetch-at` or `--live-clock`, the dates and the stamp differ and the recipe reports mismatches.
+- The means leave out a Province with no reading (Narathiwat in `e2e`), so the e2e values are over 76 Provinces. `loadDashboard` tests in `src/lib/server/dashboard.test.ts` cover the rounding after averaging; the recipe is the user-facing complement.
+- The trend chart (#20) and the dangerous-Province lists (#21) are not built yet.

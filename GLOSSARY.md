@@ -27,7 +27,7 @@ The highest hourly Heat Index at a Point over one calendar day (Asia/Bangkok).
 A Province's Daily Max Heat Index: its single Point's value, or for Bangkok the highest value among its 50 Points.
 
 **National Heat Index** (ค่าเฉลี่ยทั้งประเทศ):
-The mean of all 77 Province Heat Indexes for one day.
+The mean of the Province Heat Indexes for one day, over the Provinces that have a reading that day (all 77 when none is missing). It averages the unrounded values, then rounds half up to one decimal place and is classified like a Province Heat Index. A Province with no reading is left out, never counted as zero.
 _Avoid_: National max, country heat index
 
 ### Risk

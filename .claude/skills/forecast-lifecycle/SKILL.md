@@ -95,7 +95,7 @@ It breaks the real code one way at a time, runs the check that guards it, and re
 
 `slot-sim.ts` gives each job a `Clock` and a `WeatherApi` that block on the simulator. When every running job is blocked, the simulator moves the virtual clock to the earliest wake-up; if two jobs are due at the same instant, the explorer picks the order. A request is due at once and its answer is a choice.
 
-The reader-writer check stops the page before every better-sqlite3 statement on the page's connection, by wrapping `Statement.prototype.all`, `get`, `run` and `iterate` in the test thread. The fetch job runs in `writer-worker.ts`, which wraps its drizzle `db.transaction` so that after each commit the worker waits on shared memory (`writer-protocol.ts`) until the test lets it go on. The test waits with `Atomics.wait` too, so exactly one side runs at a time.
+The reader-writer check stops the page before better-sqlite3 statements on the page's connection, by wrapping `Statement.prototype.all`, `get`, `run` and `iterate` in the test thread. It stops before every statement outside a transaction, and inside one only before the first read: from that read on, SQLite's WAL snapshot fixes what the transaction sees, so a commit later in it cannot change the page's answer, and stopping there would only multiply the paths. The fetch job runs in `writer-worker.ts`, which wraps its drizzle `db.transaction` so that after each commit the worker waits on shared memory (`writer-protocol.ts`) until the test lets it go on. The test waits with `Atomics.wait` too, so exactly one side runs at a time.
 
 Everything lives under `src/lib/server/testing/`, which `.dockerignore` keeps out of the production image. Keep new helpers there too: anything else under `src/lib` ships in the image.
 
@@ -110,7 +110,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Coverage record
 
-Last confirmed against the code at commit `d33e30e5f98e9f3c711f5d9aae666a50e44db012` (the #19 branch, national cards and forecast days). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+Last confirmed against the code at commit `bbe5069288d86cb0c403cb6263e07008e94b79ac` (the #20 branch, yesterday's history and the 5-day trend). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
 
 | Code                                          | Functions                                                                                                                                                                             | Checks                                                   |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |

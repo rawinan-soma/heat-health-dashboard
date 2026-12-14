@@ -198,7 +198,7 @@ What this means in practice:
 
 ### The Dashboard Image after each fetch job
 
-When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-after-fetch`. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes.
+When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job: only a run of the job removes an image whose Forecast Set has expired, which the WeatherAPI terms require within 24 hours. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-after-fetch`. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes.
 
 Check that the image followed a fetch, for example after the first fetch and after each deploy:
 
@@ -214,13 +214,25 @@ docker compose run --rm dashboard-image ls -l /images
 
 ### Making the image by hand
 
+Two runs of the job must never overlap, because each can delete the other's temporary file or JPG. systemd runs at most one start of the unit at a time, and a start while it runs joins that run. So make the image by hand through the unit.
+
 **LXC.** To make the image again without waiting for the next fetch, for example after you fix `SITE_URL`:
 
 ```sh
+systemctl start heat-health-dashboard-image.service
+journalctl -u heat-health-dashboard-image.service -n 20
+```
+
+The unit runs `docker compose run --rm -T dashboard-image` and logs the same line as after a fetch. It needs `web` running.
+
+To watch the job in your terminal while you look into a problem, run the Compose command yourself, but only while neither unit runs:
+
+```sh
+systemctl is-active heat-health-fetch.service heat-health-dashboard-image.service   # both inactive or failed
 docker compose run --rm dashboard-image
 ```
 
-It prints the same line as the unit and exits 0 when it made an image. It needs `web` running. Avoid 06:00 to 07:00 and 18:00 to 19:00, when the unit may run the job at the same time.
+A fetch job that ends while this runs starts the unit, and the two runs overlap. So do not run it between 06:00 and 07:30 or 18:00 and 19:30, while a fetch job may end.
 
 ## 4. Deploy and upgrade
 
@@ -237,7 +249,7 @@ To run a new version:
    docker compose ps -a
    ```
 
-   `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job and the Dashboard Image job after it use the new images; nothing else needs restarting. To see the new version's image at once, run `docker compose run --rm dashboard-image`.
+   `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job and the Dashboard Image job after it use the new images; nothing else needs restarting. To see the new version's image at once, run `systemctl start heat-health-dashboard-image.service`.
 
 Migrations only add, so an older image still runs on a database that a newer one migrated. To go back to the old version, write the old tag back in `compose.yaml` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
 

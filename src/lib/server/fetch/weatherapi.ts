@@ -37,9 +37,24 @@ export interface WeatherApi {
 
 class MalformedResponse extends Error {}
 
+/** WeatherAPI.com's own base URL. Only weatherApiFromEnv uses it, when WEATHERAPI_BASE_URL is unset. */
+const WEATHERAPI_BASE_URL = 'https://api.weatherapi.com/v1';
+
 /**
- * `baseUrl` has no default, so a test that forgets it cannot reach the real API: only the fetch
- * entry names the real host.
+ * The client the fetch and smoke entries use: the key from WEATHERAPI_KEY, and the base URL from
+ * WEATHERAPI_BASE_URL, which tests point at the fake, or else the real API.
+ */
+export function weatherApiFromEnv(
+	env: Record<string, string | undefined> = process.env
+): WeatherApi {
+	const key = env.WEATHERAPI_KEY;
+	if (!key) throw new Error('WEATHERAPI_KEY is not set');
+	return createWeatherApi({ key, baseUrl: env.WEATHERAPI_BASE_URL || WEATHERAPI_BASE_URL });
+}
+
+/**
+ * `baseUrl` has no default, so a test that forgets it cannot reach the real API: only
+ * weatherApiFromEnv names the real host.
  */
 export function createWeatherApi(options: {
 	key: string;

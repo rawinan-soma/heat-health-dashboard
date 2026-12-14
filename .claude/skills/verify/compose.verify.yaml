@@ -1,0 +1,23 @@
+# Laid over compose.yaml by `control.ts launch --target compose`, never in production. It builds the
+# image from this checkout as heat-health-dashboard:verify-<run>, where production pulls the tag
+# compose.yaml names from GHCR. It publishes web on 127.0.0.1:<port> for the browser, lets fetch
+# reach the fake WeatherAPI on the host, and keeps cloudflared down. compose.yaml publishes nothing.
+x-verify-image: &verify-image
+  image: heat-health-dashboard:verify-${VERIFY_RUN:?}
+
+services:
+  web:
+    <<: *verify-image
+    build: .
+    environment:
+      FIXED_NOW: ${VERIFY_NOW:-}
+    ports:
+      - 127.0.0.1:${VERIFY_PORT:?}:3000
+  fetch:
+    <<: *verify-image
+    extra_hosts:
+      - host.docker.internal:host-gateway
+  backup:
+    <<: *verify-image
+  cloudflared:
+    profiles: [never]

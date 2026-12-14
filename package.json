@@ -14,7 +14,8 @@
 		"test": "vitest --run",
 		"test:e2e": "playwright test",
 		"db:generate": "drizzle-kit generate",
-		"fetch": "node src/lib/server/fetch/main.ts"
+		"fetch": "node src/lib/server/fetch/main.ts",
+		"smoke:fetch": "node src/lib/server/fetch/smoke.ts"
 	},
 	"packageManager": "pnpm@12.8.1",
 	"engines": {

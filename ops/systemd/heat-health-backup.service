@@ -1,0 +1,10 @@
+# The nightly SQLite backup, started by heat-health-backup.timer. See ops/backup.sh.
+[Unit]
+Description=heat-health-dashboard nightly SQLite backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/heat-health-dashboard/ops/backup.sh
+TimeoutStartSec=15min

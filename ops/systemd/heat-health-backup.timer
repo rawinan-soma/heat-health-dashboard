@@ -1,0 +1,11 @@
+# Starts heat-health-backup.service at 02:00 Asia/Bangkok, an hour before the 03:00 vzdump snapshot
+# of the LXC, so each snapshot holds that night's backup.
+[Unit]
+Description=heat-health-dashboard backup at 02:00 Asia/Bangkok
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 Asia/Bangkok
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, dangerous-Province lists with highlight, pin and keyboard use, national and forecast cards, 5-day trend, banner, /health) and saves screenshots, ARIA snapshots and JSON results. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job or /health.
+description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, dangerous-Province lists with highlight, pin and keyboard use, national and forecast cards, 5-day trend, banner, /health) and saves screenshots, ARIA snapshots and JSON results. Also runs the production Compose project (web, the fetch container, backup and restore) on disposable containers and volumes. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job, /health or the deploy files.
 ---
 
 # Verify heat-health-dashboard
@@ -51,6 +51,12 @@ A second fetch into a live run:
 `--unfinished-since <iso>` first records the next attempt of the fetch's slot as started then, with no status, as a fetch job killed mid-attempt leaves it (see `fetch-lease` in `features/fetch-job.md`).
 
 Several runs can live side by side. Each has its own port, build copy, database and evidence folder. `list` shows them.
+
+## The production Compose project
+
+`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake WeatherAPI on the Docker bridge's gateway. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume. `stop` takes the project down with its volumes and removes its image. See `features/deploy.md`.
+
+The Compose calls get an environment built from nothing and the run's own `compose.env`, which holds only the fake key, so a real `.env` or `WEATHERAPI_KEY` in your shell never reaches a container.
 
 ## Doctor
 
@@ -116,15 +122,6 @@ Proof standards:
 
 Add a scenario to `scenarios` or a recipe to `recipes` in `control.ts`, and a feature file to `features/`, in the same PR as the feature. Keep every new journey on the fake WeatherAPI.
 
-- **#23 deploy.** Add a `launch --target compose` path that runs `docker compose up web` and `docker compose run --rm fetch` against the fake, on a disposable compose project and volume.
-  - The fake listens on `127.0.0.1` only (`startFakeWeatherApi` in `fake-weatherapi.ts`), which a container cannot reach. Give `startFakeWeatherApi` a host option, listen on the Docker bridge address, and pass `WEATHERAPI_BASE_URL=http://host.docker.internal:<port>` with `extra_hosts: host.docker.internal:host-gateway` on the fetch service.
-  - `main.ts` throws when `WEATHERAPI_KEY` is unset, so give the compose fetch the fake key `fake-weatherapi-key` (`FAKE_WEATHERAPI_KEY`). Never a real key.
-  - Prove the acceptance check by driving `page` and `map` against the `web` service after the fetch wrote to the volume.
-  - The systemd timer: check with `systemd-analyze calendar --iterations=2 '<OnCalendar value>'` that it fires at 06:00 and 18:00 Asia/Bangkok. Do not install it on this machine.
-  - The backup: run the backup script while a `fetch` writes, then open the copy read-only with `sqlite3 <copy> 'PRAGMA integrity_check'` and count `fetch_run` rows.
-  - The runbook is for a human on the real server. This skill checks only that each command it names exists in the repo and runs locally where it can (for example `docker compose config`). It does not create an LXC, a tunnel or a monitor.
-  - The "no key, email or token in the repo" check: scan the tracked files (`git grep -nIE` for key, token and email patterns, or gitleaks if the ticket adds it) and allow only `fake-weatherapi-key`.
-  - `pnpm smoke:fetch` calls the real API, so it is never part of this skill.
 - **#24 CI quality gates.** The gates live in CI, not in this skill. CI must fail when a gate fails, and the image must not be pushed. This skill reproduces each gate locally so a failure can be investigated.
   - Size: JavaScript at most 150 KB gzip, and the whole page at most 400 KB gzip, TopoJSON and fonts included. Measure gzip of the built files the page loads. The `page` recipe's byte counts are not a gzip measure.
   - Render time: server render of `/` within 500 ms on full data. Use `--scenario full`, which stores all 126 Points. The `e2e` scenario stores only 125, so it cannot prove this gate. Report how the number was taken (cold or warm cache, how many requests, which percentile).

@@ -4,6 +4,38 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#42](https://github.com/rawinan-soma/heat-health-dashboard/pull/42) · ปิด / closes #23 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- ตอนนี้ repo มีทุกอย่างที่ต้องใช้รันแดชบอร์ดบนเซิร์ฟเวอร์จริงแล้ว: Docker Compose รันหน้าเว็บ งานดึงข้อมูล งาน backup และ Cloudflare Tunnel ของแดชบอร์ดนี้เอง
+- ยังติดตั้งจริงไม่ได้จนกว่า `dev` จะ merge เข้า `main` เพราะ image ของแอปเผยแพร่จาก `main` เท่านั้น
+- ผู้ดูแลระบบทำตามคู่มือ "Operator runbook" (`docs/runbook.md`) ทีละขั้น: ติดตั้งครั้งแรก, Cloudflare Tunnel, UptimeRobot เช็ก `/health`, งานดึงข้อมูล, deploy และ upgrade, backup และกู้คืน, checklist ก่อน release และการตรวจรายสัปดาห์
+- systemd timer สั่งดึงข้อมูลตอน 06:00 และ 18:00 และ backup ฐานข้อมูลทุกวันตอน 02:00 (เวลา Asia/Bangkok) ถ้างานดึงข้อมูลรันเกิน 90 นาที timer จะหยุดงานนั้นและลบ container ที่ค้างทิ้ง
+- backup แต่ละไฟล์ผ่านการตรวจความสมบูรณ์ก่อนเก็บ และเก็บไว้ 7 ไฟล์ล่าสุด
+- สคริปต์กู้คืนจะไม่ทำงานถ้าหน้าเว็บหรืองานดึงข้อมูลยังรันอยู่ หรือถ้ามีฐานข้อมูลอยู่แล้ว คู่มือบอกให้หยุด timer ทั้งสองก่อนกู้คืน
+- สั่งดึงข้อมูลเองได้ข้างงานของ timer คู่มือหัวข้อ 3 แสดงว่าการรันที่ถูกปฏิเสธมีหน้าตาอย่างไร (จบแบบปกติ ไม่เรียก WeatherAPI)
+- `pnpm smoke:fetch` ยิง WeatherAPI จริงหนึ่งครั้งเพื่อตรวจ key ผู้ดูแลระบบสั่งรันเองตาม checklist ก่อน release
+- WeatherAPI key และ token ของ tunnel อยู่ในไฟล์ `.env` บนเซิร์ฟเวอร์เท่านั้น ไม่อยู่ใน repo `.env.example` มีแต่ชื่อค่า ไม่มีค่าจริง
+- ยังไม่เคยรันบน Proxmox, Cloudflare หรือ UptimeRobot จริง การติดตั้งครั้งแรกคือการรันจริงครั้งแรก ให้ทำทุกการตรวจที่คู่มือระบุ
+
+**English**
+
+Added
+
+- The repository now holds everything needed to run the dashboard on the real server: Docker Compose runs the web app, the fetch job, the backup job and this dashboard's own Cloudflare Tunnel.
+- Nothing can be deployed until `dev` is merged into `main`, because the app's image is published only from `main`.
+- Operators follow the "Operator runbook" (`docs/runbook.md`) step by step: first install, Cloudflare Tunnel, UptimeRobot checking `/health`, the fetch job, deploy and upgrade, backup and restore, the release checklist and the weekly check.
+- systemd timers run the fetch at 06:00 and 18:00 and back up the database every day at 02:00 (Asia/Bangkok time). If a fetch runs longer than 90 minutes, the timer stops it and removes the container left behind.
+- Each backup passes an integrity check before it is kept, and the newest 7 are kept.
+- The restore script refuses while the web app or a fetch is running, or when a database already exists. The runbook says to stop both timers before a restore.
+- You can run a fetch by hand next to the timer. Runbook section 3 shows what a refused run looks like (it ends normally and does not call WeatherAPI).
+- `pnpm smoke:fetch` makes one real WeatherAPI call to check the key. Operators run it by hand as part of the release checklist.
+- The WeatherAPI key and the tunnel token live only in the `.env` file on the server, never in the repository. `.env.example` lists the names with no values.
+- None of this has run on the real Proxmox, Cloudflare or UptimeRobot yet. The first install is the first real run, so do every check the runbook lists.
+
 ### 2026-12-14 · [#41](https://github.com/rawinan-soma/heat-health-dashboard/pull/41) · ปิด / closes #36 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

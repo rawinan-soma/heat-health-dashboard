@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { chromium, firefox, type Locator, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess, type SpawnSyncReturns } from 'node:child_process';
 import {
 	cpSync,
 	existsSync,
@@ -20,11 +20,15 @@ import { points, provinces } from '../../../../src/lib/reference/index.ts';
 import { scheduledSlotAt } from '../../../../src/lib/server/bangkok-time.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
+	FAKE_WEATHERAPI_KEY,
 	QUOTA_EXCEEDED,
+	startFakeWeatherApi,
 	type FakeAnswer,
+	type FakeWeatherApi,
 	type Respond
 } from '../../../../src/lib/server/testing/fake-weatherapi.ts';
 import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
+import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
 import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
@@ -58,9 +62,10 @@ import {
 const usage =
 	() => `control.ts: drive heat-health-dashboard for verification (see .claude/skills/verify/SKILL.md)
 
-  launch  [--run <id>] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
+  launch  [--run <id>] [--target node|compose] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
   doctor  --run <id>
+  backup  --run <id>                 (a --target compose run: backup while writing, then restore)
   drive   <page|layout|map|tooltip|provinces|cards|trend|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
@@ -289,10 +294,13 @@ type Run = {
 	forecastDays: number;
 	/** The FORECAST_DAYS of the latest fetch, which sets how many days its set holds. */
 	fetchForecastDays: number;
+	/** The Compose project of a `--target compose` run; absent for a `node build` run. */
+	compose?: { project: string; image: string };
 };
 
 const paths = (dir: string) => ({
 	run: join(dir, 'run.json'),
+	composeEnv: join(dir, 'compose.env'),
 	build: join(dir, 'build'),
 	db: join(dir, 'heat-health.db'),
 	evidence: join(dir, 'evidence')
@@ -339,15 +347,242 @@ function days(value: string | undefined, flag: string): number | undefined {
 	}
 }
 
-/** True only if `pid` is alive and is the `node <run>/build` server this run started. */
-function ownsServer(run: Run): boolean {
-	if (run.pid === null) return false;
-	try {
-		const cmdline = readFileSync(`/proc/${run.pid}/cmdline`, 'utf8').split('\0');
-		return cmdline.includes(paths(run.dir).build);
-	} catch {
-		return false;
-	}
+const VERIFY_COMPOSE_FILE = 'compose.yaml:.claude/skills/verify/compose.verify.yaml';
+
+type Rows = Record<string, unknown>[];
+
+const firstCell = (rows: Rows) => Object.values(rows[0] ?? {})[0];
+
+/** Collects a child process's output and waits for it to exit. */
+function collect(child: ChildProcess): Promise<ProcessResult> {
+	let stdout = '';
+	let stderr = '';
+	child.stdout?.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
+	child.stderr?.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
+	return new Promise((done) => child.on('close', (status) => done({ status, stdout, stderr })));
+}
+
+/**
+ * Where a run's server lives: `node <run>/build` on a SQLite file, or the web service of the
+ * production Compose project on its `data` volume. launch picks it with --target; every command
+ * after that reads it from run.json through targetOf.
+ */
+type Target = {
+	/** doctor's line for a live server. */
+	describe: string;
+	start(options: { build: boolean; now: Date | null; forecastDays: number }): void;
+	isUp(): boolean;
+	serverLog(): string;
+	hasDatabase(): boolean;
+	sql(statement: string): Rows;
+	fetch(
+		respond: Respond,
+		at: Date | undefined,
+		forecastDays: number
+	): Promise<ProcessResult & { requests: number }>;
+	stop(): Promise<void>;
+};
+
+const targetOf = (run: Run): Target => (run.compose ? composeTarget(run) : nodeTarget(run));
+
+function nodeTarget(run: Run): Target {
+	const p = paths(run.dir);
+	/** True only if `pid` is alive and is the `node <run>/build` server this run started. */
+	const isUp = () => {
+		if (run.pid === null) return false;
+		try {
+			return readFileSync(`/proc/${run.pid}/cmdline`, 'utf8').split('\0').includes(p.build);
+		} catch {
+			return false;
+		}
+	};
+	return {
+		describe: `pid ${run.pid} is node ${p.build}`,
+		start({ build, now, forecastDays }) {
+			if (build) {
+				const result = spawnSync('pnpm', ['build'], {
+					cwd: ROOT,
+					stdio: ['ignore', 'ignore', 'inherit']
+				});
+				if (result.status !== 0) fail('pnpm build failed');
+			}
+			if (!existsSync(join(ROOT, 'build/index.js'))) fail('no build/ yet; drop --no-build');
+			cpSync(join(ROOT, 'build'), p.build, { recursive: true });
+			const log = openSync(join(p.evidence, 'server.log'), 'a');
+			// A clean environment: the server never needs, and must never see, the WeatherAPI key.
+			const server = spawn(process.execPath, [p.build], {
+				cwd: ROOT,
+				detached: true,
+				stdio: ['ignore', log, log],
+				env: {
+					PATH: process.env.PATH,
+					HOST: '127.0.0.1',
+					PORT: String(run.port),
+					DATABASE_PATH: p.db,
+					FORECAST_DAYS: String(forecastDays),
+					...(now ? { FIXED_NOW: now.toISOString() } : {})
+				}
+			});
+			server.unref();
+			run.pid = server.pid ?? null;
+		},
+		isUp,
+		serverLog: () => readFileSync(join(p.evidence, 'server.log'), 'utf8'),
+		hasDatabase: () => existsSync(p.db),
+		sql(statement) {
+			const sqlite = new Database(p.db);
+			try {
+				const prepared = sqlite.prepare(statement);
+				if (prepared.reader) return prepared.all() as Rows;
+				prepared.run();
+				return [];
+			} finally {
+				sqlite.close();
+			}
+		},
+		fetch: (respond, at, forecastDays) =>
+			runFetchEntry({
+				databasePath: p.db,
+				respond,
+				now: at,
+				env: { FORECAST_DAYS: String(forecastDays) }
+			}),
+		async stop() {
+			if (isUp()) {
+				process.kill(-run.pid!, 'SIGTERM');
+				const deadline = Date.now() + 10_000;
+				while (isUp() && Date.now() < deadline) await new Promise((d) => setTimeout(d, 100));
+				if (isUp()) process.kill(-run.pid!, 'SIGKILL');
+			}
+			for (const file of [p.build, p.db, `${p.db}-wal`, `${p.db}-shm`]) {
+				rmSync(file, { recursive: true, force: true });
+			}
+			run.pid = null;
+		}
+	};
+}
+
+function composeTarget(run: Run): Target {
+	const p = paths(run.dir);
+	const { project, image } = run.compose!;
+	const isUp = () => compose(run, ['ps', '--status', 'running', '-q', 'web']).stdout.trim() !== '';
+	return {
+		describe: `web of Compose project ${project} is running`,
+		start({ build, now, forecastDays }) {
+			// Made-up values only: the fake key, and the variables compose.verify.yaml reads.
+			writeFileSync(
+				p.composeEnv,
+				[
+					`WEATHERAPI_KEY=${FAKE_WEATHERAPI_KEY}`,
+					`FORECAST_DAYS=${forecastDays}`,
+					'CLOUDFLARE_TUNNEL_TOKEN=',
+					`VERIFY_RUN=${image.split(':verify-')[1]}`,
+					`VERIFY_PORT=${run.port}`,
+					`VERIFY_NOW=${now?.toISOString() ?? ''}`
+				].join('\n') + '\n'
+			);
+			if (build) {
+				const result = compose(run, ['build', 'web']);
+				writeFileSync(join(p.evidence, 'image-build.log'), result.stdout + result.stderr);
+				if (result.status !== 0) {
+					fail(`docker compose build failed; see ${p.evidence}/image-build.log`);
+				}
+			}
+			composeOrFail(run, ['up', '-d', '--wait', 'web']);
+		},
+		isUp,
+		serverLog: () => compose(run, ['logs', '--no-color', 'web']).stdout,
+		hasDatabase: isUp,
+		sql(statement) {
+			// DATABASE_PATH is the image's own, so the path is written once, in the Dockerfile.
+			const script = 'sqlite3 -json "$DATABASE_PATH" "$1"';
+			const out = composeOrFail(run, ['exec', '-T', 'web', 'sh', '-c', script, 'sh', statement]);
+			return out.trim() ? (JSON.parse(out) as Rows) : [];
+		},
+		async fetch(respond, at, forecastDays) {
+			const fake = await fakeForContainers(respond, at);
+			try {
+				const result = await collect(composeFetch(run, fake, at, forecastDays));
+				return { ...result, requests: fake.requests.length };
+			} finally {
+				await fake.close();
+			}
+		},
+		async stop() {
+			// The project's containers, network and volumes, then its image: all made by this run.
+			composeOrFail(run, ['--profile', 'jobs', 'down', '--volumes', '--remove-orphans']);
+			spawnSync('docker', ['image', 'rm', image], { encoding: 'utf8' });
+			rmSync(p.composeEnv, { force: true });
+		}
+	};
+}
+
+/**
+ * Runs `docker compose` on a compose run's project. The environment is built from nothing, so a
+ * WEATHERAPI_KEY in your shell or a .env in the repository root never reaches a container: Compose
+ * reads only the run's compose.env, which holds the fake key.
+ */
+function compose(run: Run, args: string[]): SpawnSyncReturns<string> {
+	return spawnSync('docker', ['compose', ...args], {
+		cwd: ROOT,
+		encoding: 'utf8',
+		env: composeEnv(run)
+	});
+}
+
+function composeEnv(run: Run): Record<string, string> {
+	const pass = ['PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG'];
+	return {
+		...Object.fromEntries(
+			pass.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : []))
+		),
+		COMPOSE_PROJECT_NAME: run.compose!.project,
+		COMPOSE_FILE: VERIFY_COMPOSE_FILE,
+		COMPOSE_ENV_FILES: paths(run.dir).composeEnv
+	};
+}
+
+function composeOrFail(run: Run, args: string[]): string {
+	const result = compose(run, args);
+	if (result.status !== 0) fail(`docker compose ${args.join(' ')} failed:\n${result.stderr}`);
+	return result.stdout;
+}
+
+/**
+ * The fake WeatherAPI on the Docker bridge's gateway, which host.docker.internal names in the
+ * fetch container (compose.verify.yaml).
+ */
+async function fakeForContainers(respond: Respond, at: Date | undefined) {
+	const result = spawnSync(
+		'docker',
+		['network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}'],
+		{ encoding: 'utf8' }
+	);
+	const gateway = result.stdout.trim();
+	if (result.status !== 0 || !gateway) fail(`no Docker bridge gateway: ${result.stderr}`);
+	return startFakeWeatherApi({ respond, now: at ? () => at : undefined, host: gateway });
+}
+
+/**
+ * Starts `docker compose run --rm fetch`, as the systemd timer does, against `fake` in place of
+ * the real WeatherAPI.
+ */
+function composeFetch(
+	run: Run,
+	fake: FakeWeatherApi,
+	at: Date | undefined,
+	forecastDays: number
+): ChildProcess {
+	const env = {
+		WEATHERAPI_BASE_URL: `http://host.docker.internal:${new URL(fake.baseUrl).port}`,
+		FORECAST_DAYS: String(forecastDays),
+		...(at ? { FIXED_NOW: at.toISOString() } : {})
+	};
+	const flags = Object.entries(env).flatMap(([name, value]) => ['-e', `${name}=${value}`]);
+	return spawn('docker', ['compose', 'run', '--rm', '-T', ...flags, 'fetch'], {
+		cwd: ROOT,
+		env: composeEnv(run)
+	});
 }
 
 function revision() {
@@ -370,7 +605,7 @@ function freePort(): Promise<number> {
 async function waitReady(run: Run, timeoutMs = 60_000) {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
-		if (!ownsServer(run)) break;
+		if (!targetOf(run).isUp()) break;
 		try {
 			const response = await fetch(`${run.url}/`);
 			const heading = new RegExp(`<h1[^>]*>${TITLE}</h1>`);
@@ -380,19 +615,14 @@ async function waitReady(run: Run, timeoutMs = 60_000) {
 		}
 		await new Promise((done) => setTimeout(done, 250));
 	}
-	const log = join(paths(run.dir).evidence, 'server.log');
-	fail(`server did not become ready; last log lines:\n${readFileSync(log, 'utf8').slice(-2000)}`);
+	const log = targetOf(run).serverLog();
+	fail(`server did not become ready; last log lines:\n${log.slice(-2000)}`);
 }
 
 async function runFetch(run: Run, scenario: string, at: Date | undefined, forecastDays: number) {
 	const { respond } = scenarios[scenario];
 	if (!respond) return null;
-	const result = await runFetchEntry({
-		databasePath: paths(run.dir).db,
-		respond,
-		now: at,
-		env: { FORECAST_DAYS: String(forecastDays) }
-	});
+	const result = await targetOf(run).fetch(respond, at, forecastDays);
 	run.fetches += 1;
 	run.scenario = scenario;
 	run.fetchForecastDays = forecastDays;
@@ -412,6 +642,7 @@ async function launch(args: string[]) {
 		args,
 		options: {
 			run: { type: 'string' },
+			target: { type: 'string', default: 'node' },
 			scenario: { type: 'string' },
 			now: { type: 'string' },
 			'live-clock': { type: 'boolean' },
@@ -423,6 +654,7 @@ async function launch(args: string[]) {
 		}
 	});
 	if (values.now && values['live-clock']) fail('--now and --live-clock exclude each other');
+	if (values.target !== 'node' && values.target !== 'compose') fail('--target is node or compose');
 	const id = values.run ?? `run-${new Date().toISOString().replace(/[-:.TZ]/g, '')}`;
 	const dir = join(RUNS, id);
 	if (existsSync(dir)) fail(`run ${id} exists; stop it or pick another --run`);
@@ -433,41 +665,15 @@ async function launch(args: string[]) {
 	const fetchForecastDays =
 		days(values['fetch-forecast-days'], '--fetch-forecast-days') ?? forecastDays;
 
-	if (!values['no-build']) {
-		const build = spawnSync('pnpm', ['build'], {
-			cwd: ROOT,
-			stdio: ['ignore', 'ignore', 'inherit']
-		});
-		if (build.status !== 0) fail('pnpm build failed');
-	}
-	if (!existsSync(join(ROOT, 'build/index.js'))) fail('no build/ yet; drop --no-build');
-
 	const p = paths(dir);
 	mkdirSync(p.evidence, { recursive: true });
-	cpSync(join(ROOT, 'build'), p.build, { recursive: true });
 	const port = values.port ? Number(values.port) : await freePort();
-	const log = openSync(join(p.evidence, 'server.log'), 'a');
-	// A clean environment: the server never needs, and must never see, the WeatherAPI key.
-	const server = spawn(process.execPath, [p.build], {
-		cwd: ROOT,
-		detached: true,
-		stdio: ['ignore', log, log],
-		env: {
-			PATH: process.env.PATH,
-			HOST: '127.0.0.1',
-			PORT: String(port),
-			DATABASE_PATH: p.db,
-			FORECAST_DAYS: String(forecastDays),
-			...(now ? { FIXED_NOW: now.toISOString() } : {})
-		}
-	});
-	server.unref();
 	const run: Run = {
 		id,
 		dir,
 		url: `http://127.0.0.1:${port}`,
 		port,
-		pid: server.pid ?? null,
+		pid: null,
 		now: now?.toISOString() ?? null,
 		scenario,
 		revision: revision(),
@@ -475,6 +681,15 @@ async function launch(args: string[]) {
 		forecastDays,
 		fetchForecastDays
 	};
+	if (values.target === 'compose') {
+		const name = id.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+		run.compose = {
+			project: `heat-health-verify-${name}`,
+			image: `heat-health-dashboard:verify-${name}`
+		};
+	}
+	writeRun(run);
+	targetOf(run).start({ build: !values['no-build'], now, forecastDays });
 	writeRun(run);
 	await waitReady(run);
 	const instants = (values['fetch-at'] === undefined && now && scenarios[scenario].fetchesAt) || [
@@ -517,18 +732,11 @@ async function fetchAgain(args: string[]) {
  */
 function recordUnfinishedAttempt(run: Run, at: Date, since: Date) {
 	const slot = scheduledSlotAt(at).getTime() / 1000;
-	const sqlite = new Database(paths(run.dir).db);
-	try {
-		const attempts = sqlite
-			.prepare('SELECT count(*) FROM fetch_run WHERE scheduled_slot = ?')
-			.pluck()
-			.get(slot) as number;
-		sqlite
-			.prepare('INSERT INTO fetch_run (scheduled_slot, attempt, started_at) VALUES (?, ?, ?)')
-			.run(slot, attempts + 1, Math.floor(since.getTime() / 1000));
-	} finally {
-		sqlite.close();
-	}
+	const started = Math.floor(since.getTime() / 1000);
+	targetOf(run).sql(
+		`INSERT INTO fetch_run (scheduled_slot, attempt, started_at) ` +
+			`SELECT ${slot}, count(*) + 1, ${started} FROM fetch_run WHERE scheduled_slot = ${slot}`
+	);
 }
 
 async function doctor(args: string[]) {
@@ -540,7 +748,8 @@ async function doctor(args: string[]) {
 		console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
 	};
 
-	report(ownsServer(run), `pid ${run.pid} is node ${paths(run.dir).build}`);
+	const target = targetOf(run);
+	report(target.isUp(), target.describe);
 	try {
 		const page = await fetch(`${run.url}/`);
 		const html = await page.text();
@@ -558,19 +767,13 @@ async function doctor(args: string[]) {
 			`${current.dirty ? ' (dirty)' : ''}`
 	);
 	console.log(`info clock ${run.now ?? 'real'}; scenario ${run.scenario}; ${run.fetches} fetches`);
-	if (existsSync(paths(run.dir).db)) {
-		const sqlite = new Database(paths(run.dir).db, { readonly: true });
-		const rows = sqlite
-			.prepare(
-				'SELECT id, attempt, status, forecast_points, fetched_points, history_points, scheduled_slot, started_at, error FROM fetch_run ORDER BY id'
-			)
-			.all();
-		const history = sqlite
-			.prepare(
-				'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM history_hour GROUP BY date_bkk ORDER BY date_bkk'
-			)
-			.all();
-		sqlite.close();
+	if (target.hasDatabase()) {
+		const rows = target.sql(
+			'SELECT id, attempt, status, forecast_points, fetched_points, history_points, scheduled_slot, started_at, error FROM fetch_run ORDER BY id'
+		);
+		const history = target.sql(
+			'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM history_hour GROUP BY date_bkk ORDER BY date_bkk'
+		);
 		console.log(`info fetch_run ${JSON.stringify(rows)}`);
 		console.log(`info history_hour by day ${JSON.stringify(history)}`);
 	}
@@ -985,7 +1188,7 @@ async function drive(args: string[]) {
 	const recipe = recipes[name];
 	if (!recipe) fail(`unknown recipe ${name}; one of ${Object.keys(recipes).join(', ')}`);
 	const run = readRun(values.run);
-	if (!ownsServer(run)) fail(`run ${run.id} has no live server; run doctor`);
+	if (!targetOf(run).isUp()) fail(`run ${run.id} has no live server; run doctor`);
 	const engine = { chromium, firefox }[values.browser];
 	if (!engine) fail('--browser is chromium or firefox (WebKit cannot start on this machine)');
 	const [width, height] = values.viewport.split('x').map(Number);
@@ -1013,21 +1216,164 @@ async function drive(args: string[]) {
 	}
 }
 
+/** Writes rows to the live database from the web container for `ms`, then prints how many. */
+const WRITER = `import Database from 'better-sqlite3';
+const db = new Database('/data/heat-health.db');
+db.pragma('busy_timeout = 5000');
+db.exec('CREATE TABLE IF NOT EXISTS verify_write (n INTEGER PRIMARY KEY, at INTEGER NOT NULL)');
+const insert = db.prepare('INSERT INTO verify_write (at) VALUES (?)');
+const end = Date.now() + Number(process.argv[1]);
+let rows = 0;
+while (Date.now() < end) {
+	insert.run(Date.now());
+	rows += 1;
+	await new Promise((done) => setTimeout(done, 5));
+}
+console.log(rows);`;
+
+/**
+ * The backup and restore of a compose run, through ops/backup.sh and ops/restore.sh in the order
+ * docs/runbook.md gives. A writer in the web container inserts rows into a verify_write table for
+ * 6 s, and the backup runs 1.5 s into it. The copy must pass integrity_check and hold some of the
+ * rows but not all. Then restore must refuse while web runs, while a fetch runs (one whose fake
+ * WeatherAPI never answers, as a timer job mid-attempt) and while the data volume holds a
+ * database, and restore into an emptied volume, after which web serves the restored Fetch Runs.
+ */
+async function backup(args: string[]) {
+	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const run = readRun(values.run);
+	if (!run.compose) fail('backup needs a --target compose run');
+	const target = targetOf(run);
+	if (!target.isUp()) fail(`run ${run.id} has no running web; run doctor`);
+	const out = join(paths(run.dir).evidence, 'backup');
+	mkdirSync(out, { recursive: true });
+	const script = (name: string, ...rest: string[]) => {
+		const result = spawnSync(join(ROOT, 'ops', name), rest, {
+			cwd: ROOT,
+			encoding: 'utf8',
+			env: composeEnv(run)
+		});
+		const text = `$ ops/${name} ${rest.join(' ')}\nexit ${result.status}\n${result.stdout}${result.stderr}`;
+		writeFileSync(join(out, `${name}-${readdirSync(out).length + 1}.log`), text);
+		return { exit: result.status, output: (result.stdout + result.stderr).trim() };
+	};
+	const count = (statement: string) => Number(firstCell(target.sql(statement)));
+	const fetchRuns = count('SELECT count(*) FROM fetch_run');
+
+	const writer = collect(
+		spawn(
+			'docker',
+			['compose', 'exec', '-T', 'web', 'node', '--input-type=module', '-e', WRITER, '6000'],
+			{ cwd: ROOT, env: composeEnv(run) }
+		)
+	);
+	await new Promise((done) => setTimeout(done, 1500));
+	const made = script('backup.sh');
+	const written = await writer;
+	const rowsWritten = Number(written.stdout.trim());
+	const name = /^backup: (\S+)$/m.exec(made.output)?.[1];
+	if (!name) fail(`ops/backup.sh named no file:\n${made.output}\nwriter: ${written.stderr}`);
+
+	const inCopy = (statement: string) =>
+		composeOrFail(run, [
+			'run',
+			'--rm',
+			'--no-deps',
+			'-T',
+			'backup',
+			'sqlite3',
+			'-readonly',
+			`/backups/${name}`,
+			statement
+		]).trim();
+	const copy = {
+		integrity: inCopy('PRAGMA integrity_check'),
+		journalMode: inCopy('PRAGMA journal_mode'),
+		fetchRuns: Number(inCopy('SELECT count(*) FROM fetch_run')),
+		rowsWritten: Number(inCopy('SELECT count(*) FROM verify_write'))
+	};
+
+	const whileRunning = script('restore.sh', name);
+	composeOrFail(run, ['stop', 'web']);
+	composeOrFail(run, ['rm', '-f', 'web']);
+
+	// 18:01 on the day of the run's clock: the 18:00 slot has no attempt yet, so the fetch starts
+	// one and then waits on the fake for good.
+	const hangAt = new Date('2026-12-13T11:01:00Z');
+	const hang = await fakeForContainers(() => ({ kind: 'hang' }), hangAt);
+	const hanging = collect(composeFetch(run, hang, hangAt, run.fetchForecastDays));
+	// `ps -a`, as ops/restore.sh: `ps fetch` misses the one-off container once web is stopped.
+	const fetchIds = () =>
+		compose(run, ['ps', '-a', '--format', '{{.Service}} {{.ID}} {{.State}}'])
+			.stdout.split('\n')
+			.filter((line) => /^fetch \S+ running$/.test(line))
+			.map((line) => line.split(' ')[1]);
+	const waitUntil = Date.now() + 60_000;
+	while (hang.requests.length === 0 && Date.now() < waitUntil) {
+		await new Promise((done) => setTimeout(done, 250));
+	}
+	const fetchRunning = fetchIds().length > 0 && hang.requests.length > 0;
+	const whileFetching = script('restore.sh', name);
+	for (const id of fetchIds()) spawnSync('docker', ['rm', '-f', id], { encoding: 'utf8' });
+	await hanging;
+	await hang.close();
+
+	const overData = script('restore.sh', name);
+	const volume = `${run.compose.project}_data`;
+	const removed = spawnSync('docker', ['volume', 'rm', volume], { encoding: 'utf8' });
+	if (removed.status !== 0) fail(`docker volume rm ${volume} failed: ${removed.stderr}`);
+	const restored = script('restore.sh', name);
+	composeOrFail(run, ['up', '-d', '--wait', 'web']);
+	const health = await fetch(`${run.url}/health`);
+	const after = {
+		health: { status: health.status, body: await health.json() },
+		fetchRuns: count('SELECT count(*) FROM fetch_run'),
+		rowsWritten: count('SELECT count(*) FROM verify_write'),
+		journalMode: String(firstCell(target.sql('PRAGMA journal_mode')))
+	};
+
+	const checks = {
+		'backup.sh exits 0': made.exit === 0,
+		'the writer ran through the backup': written.status === 0 && rowsWritten > 0,
+		'the copy passes integrity_check': copy.integrity === 'ok',
+		'the copy is one file in rollback-journal mode': copy.journalMode === 'delete',
+		'the copy holds every Fetch Run': copy.fetchRuns === fetchRuns,
+		'the copy holds some written rows but not all':
+			copy.rowsWritten > 0 && copy.rowsWritten < rowsWritten,
+		'restore refuses while web runs, with exit 3': whileRunning.exit === 3,
+		'a fetch was running and asking the fake': fetchRunning,
+		'restore refuses while a fetch runs, with exit 3':
+			whileFetching.exit === 3 && whileFetching.output.includes('a fetch is running'),
+		'restore refuses over a database, with exit 3': overData.exit === 3,
+		'restore into an empty volume exits 0': restored.exit === 0,
+		'web serves the restored Fetch Runs': after.fetchRuns === fetchRuns,
+		'web reads the copy as it was': after.rowsWritten === copy.rowsWritten,
+		'web turns WAL back on': after.journalMode === 'wal'
+	};
+	const ok = Object.values(checks).every(Boolean);
+	const summary = {
+		recipe: 'backup',
+		run: run.id,
+		ok,
+		checks,
+		backup: { name, output: made.output },
+		rowsWritten,
+		copy,
+		restore: { whileRunning, whileFetching, overData, restored },
+		after,
+		out
+	};
+	writeFileSync(join(out, 'result.json'), JSON.stringify(summary, null, '\t') + '\n');
+	console.log(JSON.stringify(summary, null, '\t'));
+	if (!ok) process.exitCode = 1;
+}
+
 async function stop(args: string[]) {
 	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
 	const run = readRun(values.run);
-	if (ownsServer(run)) {
-		process.kill(-run.pid!, 'SIGTERM');
-		const deadline = Date.now() + 10_000;
-		while (ownsServer(run) && Date.now() < deadline) await new Promise((d) => setTimeout(d, 100));
-		if (ownsServer(run)) process.kill(-run.pid!, 'SIGKILL');
-	}
-	const p = paths(run.dir);
-	for (const file of [p.build, p.db, `${p.db}-wal`, `${p.db}-shm`]) {
-		rmSync(file, { recursive: true, force: true });
-	}
-	writeRun({ ...run, pid: null });
-	console.log(`stopped ${run.id}; evidence kept in ${p.evidence}`);
+	await targetOf(run).stop();
+	writeRun(run);
+	console.log(`stopped ${run.id}; evidence kept in ${paths(run.dir).evidence}`);
 }
 
 function list() {
@@ -1035,7 +1381,8 @@ function list() {
 	for (const id of readdirSync(RUNS)) {
 		if (!existsSync(paths(join(RUNS, id)).run)) continue;
 		const run = readRun(id);
-		console.log(`${id}\t${ownsServer(run) ? `live ${run.url}` : 'stopped'}\t${run.scenario}`);
+		const state = targetOf(run).isUp() ? `live ${run.url}` : 'stopped';
+		console.log(`${id}\t${state}\t${run.scenario}`);
 	}
 }
 
@@ -1044,6 +1391,7 @@ const commands: Record<string, (args: string[]) => unknown> = {
 	launch,
 	fetch: fetchAgain,
 	doctor,
+	backup,
 	drive,
 	stop,
 	list

@@ -1,0 +1,309 @@
+# Operator runbook
+
+This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, deploys and upgrades, the nightly backup, restoring a backup, the release checklist and the weekly check. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
+
+The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The WeatherAPI key, the tunnel token and the alert email never go into the repository, CI or a log.
+
+> ⚠️ **Not run on the real server yet.** The Compose project, the fetch job, the backup and the restore have run only on the developer's machine, against a fake WeatherAPI (the verify skill, `.claude/skills/verify/features/deploy.md`). The first install below is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
+
+## Names used here
+
+Every name below is an example. Use your own.
+
+| Example                         | Stands for                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------ |
+| `example.org`                   | Your domain, the one as-dashboard is on                                        |
+| `https://heat.example.org`      | This dashboard's public address: a subdomain of the same domain, its own tunnel |
+| LXC `220`                       | The production LXC                                                             |
+| LXC `292`                       | A temporary LXC for a restore test                                             |
+| `192.0.2.20`                    | The production LXC's LAN address                                               |
+| `backup-store`                  | The Proxmox storage that holds the nightly snapshots                           |
+| `/opt/heat-health-dashboard`    | The project folder in the LXC. The systemd units name this path.              |
+
+Commands marked **LXC** run as root in `/opt/heat-health-dashboard` inside the LXC. Commands marked **host** run as root on the Proxmox host.
+
+## 1. First install
+
+### 1.1 Create the LXC
+
+**host.** Create an unprivileged LXC with nesting and keyctl, which Docker needs. For example, from a Debian template:
+
+```sh
+pct create 220 local:vztmpl/<debian template>.tar.zst --hostname heat-health \
+  --unprivileged 1 --features nesting=1,keyctl=1 \
+  --cores 1 --memory 1024 --rootfs local-lvm:10 \
+  --net0 name=eth0,bridge=vmbr0,ip=192.0.2.20/24,gw=192.0.2.1 --onboot 1
+pct start 220
+```
+
+**LXC.** Install Docker Engine with its Compose plugin from Docker's own apt repository (Docker's install guide for Debian), then check:
+
+```sh
+docker compose version
+systemctl --version
+```
+
+The timers name Asia/Bangkok themselves, so the LXC's own time zone does not move them. Set it anyway, so the logs read in Thai time: `timedatectl set-timezone Asia/Bangkok`.
+
+### 1.2 Copy the project files
+
+The LXC needs these files from the repository, taken at the same commit as the image you will run: `compose.yaml`, `.env.example`, `ops/` and this runbook. Nothing is built on the server. Put them in `/opt/heat-health-dashboard` and keep the scripts executable:
+
+```sh
+chmod +x /opt/heat-health-dashboard/ops/*.sh
+```
+
+### 1.3 Write `.env`
+
+**LXC.**
+
+```sh
+cd /opt/heat-health-dashboard
+cp .env.example .env
+chmod 600 .env
+```
+
+Fill in `.env`:
+
+- `WEATHERAPI_KEY`: the WeatherAPI.com key. Type it into the file on the server only. Never paste it in a chat, an issue, a commit or a command line that the shell history keeps.
+- `FORECAST_DAYS`: leave `2`. The Free plan allows 2 days after today.
+- `CLOUDFLARE_TUNNEL_TOKEN`: the token from 1.5.
+- `DATABASE_PATH` is for development only. `compose.yaml` ignores it.
+
+`.env` holds the key and the token, so it stays mode 600. Check with `stat -c '%a %U' .env`, which must print `600 root`.
+
+Never paste the output of `docker compose config`: it prints the values from `.env`. To check the files, run `docker compose config --quiet`, which prints nothing when they are valid.
+
+### 1.4 Write the image tag
+
+`compose.yaml` names the image once, in `x-app`, as `ghcr.io/rawinan-soma/heat-health-dashboard:sha-0000000`. `sha-0000000` is a placeholder that matches no image. Replace it with a published tag: `sha-` and the first 7 characters of a commit on `main` whose CI run passed.
+
+CI publishes an image only for a push to `main`, so the work must reach `main` before its first deploy. GHCR makes a new package private. After the first publish, the repository owner opens the `heat-health-dashboard` package on GitHub, then Package settings, Change visibility, Public. Until then `docker compose pull` fails without a login.
+
+### 1.5 Create the tunnel
+
+The dashboard gets its own tunnel, separate from as-dashboard's, on a subdomain of the same domain. In Cloudflare Zero Trust, create a tunnel of type cloudflared and copy its token into `CLOUDFLARE_TUNNEL_TOKEN`. Add a public hostname to it: `heat.example.org`, service type HTTP, URL `web:3000`. The tunnel then sends traffic to `http://web:3000`, the web service's name on the Compose network. No port is opened on the router or on the LXC: `compose.yaml` publishes none.
+
+### 1.6 Start the dashboard
+
+**LXC.**
+
+```sh
+docker compose pull
+docker compose up -d
+docker compose ps -a
+```
+
+`ps -a` must show `web` healthy and `cloudflared` healthy. `fetch` and `backup` are not listed: they run only on demand. Then check:
+
+- `https://heat.example.org/` shows the page. Before the first fetch it shows the no-data banner, which is right.
+- `https://heat.example.org/health` answers 503 with `"problems":["no-forecast","missing-provinces"]` until the first fetch.
+
+### 1.7 Install the timers
+
+**LXC.** Install the two timers: the fetch at 06:00 and 18:00 Asia/Bangkok, and the backup at 02:00 Asia/Bangkok.
+
+```sh
+cp ops/systemd/heat-health-*.service ops/systemd/heat-health-*.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now heat-health-fetch.timer heat-health-backup.timer
+systemctl list-timers 'heat-health-*'
+```
+
+`list-timers` must show the next fetch at 06:00 or 18:00 and the next backup at 02:00, in Thai time. `systemd-analyze calendar '*-*-* 06,18:00:00 Asia/Bangkok'` prints the next fetch times too.
+
+### 1.8 Run the smoke fetch and the first fetch
+
+**LXC.** The smoke fetch asks WeatherAPI for one Point, forecast and yesterday's history, with the key in `.env`. It writes nothing:
+
+```sh
+docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke.ts
+```
+
+It prints one line for the forecast, one for the history and `smoke: ok`, and exits 0. Any other answer (`smoke: FAILED` with an HTTP error, or `WEATHERAPI_KEY is not set`) means the key or the plan is wrong. Fix it before you go on.
+
+The first real fetch comes from the timer at the next 06:00 or 18:00. A fetch started by hand outside the hour after a slot makes no attempt (see [section 3](#3-the-fetch-job)), so wait for the timer. Then check that `/health` answers 200.
+
+### 1.9 Schedule the nightly snapshot
+
+**host.** In Datacenter, Backup, add a job for LXC `220`: at 03:00, mode Snapshot, storage `backup-store`, retention keep-last 7. The 03:00 snapshot then holds the 02:00 backup in the `backups` volume. Check that the host's time zone is Asia/Bangkok too (`timedatectl`), or shift the time.
+
+### 1.10 Set up the uptime monitor
+
+In UptimeRobot (free plan), add a monitor:
+
+- Type HTTP(s), URL `https://heat.example.org/health`, interval 5 minutes.
+- Alert contact: the operator's email. It is set in UptimeRobot only and never written into this repository.
+
+`/health` answers 503 when the latest Forecast Set is more than 13 hours old, when there is none, or when more than 10 Provinces have no data, and 200 otherwise. A 503 means the fetch job has not delivered: read its log ([section 3](#3-the-fetch-job)).
+
+## 2. Before the first release
+
+Run [the release checklist](#6-release-checklist) and [a restore test](#5-restore-a-backup), and record both.
+
+## 3. The fetch job
+
+`heat-health-fetch.timer` starts `heat-health-fetch.service` at 06:00 and 18:00 Asia/Bangkok. The service runs `docker compose run --rm -T fetch`: one fetch job in a new container from the image in `compose.yaml`, which exits when the job ends. Its output goes to the journal:
+
+```sh
+journalctl -u heat-health-fetch.service --since today
+systemctl status heat-health-fetch.service
+```
+
+A job works out its Scheduled Slot, the latest 06:00 or 18:00, and makes attempts for it:
+
+- Each attempt asks WeatherAPI for every Point the slot's Forecast Set still lacks, and logs one line when it ends: `fetch: run <id> attempt <n> <ok|partial|failed>, <points> points, history of <points> points`. Lines starting `fetch: point` or `fetch: history point` name a Point that failed and why. No line holds the key or a request URL.
+- While the set is incomplete, the job waits 15 minutes and tries again, up to four attempts in all, all starting within the hour after the slot. A job can therefore run for up to about an hour. systemd does not start a second timer job while one runs.
+- An attempt stops asking after 10 minutes, and a WeatherAPI request that has not answered in 30 seconds counts as failed (ADR 0002).
+- The job exits 0 when the set ends ok or partial. It exits 1 only when it ran the slot's last attempt and that attempt failed; `systemctl status` then shows the unit failed.
+
+### Running a fetch by hand
+
+**LXC.** You can start a fetch while the timer's job runs, or at any other time:
+
+```sh
+docker compose run --rm fetch
+```
+
+Both jobs share one rule, kept in the database, so they never make a fifth attempt or ask WeatherAPI for the same Points at once (ADR 0002). A manual run either makes the slot's next attempt or is turned away. Turned away, it calls nothing, logs exactly one line and exits 0, even when the slot's set is incomplete. The line is one of these three, with the slot and the time in UTC (06:00 Asia/Bangkok is `23:00:00.000Z` the day before, 18:00 is `11:00:00.000Z`):
+
+| When                                              | The line                                                                                                         |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Another attempt of the slot is running            | `fetch: no attempt for the slot <slot> at <now>: attempt <n>, started at <time>, has not finished`                 |
+| The slot already had four attempts                | `fetch: no attempt left for the slot <slot> at <now>: it had 4 attempts`                                         |
+| It is more than an hour after the slot            | `fetch: no attempt left for the slot <slot> at <now>: outside the hour after the slot`                           |
+
+For example, the timer starts the 18:00 job and its first attempt at 18:00:01. A manual run at 18:10, while that attempt still runs, prints `fetch: no attempt for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T11:10:00.000Z: attempt 1, started at 2026-12-13T11:00:01.000Z, has not finished` and exits 0.
+
+What this means in practice:
+
+- A manual run is useful only within the hour after 06:00 or 18:00, for example to fill a partial set after WeatherAPI recovers. Outside that hour it does nothing; the next slot fills the page.
+- A manual attempt counts toward the slot's four. If the timer's job is waiting between attempts and a manual run makes one, the timer's job finds fewer attempts left, or a complete set, and ends early.
+- An attempt holds the slot for at most 15 minutes from its start. If a job is killed mid-attempt, its attempt stays without a status. The slot is free again 15 minutes after that attempt started, and the killed attempt still counts toward the four.
+- The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 90 minutes, which a healthy job never reaches (it ends by about 72 minutes after the slot). On that timeout, or on `systemctl stop heat-health-fetch.service`, systemd kills the `docker compose` client, which alone would leave the container running; the unit's `ExecStopPost` then removes the container with `docker rm -f`. A manual run's container is not touched. To stop a manual run, press Ctrl-C and check `docker compose ps -a`; remove a `fetch` container it still lists as running with `docker rm -f <name>`.
+
+## 4. Deploy and upgrade
+
+To run a new version:
+
+1. Look at what changed between the running commit and the new one. If the new commit changes `compose.yaml`, `.env.example`, `ops/` or this runbook, copy those files again and write the image tag again. Keep your `.env`. If `ops/systemd/` changed, copy the units again and run `systemctl daemon-reload`.
+2. **LXC.** Take a backup by hand: `ops/backup.sh`. Note the file it names on its last line.
+3. In `compose.yaml`, replace the old tag in `x-app` with the new `sha-` tag.
+4. **LXC.** Pull and start:
+
+   ```sh
+   docker compose pull
+   docker compose up -d
+   docker compose ps -a
+   ```
+
+   `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job uses the new image; nothing else needs restarting.
+
+Migrations only add, so an older image still runs on a database that a newer one migrated. To go back to the old version, write the old tag back in `compose.yaml` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
+
+Avoid deploying between 06:00 and 07:00 or 18:00 and 19:00, while the timer's job may run. Deploying then is safe, since `docker compose up -d` does not touch a running fetch container, but that attempt finishes on the old image.
+
+## 5. Restore a backup
+
+`ops/backup.sh` runs every night at 02:00 from `heat-health-backup.timer`. It copies the live database with `sqlite3 .backup` while `web` reads and a fetch may write, checks the copy with `PRAGMA integrity_check`, and keeps it in the `backups` volume as `heat-health-<UTC time>.db`. It keeps the newest 7. Its log:
+
+```sh
+journalctl -u heat-health-backup.service --since -7d
+docker compose run --rm --no-deps backup ls -l /backups
+```
+
+Each run logs a `start` line, the copy's size with its Fetch Run count, a `done` line and `backup: <file name>`. A failed run has no `done` line, and `systemctl status heat-health-backup.service` shows the unit failed.
+
+To restore a backup into the running LXC, for example after a bad deploy or a damaged database, stop the timers first. A fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
+
+```sh
+systemctl stop heat-health-fetch.timer heat-health-backup.timer
+docker compose ps -a                         # no fetch or backup running; wait for one to end
+docker compose stop web
+docker compose rm -f web
+docker volume rm heat-health-dashboard_data   # deletes the live database; the backup is the copy
+ops/restore.sh heat-health-<UTC time>.db
+docker compose up -d
+systemctl start heat-health-fetch.timer heat-health-backup.timer
+```
+
+`ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints `restored: <n> fetch runs, <n> history hours`. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), or while the `data` volume holds a database. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
+
+### Restore test
+
+The restore test proves that a nightly snapshot, and the backup inside it, bring the dashboard back. Run it before the first release and again after each major change. It uses a temporary LXC with a new ID, `292`, restored from the newest snapshot of `220`.
+
+The restored LXC is a copy of production, with the production tunnel token and WeatherAPI key, and its timers enabled. Start it with its network down, and turn those off before the network comes up.
+
+1. **host.** Restore the newest snapshot as LXC `292` with a new MAC address and its network down:
+
+   ```sh
+   pvesm list backup-store --vmid 220
+   pct restore 292 backup-store:backup/<newest vzdump-lxc-220 archive> --unique 1 --storage local-lvm
+   pct set 292 --onboot 0 --net0 name=eth0,bridge=vmbr0,ip=192.0.2.92/24,gw=192.0.2.1,link_down=1
+   pct start 292
+   pct enter 292
+   ```
+
+2. **LXC 292.** Stop the timers and the containers, and remove the secrets:
+
+   ```sh
+   systemctl disable --now heat-health-fetch.timer heat-health-backup.timer
+   cd /opt/heat-health-dashboard
+   docker compose down
+   ```
+
+   In `.env`, empty `WEATHERAPI_KEY` and `CLOUDFLARE_TUNNEL_TOKEN`.
+
+3. **LXC 292.** Restore the newest nightly backup into an empty `data` volume, as above:
+
+   ```sh
+   docker compose run --rm --no-deps backup ls -l /backups
+   docker volume rm heat-health-dashboard_data
+   ops/restore.sh <newest backup>
+   docker compose up -d web
+   docker compose exec web node -e "fetch('http://127.0.0.1:3000/health').then(async (r) => console.log(r.status, await r.text()))"
+   ```
+
+   `/health` answers with `fetchedAt` the time of the last fetch before 02:00. It answers 503 with `stale` when that is more than 13 hours before now, which is expected in a test; the body proves the data is back. Compare the Fetch Run count that `restore.sh` printed with production: **LXC 220** `docker compose run --rm --no-deps backup sqlite3 -readonly /data/heat-health.db 'SELECT count(*) FROM fetch_run'`. Runs after 02:00 are not in the backup.
+
+4. **host.** Remove the temporary LXC: `pct stop 292 && pct destroy 292 --purge`.
+5. Record the date, the snapshot and the result in [Records](#records).
+
+The developer's machine runs the same backup and restore, with made-up data, through `control.ts backup` in the verify skill.
+
+## 6. Release checklist
+
+Before each GitHub Release, do these and write the results in the release notes:
+
+1. **Smoke fetch.** **LXC.** `docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke.ts` ends with `smoke: ok`. On a developer machine, `pnpm smoke:fetch` with `WEATHERAPI_KEY` in the shell does the same; never run it in CI. Record the two counts it printed, never the key.
+2. **Lighthouse.** In Chrome DevTools, Lighthouse, mode Navigation, device Mobile, on `https://heat.example.org/`. Record the Performance, Accessibility, Best practices and SEO scores.
+3. **Accessibility by hand.**
+   - Keyboard only: Tab reaches every Province name in the dangerous-Province lists, Enter or Space pins its tooltip on the map, Escape closes it, and the focus is always visible.
+   - Screen reader (NVDA on Windows, or VoiceOver on iPhone): the heading, the data time, the two national cards, the forecast, the dangerous-Province lists, every Province's level in the table, the advice and "กรณีฉุกเฉิน โทร 1669" are read. The map itself is skipped.
+   - Zoom to 200% and a 360 px wide screen: nothing is cut off and the page does not scroll sideways.
+
+   Record who checked, with which browser and reader, and what failed.
+4. **Health.** `https://heat.example.org/health` answers 200 after the latest slot.
+
+## 7. Weekly check
+
+Once a week. UptimeRobot alerts only on `/health`, so this check is how a failed backup or a full disk is found.
+
+1. **Timers. LXC.** `systemctl list-timers 'heat-health-*'`: both have a next and a last run. `systemctl --failed`: no `heat-health-*` unit.
+2. **Fetch log. LXC.** `journalctl -u heat-health-fetch.service --since -7d | grep 'fetch: run'`: two slots a day, most of them `ok`.
+3. **Backups. LXC.** `docker compose run --rm --no-deps backup ls -l /backups`: 7 copies, the newest from this morning, sizes not smaller than before without a reason.
+4. **Snapshots. host.** `pvesm list backup-store --vmid 220`: 7 snapshots, the newest from this morning.
+5. **Disk.** **LXC** `df -h /` and `docker system df`. **host** `pvesm status` for `backup-store`. Act before either passes 80% used. The database grows only by `history_hour`; review it when the file passes 1 GB (`docker compose run --rm --no-deps backup ls -l /data`).
+6. **Health. LXC.** `docker compose ps -a`: `web` and `cloudflared` healthy.
+
+## Records
+
+### Restore tests
+
+| Date | Snapshot | Result | By |
+| ---- | -------- | ------ | -- |
+
+### Releases
+
+The release checklist results go in each GitHub Release's notes.

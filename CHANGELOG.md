@@ -4,6 +4,44 @@
 
 ## Unreleased
 
+### 2026-12-15 · [#53](https://github.com/rawinan-soma/heat-health-dashboard/pull/53) · ปิด / closes #50 (ส่วนหนึ่งของ / part of #48)
+
+**ภาษาไทย**
+
+Added
+
+- เจ้าหน้าที่บันทึกหน้า dashboard เป็นภาพ JPG ได้ จากปุ่ม "บันทึกเป็นภาพ (ข้อมูล HH:MM น.)" ที่มุมขวาบน ภาพหน้าตาเหมือนกันไม่ว่าใครกดหรือใช้อุปกรณ์อะไร จึงนำไปโพสต์ต่อได้
+- ภาพสร้างไว้ล่วงหน้าโดยงานแยกต่างหากหลังการดึงข้อมูลแต่ละรอบ ไม่ได้สร้างตอนกดปุ่ม ภาพใช้ layout จอใหญ่กว้าง 1280 px เสมอ และมีบรรทัด "ข้อมูล ณ …" กับที่อยู่ของเว็บ
+- ไฟล์ที่ได้ชื่อตามเวลาไทยของรอบข้อมูล เช่น `heat-health-2026-12-13-0600.jpg`
+- บนจอแคบ ปุ่มเหลือแค่ไอคอน แต่โปรแกรมอ่านหน้าจอยังอ่านชื่อเต็ม
+- ปุ่มแสดงเฉพาะเมื่อภาพตรงกับข้อมูลรอบล่าสุด และข้อมูลพยากรณ์ในภาพยังไม่หมดอายุ ถ้าไม่ตรง ปุ่มจะซ่อน และลิงก์ดาวน์โหลดตอบว่าไม่พบ (404) จึงไม่มีใครได้ภาพเก่า
+- ในภาพไม่มีข้อความ "แตะชื่อจังหวัดเพื่อดูบนแผนที่…" เพราะภาพแตะไม่ได้ หน้าเว็บยังมีข้อความนี้เหมือนเดิม
+- ผู้ดูแลระบบ: ตั้ง `DASHBOARD_IMAGE_DIR` เพื่อให้เว็บอ่านภาพ และ `SITE_URL` เพื่อพิมพ์ที่อยู่เว็บในภาพ ถ้าไฟล์ภาพหรือข้อมูลกำกับเสียหรืออ่านไม่ได้ ปุ่มจะซ่อน หน้าเว็บไม่พัง
+
+Changed
+
+- layout ของหน้าเว็บอิงความกว้างของพื้นที่หน้าแทนความกว้างจอ บนคอมพิวเตอร์ที่มีแถบเลื่อน layout จึงเปลี่ยนที่หน้าต่างกว้างกว่าเดิมราว 15 px
+
+ยังไม่มี: บน server จริงยังไม่มีอะไรสั่งให้งานสร้างภาพทำงาน จนกว่า #52 จะเพิ่ม service และ systemd ระหว่างนี้ปุ่มจะไม่ขึ้นบน production
+
+**English**
+
+Added
+
+- Staff can save the dashboard as a JPG image with the "บันทึกเป็นภาพ (ข้อมูล HH:MM น.)" (save as image) button at the top right. The image looks the same whoever presses the button and on any device, so it is safe to post.
+- A separate job makes the image ahead of time after each data fetch, not when someone presses the button. The image always uses the 1280 px wide-screen layout and adds a "ข้อมูล ณ …" (data as of) line and the site's address.
+- The file is named by the Thai time of its data slot, for example `heat-health-2026-12-13-0600.jpg`.
+- On a narrow screen the button shows only its icon, and screen readers still read its full name.
+- The button shows only while the image matches the latest data fetch and its forecast data has not expired. Otherwise the button is hidden and the download link answers "not found" (404), so nobody gets an outdated image.
+- The image leaves out the "แตะชื่อจังหวัดเพื่อดูบนแผนที่…" (tap a province to see it on the map) hint, because nothing in an image can be tapped. The web page keeps the hint.
+- For operators: set `DASHBOARD_IMAGE_DIR` so the site can read the image, and `SITE_URL` to print the site's address in the image. If the image or its details file is broken or unreadable, the button is hidden and the page still works.
+
+Changed
+
+- The page layout now follows the width of the page area instead of the screen. On a computer with a visible scrollbar, the layout now changes at a window about 15 px wider than before.
+
+Not yet: nothing starts the image job on the live server until #52 adds its service and systemd setup. Until then the button does not appear in production.
+
 ### 2026-12-14 · [#49](https://github.com/rawinan-soma/heat-health-dashboard/pull/49) · ปิด / closes #45 (ส่วนหนึ่งของ / part of #47)
 
 **ภาษาไทย**

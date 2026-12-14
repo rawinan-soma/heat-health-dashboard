@@ -15,14 +15,18 @@ const labels: Record<MapLevel, string> = {
 	'no-data': 'ไม่มีข้อมูล'
 };
 
-/** The colours mark levels only and are used for nothing else. */
-const colors: Record<MapLevel, string> = {
-	'extreme-danger': '#d32f2f',
-	danger: '#f57c00',
-	warning: '#fbc02d',
-	watch: '#7cb342',
-	normal: '#cfd4da',
-	'no-data': '#8f969e'
+/**
+ * Each level's colours, which mark levels only and are used for nothing else: `color` fills the map,
+ * the legend swatch and the badge, `ink` is the badge's text on `color`, and `tint` is the
+ * background of the level's row in the advice table. DESIGN.md lists the same values.
+ */
+const palette: Record<MapLevel, { color: string; ink: string; tint: string }> = {
+	'extreme-danger': { color: '#d32f2f', ink: '#ffffff', tint: '#fde4e2' },
+	danger: { color: '#f57c00', ink: '#1a1d21', tint: '#fdecdb' },
+	warning: { color: '#f9c80e', ink: '#1a1d21', tint: '#fdf5d6' },
+	watch: { color: '#7cc242', ink: '#1a1d21', tint: '#edf5e2' },
+	normal: { color: '#cfd4da', ink: '#1a1d21', tint: '#f2f4f7' },
+	'no-data': { color: '#8f969e', ink: '#1a1d21', tint: '#f2f4f7' }
 };
 
 /** A value in °C as the page shows it, with one decimal place. */
@@ -41,20 +45,22 @@ export const mapLevels: readonly {
 	label: string;
 	range: string;
 	color: string;
+	ink: string;
+	tint: string;
 }[] = [
 	...riskLevels.map(({ level }, index) => ({
 		level,
 		label: labels[level],
 		range: bandRange(index),
-		color: colors[level]
+		...palette[level]
 	})),
 	{
 		level: 'normal',
 		label: labels.normal,
 		range: `< ${celsius(riskLevels[riskLevels.length - 1].min)}`,
-		color: colors.normal
+		...palette.normal
 	},
-	{ level: 'no-data', label: labels['no-data'], range: '', color: colors['no-data'] }
+	{ level: 'no-data', label: labels['no-data'], range: '', ...palette['no-data'] }
 ];
 
 export const mapLevelStyle = Object.fromEntries(mapLevels.map((entry) => [entry.level, entry])) as {

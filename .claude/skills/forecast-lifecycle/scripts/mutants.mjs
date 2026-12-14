@@ -16,6 +16,7 @@ const runFetch = 'src/lib/server/fetch/run-fetch.ts';
 const forecastSet = 'src/lib/server/forecast-set.ts';
 const dashboard = 'src/lib/server/dashboard.ts';
 const health = 'src/lib/server/health.ts';
+const healthRoute = 'src/routes/health/+server.ts';
 const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
 const runFetchTest = 'src/lib/server/fetch/run-fetch.test.ts';
 
@@ -358,6 +359,21 @@ const mutants = [
 		also: [['\t});\n\tcache.set(db, {', '\t})[0];\n\tcache.set(db, {']],
 		check: readerWriter,
 		expect: /which no committed state gives/
+	},
+	{
+		name: '/health reads the set apart from the dashboard',
+		file: healthRoute,
+		find: '\t\tloadDashboard(locals.db, locals.now, locals.forecastDays),\n',
+		replace:
+			'\t\t{\n\t\t\tfetchedAt: latestForecastSet(locals.db, locals.now)?.fetchedAt ?? null,\n\t\t\tmissingProvinces: loadDashboard(locals.db, locals.now, locals.forecastDays).missingProvinces\n\t\t},\n',
+		also: [
+			[
+				"import { healthOf } from '../../lib/server/health.ts';",
+				"import { healthOf } from '../../lib/server/health.ts';\nimport { latestForecastSet } from '../../lib/server/forecast-set.ts';"
+			]
+		],
+		check: readerWriter,
+		expect: /\/health answers \d+ .*which no committed state gives/
 	},
 	{
 		name: 'the trend comes from the Forecast Set on show when there is one',

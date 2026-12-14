@@ -6,7 +6,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { loadDashboard, type Dashboard } from '../../dashboard.ts';
 import { openDb, type Db } from '../../db/client.ts';
 import * as schema from '../../db/schema.ts';
-import { healthOf } from '../../health.ts';
+import { healthOf, type Health } from '../../health.ts';
+import { GET as healthRoute } from '../../../../routes/health/+server.ts';
 import { tempDbPath } from '../temp-db.ts';
 import {
 	expectedDashboard,
@@ -21,9 +22,9 @@ import { STATE, TURN, WriterState, type AttemptPlan, type WriterJob } from './wr
 
 /**
  * The web process reads SQLite while the fetch job writes it, each on its own connection in WAL
- * mode. loadDashboard reads in several statements without a transaction around them, so a commit
- * of the fetch job can fall between any two of them. This check stops the page before each of its
- * statements and lets the explorer decide whether the fetch job commits its next transaction there.
+ * mode, so a commit of the fetch job can fall between any two statements of a request. This check
+ * stops the page and /health before each of their statements and lets the explorer decide whether
+ * the fetch job commits its next transaction there.
  */
 
 // 06:00 Asia/Bangkok on 2026-04-14.
@@ -33,8 +34,10 @@ type Setup = {
 	/** The sets already in the database when the fetch job starts. */
 	before: SetSeed[];
 	attempts: AttemptPlan[];
-	/** When each page request comes, by the web process's clock. */
+	/** When each request comes, by the web process's clock. */
 	requests: number[];
+	/** What answers each request: the page's loadDashboard, or the real /health route. */
+	via: 'page' | 'health';
 };
 
 const everyPoint = (at: number) => () => at;
@@ -149,9 +152,17 @@ async function scenario(choose: Choose, setup: Setup) {
 					}
 				}
 			};
-			const shown = loadDashboard(page, () => new Date(now), FORECAST_DAYS);
-			gate = null;
-			checkShown(shown, allowed, now, writer.commits);
+			if (setup.via === 'health') {
+				const response = await healthRoute({
+					locals: { db: page, now: () => new Date(now), forecastDays: FORECAST_DAYS }
+				} as Parameters<typeof healthRoute>[0]);
+				gate = null;
+				checkHealth(response.status, await response.json(), allowed, now, writer.commits);
+			} else {
+				const shown = loadDashboard(page, () => new Date(now), FORECAST_DAYS);
+				gate = null;
+				checkShown(shown, allowed, now, writer.commits);
+			}
 		}
 		writer.finish();
 		if (historyWrites === 0) throw new Error('the fetch job never wrote history_hour');
@@ -184,6 +195,25 @@ function checkShown(shown: Dashboard, allowed: Dashboard[], now: number, commits
 	expect(health).toEqual(expectedHealth(match, now));
 }
 
+/** Every status /health answered, so a test can say which it must be. */
+const healthStatuses = new Set<number>();
+
+function checkHealth(
+	status: number,
+	body: Health['body'],
+	allowed: Dashboard[],
+	now: number,
+	commits: number
+) {
+	healthStatuses.add(status);
+	const answers = allowed.map((dashboard) => expectedHealth(dashboard, now));
+	if (!answers.some((a) => a.httpStatus === status && isDeepStrictEqual(a.body, body))) {
+		throw new Error(
+			`at ${new Date(now).toISOString()} /health answers ${status} ${JSON.stringify(body)}, which no committed state gives (committed states answer ${answers.map((a) => a.httpStatus).join(', ')}, after ${commits} commits)`
+		);
+	}
+}
+
 describe('the page reading while the fetch job writes', () => {
 	it('shows a committed state when a retry completes a partial set', async () => {
 		const { runs } = await explore((choose) =>
@@ -196,11 +226,36 @@ describe('the page reading while the fetch job writes', () => {
 					}
 				],
 				attempts: ['half', 'all'],
-				requests: [slot + MINUTE, slot + 20 * MINUTE]
+				requests: [slot + MINUTE, slot + 20 * MINUTE],
+				via: 'page'
 			})
 		);
 		console.info(`a retry completes a partial set: ${runs} paths`);
 		expect(runs).toBeGreaterThan(10);
+	}, 120_000);
+
+	// /health while the partial set and then the whole one commit: 200 before, 503 with the
+	// partial set, 200 after the retry. Its set's time and its missing Provinces must come from
+	// the same state.
+	it('/health answers as a committed state when a retry completes a partial set', async () => {
+		healthStatuses.clear();
+		const { runs } = await explore((choose) =>
+			scenario(choose, {
+				before: [
+					{
+						slot: slot - 12 * HOUR,
+						fetchedAt: everyPoint(slot - 12 * HOUR + 7 * SECOND),
+						humidity: 50
+					}
+				],
+				attempts: ['half', 'all'],
+				requests: [slot + MINUTE, slot + 20 * MINUTE],
+				via: 'health'
+			})
+		);
+		console.info(`/health while a retry completes a partial set: ${runs} paths`);
+		expect(runs).toBeGreaterThan(10);
+		expect([...healthStatuses].sort()).toEqual([200, 503]);
 	}, 120_000);
 
 	// The page picks the set and reads its hours. The set is still valid at the page's instant, but
@@ -218,10 +273,35 @@ describe('the page reading while the fetch job writes', () => {
 					}
 				],
 				attempts: ['all'],
-				requests: [slot + 5 * SECOND]
+				requests: [slot + 5 * SECOND],
+				via: 'page'
 			})
 		);
 		console.info(`the attempt that deletes the only set: ${runs} paths`);
 		expect(runs).toBeGreaterThan(2);
+	}, 120_000);
+
+	// The same commit while /health reads. Before it the set is over 13 h old, so /health answers
+	// 503 stale; after it, 200 with the new set. Read across the commit, /health would answer 503
+	// with every Province missing, which neither state gives.
+	it('/health answers as a committed state when an attempt deletes the only set', async () => {
+		healthStatuses.clear();
+		const { runs } = await explore((choose) =>
+			scenario(choose, {
+				before: [
+					{
+						slot: slot - 24 * HOUR,
+						fetchedAt: everyPoint(slot - 24 * HOUR + 7 * SECOND),
+						humidity: 50
+					}
+				],
+				attempts: ['all'],
+				requests: [slot + 5 * SECOND],
+				via: 'health'
+			})
+		);
+		console.info(`/health while an attempt deletes the only set: ${runs} paths`);
+		expect(runs).toBeGreaterThan(2);
+		expect([...healthStatuses].sort()).toEqual([200, 503]);
 	}, 120_000);
 });

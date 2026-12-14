@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { FETCHED_NOW, FULL_DATABASE_PATH } from '../e2e/database.ts';
+import { points } from '../../src/lib/reference/index.ts';
+import { FETCHED_NOW, FULL_DATABASE_PATH, RENDER_TIME_PORT } from '../e2e/database.ts';
 
 /** The render-time limit of #24 for `/`, in milliseconds. */
 const LIMIT_MS = 500;
@@ -10,8 +11,7 @@ const LIMIT_MS = 500;
 const COLD_STARTS = 3;
 /** Requests timed on the last server once its cache holds the page's data. */
 const WARM_REQUESTS = 20;
-const PORT = 4179;
-const PAGE_URL = `http://127.0.0.1:${PORT}/`;
+const PAGE_URL = `http://127.0.0.1:${RENDER_TIME_PORT}/`;
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1];
 
@@ -20,7 +20,7 @@ async function startServer() {
 		env: {
 			PATH: process.env.PATH,
 			HOST: '127.0.0.1',
-			PORT: String(PORT),
+			PORT: String(RENDER_TIME_PORT),
 			DATABASE_PATH: FULL_DATABASE_PATH,
 			FIXED_NOW: FETCHED_NOW.toISOString()
 		},
@@ -51,7 +51,7 @@ async function timedRender() {
 	return ms;
 }
 
-test('the server renders / within 500 ms on all 126 Points', async () => {
+test(`the server renders / within ${LIMIT_MS} ms on all ${points.length} Points`, async () => {
 	const cold: number[] = [];
 	const warm: number[] = [];
 	for (let start = 0; start < COLD_STARTS; start++) {

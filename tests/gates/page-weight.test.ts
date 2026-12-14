@@ -8,7 +8,7 @@ for (const viewport of [
 	{ width: 1280, height: 900 },
 	{ width: 360, height: 800 }
 ]) {
-	test(`the page loads at most 150 KB of JavaScript and 400 KB in all, gzip, at ${viewport.width} px`, async ({
+	test(`the page loads at most ${JS_BUDGET / 1000} KB of JavaScript and ${PAGE_BUDGET / 1000} KB in all, gzip, at ${viewport.width} px`, async ({
 		page
 	}) => {
 		await page.setViewportSize(viewport);

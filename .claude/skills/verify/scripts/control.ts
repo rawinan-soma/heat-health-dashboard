@@ -44,6 +44,7 @@ import {
 	pageSections,
 	PHONE_MAX_WIDTH
 } from '../../../../tests/e2e/page-layout.ts';
+import { tabToProvince } from '../../../../tests/e2e/keyboard.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
 import {
 	axeViolations,
@@ -1011,12 +1012,9 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 
 		if (first) {
 			await page.goto('/', { waitUntil: 'networkidle' });
-			const focused = () =>
-				page.evaluate(() => document.activeElement?.getAttribute('data-prov-code') ?? null);
-			for (let presses = 0; presses < 30 && (await focused()) !== code; presses++) {
-				await page.keyboard.press('Tab');
+			if (!(await tabToProvince(page, code, 30))) {
+				mismatches.push(`Tab never reached the name ${code}`);
 			}
-			if ((await focused()) !== code) mismatches.push(`Tab never reached the name ${code}`);
 			await page.keyboard.press('Enter');
 			await expectShown(page, `keyboard: Enter on ${code}`, code, 'true', 'keyboard-pinned.png');
 			await page.keyboard.press('Space');
@@ -1193,7 +1191,9 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		await page.goto('/', { waitUntil: 'networkidle' });
 		const [pin] = codes;
 		if (pin) {
-			await page.locator(`button[data-prov-code="${pin}"]`).focus();
+			if (!(await tabToProvince(page, pin, 30))) {
+				return { ok: false, pinned: null, problem: `Tab never reached the name ${pin}` };
+			}
 			await page.keyboard.press('Enter');
 			await page.locator('[role="tooltip"][data-pinned="true"]').waitFor();
 		}

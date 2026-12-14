@@ -40,9 +40,12 @@ export const THREE_DAYS_URL = `http://127.0.0.1:${THREE_DAYS_PORT}`;
 export const TREND_DATABASE_PATH = resolve('.e2e/trend.db');
 export const TREND_PORT = 4177;
 export const TREND_URL = `http://127.0.0.1:${TREND_PORT}`;
-export const TREND_FETCHES_AT = [4, 3, 1, 0].map(
-	(daysBefore) => new Date(FETCH_AT.getTime() - daysBefore * 24 * 60 * 60 * 1000)
-);
+export const TREND_FETCHES_AT = fetchesDaysBefore([4, 3, 1, 0]);
+
+/** FETCH_AT on each of the given days before it. */
+function fetchesDaysBefore(days: number[]): Date[] {
+	return days.map((daysBefore) => new Date(FETCH_AT.getTime() - daysBefore * 24 * 60 * 60 * 1000));
+}
 
 /**
  * The quality gates' full page: the global setup fills this database with a fetch at 06:01
@@ -53,6 +56,7 @@ export const TREND_FETCHES_AT = [4, 3, 1, 0].map(
 export const FULL_DATABASE_PATH = resolve('.e2e/full.db');
 export const FULL_PORT = 4178;
 export const FULL_URL = `http://127.0.0.1:${FULL_PORT}`;
-export const FULL_FETCHES_AT = [4, 3, 2, 1, 0].map(
-	(daysBefore) => new Date(FETCH_AT.getTime() - daysBefore * 24 * 60 * 60 * 1000)
-);
+export const FULL_FETCHES_AT = fetchesDaysBefore([4, 3, 2, 1, 0]);
+
+/** The port of the servers the render-time gate starts on the full database, one at a time. */
+export const RENDER_TIME_PORT = 4179;

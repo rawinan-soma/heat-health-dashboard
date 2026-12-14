@@ -4,6 +4,34 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#49](https://github.com/rawinan-soma/heat-health-dashboard/pull/49) · ปิด / closes #45 (ส่วนหนึ่งของ / part of #47)
+
+**ภาษาไทย**
+
+Added
+
+- กราฟแนวโน้มระดับประเทศแสดง 8 วันต่อกัน: ค่าย้อนหลัง 5 วัน ตามด้วยค่าคาดการณ์ของวันนี้ พรุ่งนี้ และมะรืนนี้ ผู้ใช้จึงเห็นในกราฟเดียวว่าความร้อนกำลังขึ้นหรือลง
+- ค่าย้อนหลังเป็นเส้นทึบและจุดทึบเหมือนเดิม ค่าคาดการณ์เป็นเส้นไข่ปลา จุดเป็นวงกลมกลวงขอบสีตามระดับความเสี่ยง และป้ายวันสีเทา
+- คอลัมน์ของวันนี้มีแถบเน้นและป้าย "วันนี้" ใต้กราฟมีคำอธิบายเส้น: เส้นทึบคือ "ข้อมูลย้อนหลัง" เส้นไข่ปลาคือ "ค่าคาดการณ์"
+- หัวการ์ดเปลี่ยนเป็น "แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ 3 วัน" และใต้หัวเขียนว่า "ดัชนีความร้อนเฉลี่ยทั้งประเทศ"
+- ค่าคาดการณ์บนกราฟเป็นค่าเดียวกับการ์ดวันนี้และการ์ดการคาดการณ์เสมอ ค่าคาดการณ์ไม่เคยถูกใช้แทนค่าของวันที่ผ่านมา
+- เส้นไข่ปลาต่อจากเส้นทึบเฉพาะเมื่อเมื่อวานมีค่า ถ้าเมื่อวานไม่มีค่า เส้นไข่ปลาเริ่มที่วันนี้ เส้นคาดการณ์จึงไม่ลากผ่านวันที่ผ่านมาแล้ว
+- เมื่อข้อมูลพยากรณ์หมดอายุหรือไม่มี กราฟยังแสดงครบ 8 วัน แต่ 3 วันคาดการณ์ขึ้น "—" ไม่มีจุดและไม่มีเส้นไข่ปลา
+- ตารางสำหรับโปรแกรมอ่านหน้าจอยังเหมือนเดิม จะเพิ่มค่าคาดการณ์ใน #46
+
+**English**
+
+Added
+
+- The national trend chart shows 8 days in a row: the past 5 days, then the forecast for today, tomorrow and the day after. People can see in one chart whether the heat is rising or falling.
+- Past days keep the solid line and filled points. Forecast days have a dashed line, hollow points ringed in the colour of their Risk Level, and grey day labels.
+- Today's column is shaded and labelled "วันนี้". A legend under the chart names the solid line "ข้อมูลย้อนหลัง" (past data) and the dashed line "ค่าคาดการณ์" (forecast).
+- The card heading now reads "แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ 3 วัน" (past 5 days and 3-day forecast), with "ดัชนีความร้อนเฉลี่ยทั้งประเทศ" (national average heat index) under it.
+- The forecast values on the chart always match today's card and the forecast cards. A forecast value never stands in for a past day.
+- The dashed line joins the solid line only when yesterday has a value. Otherwise it starts at today, so the forecast line never crosses a past day.
+- When the forecast data has expired or is missing, the chart still shows all 8 days, but the 3 forecast days show "—", with no points and no dashed line.
+- The screen-reader table is unchanged. #46 adds the forecast to it.
+
 ## heat-health-dashboard เวอร์ชัน 1.0.0 / version 1.0.0 · 2026-12-14 · [#44](https://github.com/rawinan-soma/heat-health-dashboard/pull/44) · ปิด / closes #14
 
 **ภาษาไทย**

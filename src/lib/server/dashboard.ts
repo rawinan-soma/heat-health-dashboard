@@ -141,9 +141,11 @@ function computeDashboard(
 	forecastSet: ForecastSet | null
 ): Dashboard {
 	const dates = Array.from({ length: 1 + forecastDays }, (_, offset) => addDays(today, offset));
-	const pointDays = forecastSet ? dailyMaxByPoint(db, forecastSet, dates) : new Map();
+	const pointDays = forecastSet
+		? dailyMaxByPoint(db, forecastSet, dates)
+		: new Map<string, Map<string, PointDay>>();
 	const [todayHottest, ...forecastHottest] = dates.map((date) =>
-		hottestPerProvince(pointDays.get(date) ?? new Map())
+		hottestPerProvince(pointDays.get(date) ?? new Map<string, PointDay>())
 	);
 	const provincesToday = provinces.map((province, index): ProvinceToday => ({
 		provCode: province.prov_code,

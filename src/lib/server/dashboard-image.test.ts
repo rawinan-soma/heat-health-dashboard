@@ -16,6 +16,7 @@ import { fetchRun, forecastHour } from './db/schema.ts';
 import { forecastExpiry } from './forecast-set.ts';
 import { tempDbPath } from './testing/temp-db.ts';
 import { GET as download } from '../../routes/dashboard-image.jpg/+server.ts';
+import { GET as health } from '../../routes/health/+server.ts';
 
 const FORECAST_DAYS = 2;
 // 06:00 Asia/Bangkok on 2026-12-13, which is 23:00 UTC the day before.
@@ -80,6 +81,37 @@ describe('dashboardImageStatus', () => {
 		const run = finishRun(db, fetchedAt);
 		finishRun(db, new Date(fetchedAt.getTime() + 15 * 60_000), 2);
 		expect(statusAt(db, imageOf(run))).toEqual({ ready: false });
+	});
+
+	it('stays ready while a later Fetch Run has no status yet', () => {
+		const db = openDb(tempDbPath());
+		const run = finishRun(db, fetchedAt);
+		db.insert(fetchRun)
+			.values({
+				scheduledSlot: slot,
+				attempt: 2,
+				startedAt: new Date(fetchedAt.getTime() + 60_000)
+			})
+			.run();
+		expect(statusAt(db, imageOf(run)).ready).toBe(true);
+	});
+
+	it('is not ready while no Forecast Set is on show, though the image shows the latest run', () => {
+		const db = openDb(tempDbPath());
+		const [{ id }] = db
+			.insert(fetchRun)
+			.values({
+				scheduledSlot: slot,
+				attempt: 1,
+				startedAt: fetchedAt,
+				finishedAt: fetchedAt,
+				status: 'failed'
+			})
+			.returning({ id: fetchRun.id })
+			.all();
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		expect(dashboard).toMatchObject({ latestFinishedRunId: id, forecastSet: null });
+		expect(statusAt(db, imageOf(id))).toEqual({ ready: false });
 	});
 
 	it('follows the run that finished last, even an older attempt that finished after a newer one', () => {
@@ -148,6 +180,30 @@ describe('metadata the server cannot use', () => {
 			});
 		});
 	}
+});
+
+describe('/health', () => {
+	it('answers the same with a ready image as with none', async () => {
+		const path = tempDbPath();
+		const dir = dirname(path);
+		const db = openDb(path);
+		const run = finishRun(db, fetchedAt);
+		writeFileSync(join(dir, imageFileName(slot)), 'jpg');
+		writeFileSync(join(dir, META_FILE), JSON.stringify(imageOf(run)));
+		const answer = async (imageDir: string | null) => {
+			const locals = { db, now: () => now, forecastDays: FORECAST_DAYS, imageDir, siteUrl: null };
+			const response = await health({ locals } as Parameters<typeof health>[0]);
+			return { status: response.status, body: await response.json() };
+		};
+		expect(
+			imageOnShow(
+				loadDashboard(db, () => now, FORECAST_DAYS),
+				dir,
+				now
+			).ready
+		).toBe(true);
+		expect(await answer(dir)).toEqual(await answer(null));
+	});
 });
 
 describe('imageFileName', () => {

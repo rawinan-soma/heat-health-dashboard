@@ -1,7 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 import {
 	E2E_DATABASE_PATH,
+	E2E_IMAGE_DIR,
+	E2E_PORT,
+	E2E_URL,
 	EXPIRED_DATABASE_PATH,
+	EXPIRED_IMAGE_DIR,
 	EXPIRED_PORT,
 	EXPIRED_URL,
 	FETCHED_DATABASE_PATH,
@@ -16,6 +20,10 @@ import {
 	NEXT_MORNING_PORT,
 	NEXT_MORNING_URL,
 	SITE_URL,
+	STALE_DATABASE_PATH,
+	STALE_IMAGE_DIR,
+	STALE_PORT,
+	STALE_URL,
 	THREE_DAYS_PORT,
 	THREE_DAYS_URL,
 	TREND_DATABASE_PATH,
@@ -23,7 +31,6 @@ import {
 	TREND_URL
 } from './tests/e2e/database.ts';
 
-const PORT = 4173;
 const CI = Boolean(process.env.CI);
 
 export default defineConfig({
@@ -32,7 +39,7 @@ export default defineConfig({
 	retries: 0,
 	reporter: CI ? [['list'], ['github']] : 'list',
 	use: {
-		baseURL: `http://127.0.0.1:${PORT}`,
+		baseURL: E2E_URL,
 		locale: 'th-TH',
 		timezoneId: 'Asia/Bangkok',
 		trace: 'retain-on-failure'
@@ -53,12 +60,19 @@ export default defineConfig({
 	// fourth serves the fetched database again with three forecast days configured; the fifth serves
 	// a database fetched on several days, for the trend; the sixth serves the full page the quality
 	// gates measure; the seventh serves the fetched database again the next morning, when yesterday
-	// has no history but the set has not expired.
+	// has no history but the set has not expired; the eighth serves a database fetched again after
+	// its Dashboard Image was made. The first, third and eighth read an image folder too.
 	webServer: [
 		{
 			command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
-			url: `http://127.0.0.1:${PORT}/`,
-			env: { HOST: '127.0.0.1', PORT: String(PORT), DATABASE_PATH: E2E_DATABASE_PATH },
+			url: `${E2E_URL}/`,
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(E2E_PORT),
+				DATABASE_PATH: E2E_DATABASE_PATH,
+				DASHBOARD_IMAGE_DIR: E2E_IMAGE_DIR,
+				SITE_URL
+			},
 			timeout: 300_000,
 			stdout: 'ignore',
 			stderr: 'pipe'
@@ -85,7 +99,9 @@ export default defineConfig({
 				HOST: '127.0.0.1',
 				PORT: String(EXPIRED_PORT),
 				DATABASE_PATH: EXPIRED_DATABASE_PATH,
-				FIXED_NOW: FETCHED_NOW.toISOString()
+				FIXED_NOW: FETCHED_NOW.toISOString(),
+				DASHBOARD_IMAGE_DIR: EXPIRED_IMAGE_DIR,
+				SITE_URL
 			},
 			timeout: 60_000,
 			stdout: 'ignore',
@@ -139,6 +155,21 @@ export default defineConfig({
 				PORT: String(NEXT_MORNING_PORT),
 				DATABASE_PATH: FETCHED_DATABASE_PATH,
 				FIXED_NOW: NEXT_MORNING_NOW.toISOString()
+			},
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		},
+		{
+			command: 'node build',
+			url: `${STALE_URL}/`,
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(STALE_PORT),
+				DATABASE_PATH: STALE_DATABASE_PATH,
+				FIXED_NOW: FETCHED_NOW.toISOString(),
+				DASHBOARD_IMAGE_DIR: STALE_IMAGE_DIR,
+				SITE_URL
 			},
 			timeout: 60_000,
 			stdout: 'ignore',

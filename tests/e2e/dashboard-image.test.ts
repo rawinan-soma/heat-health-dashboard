@@ -1,13 +1,28 @@
-import { expect, test } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { META_FILE, readImageMeta } from '../../src/lib/server/dashboard-image.ts';
 import { axeViolations } from '../gates/measure.ts';
-import { FETCHED_URL, SITE_URL } from './database.ts';
+import {
+	E2E_IMAGE_DIR,
+	E2E_URL,
+	EXPIRED_IMAGE_DIR,
+	EXPIRED_URL,
+	FETCHED_URL,
+	IMAGE_DIR,
+	IMAGE_FILE_NAME as FILE_NAME,
+	SITE_URL,
+	STALE_IMAGE_DIR,
+	STALE_URL,
+	THREE_DAYS_URL
+} from './database.ts';
+import { copyImage, runDashboardImage } from './image-job.ts';
 import { layoutBoxes, layoutProblems } from './page-layout.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
 const LABEL = 'บันทึกเป็นภาพ (ข้อมูล 06:00 น.)';
-const FILE_NAME = 'heat-health-2026-12-13-0600.jpg';
+const NOT_READY = 'ภาพยังไม่พร้อม';
 const PHONE = { width: 360, height: 800 };
 const TAP_HINT = 'แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด';
 
@@ -46,6 +61,10 @@ test('sends the image as an attachment named for its Scheduled Slot', async ({ r
 	expect(jpegWidth(await response.body())).toBe(1920);
 });
 
+test('leaves only the image and its metadata in the folder, no file a crashed job left', async () => {
+	expect((await readdir(IMAGE_DIR)).sort()).toEqual([FILE_NAME, META_FILE].sort());
+});
+
 test('renders the image page in the wide-screen layout with its data time and address, even on a phone', async ({
 	page
 }) => {
@@ -80,4 +99,101 @@ test('keeps only the icon of the button at 360 px, with its full name for a scre
 	);
 	expect(overflow, 'no sideways scroll').toBe(0);
 	expect(await axeViolations(page)).toEqual([]);
+});
+
+/** The header button in its not-ready state, and the download that answers 404 meanwhile. */
+async function expectNotReady(page: Page) {
+	await page.goto('/');
+	const button = page.getByRole('button', { name: NOT_READY });
+	await expect(button).toBeVisible();
+	await expect(button).toBeDisabled();
+	await expect(button).toContainText(NOT_READY);
+	await expect(page.getByRole('link', { name: /บันทึกเป็นภาพ/ })).toHaveCount(0);
+	expect((await page.request.get('/dashboard-image.jpg')).status()).toBe(404);
+}
+
+test.describe('after a newer Fetch Run than the image', () => {
+	test.use({ baseURL: STALE_URL });
+
+	test('shows the button disabled as not ready, and the download answers 404', async ({ page }) => {
+		expect(readImageMeta(STALE_IMAGE_DIR), 'the image of the older run is still there').not.toBe(
+			null
+		);
+		await expectNotReady(page);
+	});
+
+	test('keeps only the icon at 360 px, named as not ready for a screen reader', async ({
+		page
+	}) => {
+		await page.setViewportSize(PHONE);
+		await page.goto('/');
+		const button = page.getByRole('button', { name: NOT_READY });
+		await expect(button).toBeVisible();
+		await expect(button.getByText(NOT_READY)).toBeHidden();
+		const box = await button.boundingBox();
+		expect(box!.width, 'an icon-sized button').toBeLessThan(60);
+		expect(await axeViolations(page)).toEqual([]);
+	});
+});
+
+for (const [name, url, dir] of [
+	['once the Forecast Set has expired', EXPIRED_URL, EXPIRED_IMAGE_DIR],
+	['on an empty database', E2E_URL, E2E_IMAGE_DIR]
+]) {
+	test.describe(name, () => {
+		test.use({ baseURL: url });
+
+		test('the job removed the old image and made none, and the button is not ready', async ({
+			page
+		}) => {
+			expect(await readdir(dir)).toEqual([]);
+			await expectNotReady(page);
+		});
+	});
+}
+
+test.describe('on a server with no image folder set', () => {
+	test.use({ baseURL: THREE_DAYS_URL });
+
+	test('shows no button at all, and the download answers 404', async ({ page }) => {
+		await page.goto('/');
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(page.getByRole('button', { name: NOT_READY })).toHaveCount(0);
+		await expect(page.getByRole('link', { name: /บันทึกเป็นภาพ/ })).toHaveCount(0);
+		expect((await page.request.get('/dashboard-image.jpg')).status()).toBe(404);
+	});
+});
+
+test.describe('a job whose render page cannot open', () => {
+	test.skip(
+		({ browserName }) => browserName !== 'chromium',
+		'the job runs its own Chromium whatever the project, so one project runs it'
+	);
+	const brokenUrl = `${FETCHED_URL}/dashboard-image/none`;
+
+	test('exits 1 and leaves the old image', async () => {
+		const dir = test.info().outputPath('image');
+		await copyImage(IMAGE_DIR, dir);
+		const job = await runDashboardImage({
+			DASHBOARD_IMAGE_URL: brokenUrl,
+			DASHBOARD_IMAGE_DIR: dir
+		});
+		expect(job.status, job.stderr).toBe(1);
+		for (const file of [FILE_NAME, META_FILE]) {
+			expect(await readFile(join(dir, file))).toEqual(await readFile(join(IMAGE_DIR, file)));
+		}
+	});
+
+	test('still removes an old image whose Forecast Set has expired', async () => {
+		const dir = test.info().outputPath('image');
+		await copyImage(IMAGE_DIR, dir);
+		const expiresAt = readImageMeta(dir)!.forecastExpiresAt;
+		const job = await runDashboardImage({
+			DASHBOARD_IMAGE_URL: brokenUrl,
+			DASHBOARD_IMAGE_DIR: dir,
+			FIXED_NOW: new Date(expiresAt.getTime() + 1000).toISOString()
+		});
+		expect(job.status, job.stderr).toBe(1);
+		expect(await readdir(dir)).toEqual([]);
+	});
 });

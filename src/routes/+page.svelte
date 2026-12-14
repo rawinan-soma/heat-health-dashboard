@@ -6,7 +6,7 @@
 	let { data } = $props();
 
 	const imageLabel = $derived(
-		data.image.ready ? `บันทึกเป็นภาพ (ข้อมูล ${data.image.slotTime} น.)` : ''
+		data.image?.ready ? `บันทึกเป็นภาพ (ข้อมูล ${data.image.slotTime} น.)` : 'ภาพยังไม่พร้อม'
 	);
 </script>
 
@@ -16,7 +16,7 @@
 
 <DashboardPage {data}>
 	{#snippet headerEnd()}
-		{#if data.image.ready}
+		{#if data.image?.ready}
 			<a
 				class="save"
 				href={resolve('/dashboard-image.jpg')}
@@ -26,6 +26,12 @@
 				<Download size={18} aria-hidden="true" />
 				<span class="label">{imageLabel}</span>
 			</a>
+		{:else if data.image}
+			<!-- In the same place, so the button does not seem gone while the image is not ready. -->
+			<button class="save" type="button" disabled aria-label={imageLabel}>
+				<Download size={18} aria-hidden="true" />
+				<span class="label">{imageLabel}</span>
+			</button>
 		{/if}
 	{/snippet}
 </DashboardPage>
@@ -42,6 +48,13 @@
 		color: var(--color-primary-content);
 		font-weight: 600;
 		text-decoration: none;
+	}
+	.save:disabled {
+		border: 1px solid var(--color-base-300);
+		background: var(--color-base-100);
+		color: var(--color-muted);
+		font: inherit;
+		font-weight: 600;
 	}
 	@container page (max-width: 760px) {
 		.save {

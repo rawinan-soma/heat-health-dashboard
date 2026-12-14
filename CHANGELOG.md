@@ -4,6 +4,52 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#38](https://github.com/rawinan-soma/heat-health-dashboard/pull/38) · ปิด / closes #22 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- หน้าเว็บมีหน้าตาตาม mockup ของเจ้าของโปรเจกต์: ฟอนต์ Kanit สีหลักน้ำเงินกรมท่า และไอคอน lucide มีโหมดสว่างอย่างเดียว
+- ฟอนต์ Kanit โหลดจากเว็บไซต์เอง ไม่เรียกบริการฟอนต์ภายนอก และมีไฟล์สัญญาอนุญาต (SIL OFL) ให้เปิดดูที่ `/licenses/kanit-OFL.txt`
+- สีแดง ส้ม เหลือง เขียว ใช้บอกระดับความเสี่ยงเท่านั้น ส่วนอื่นของหน้าไม่ใช้สีเหล่านี้ ป้ายระดับทุกป้ายอ่านง่ายตามเกณฑ์ WCAG AA ป้ายอันตรายจึงใช้ตัวหนังสือสีเข้มแทนสีขาวใน mockup
+- ตารางคำแนะนำของกรมอนามัยตามแต่ละระดับ ข้อความตรงกับ mockup ทุกคำ บนมือถือแสดงเป็นการ์ดทีละระดับ พร้อมหน้าคนสีตามระดับ
+- ท้ายหน้ามีผู้จัดทำ แหล่งข้อมูล และข้อความเตือนตาม #14 ไม่มีลิงก์ "กรณีฉุกเฉิน โทร 1669" เป็นข้อความสีแดงของตัวเอง ไม่ใช่ปุ่ม และไม่ใช่สีของระดับใด
+
+Changed
+
+- จอกว้างแสดงเป็น grid 4 คอลัมน์ จอกว้าง 761–1023 px แสดง 2 คอลัมน์ และมือถือ (ไม่เกิน 760 px) แสดงคอลัมน์เดียวตามลำดับใน #14 โดยไม่มี scroll แนวนอน
+- บนมือถือ คำอธิบายสีอยู่ใต้แผนที่ จอกว้างกว่า 760 px ย้ายไปอยู่ข้างแผนที่
+- ทุกส่วนข้อมูล (แผนที่ แถบแจ้งเตือน การ์ดระดับประเทศและการ์ดคาดการณ์ กราฟแนวโน้ม และรายชื่อจังหวัดอันตราย) อยู่ใน grid นี้
+- หน้าเว็บมีขนาดราว 235 KB เมื่อบีบอัด (JavaScript ราว 100 KB วัดบนเครื่องของผู้พัฒนา)
+- deploy ครั้งนี้ไม่เปลี่ยนเซิร์ฟเวอร์ งานดึงข้อมูล หรือฐานข้อมูล
+
+Fixed
+
+- tooltip ที่ปักหมุดไว้ของจังหวัดที่อยู่ใกล้ขอบแผนที่ ไม่ล้นออกนอกแผนที่อีกต่อไป
+
+**English**
+
+Added
+
+- The page now has the look of the owner's mockup: the Kanit font, a navy main colour and lucide icons. It is light only.
+- The Kanit font is served by the site itself, with no call to an outside font service. Its licence (SIL OFL) is served at `/licenses/kanit-OFL.txt`.
+- Red, orange, yellow and green mark Risk Levels only. Nothing else on the page uses them. Every level badge is easy to read by WCAG AA, so the อันตราย badge uses dark text instead of the mockup's white.
+- The Department of Health advice table, one row per level, word for word from the mockup. On a phone it becomes one card per level, with a face in the level's colour.
+- The footer gives the publisher, the data sources and the notice from #14, with no links. "กรณีฉุกเฉิน โทร 1669" is plain text in its own red, not a button, and not a level colour.
+
+Changed
+
+- A wide screen uses a 4-column grid. Screens from 761 to 1023 px wide use 2 columns. Phones (760 px or less) use one column in the order #14 gives, with no sideways scroll.
+- On a phone, the legend sits under the map. Above 760 px it moves beside the map.
+- Every data part (the map, the warning bar, the national and forecast cards, the trend chart and the dangerous-Province lists) sits in this grid.
+- The page weighs about 235 KB compressed (JavaScript about 100 KB, measured on the developer's machine).
+- This deploy does not change the server, the fetch job or the database.
+
+Fixed
+
+- A pinned tooltip for a Province near the map's edge no longer spills outside the map.
+
 ### 2026-12-14 · [#37](https://github.com/rawinan-soma/heat-health-dashboard/pull/37) · ปิด / closes #21 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

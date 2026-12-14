@@ -2,8 +2,9 @@
 # Usage: ops/restore.sh <backup file name>
 # Restores a copy that ops/backup.sh wrote, named as it is in the `backups` volume (for example
 # heat-health-20261214T190000Z.db), into this folder's Compose project. The `data` volume must hold
-# no database: remove the volume first (docs/runbook.md, Restore). It refuses a volume that already
-# holds one, with exit code 3, so it cannot overwrite live data.
+# no database: stop the timers and remove the volume first (docs/runbook.md, Restore). It refuses,
+# with exit code 3, while web or a fetch runs, and when the volume already holds a database, so it
+# cannot overwrite live data or race a fetch that would create one.
 # It checks the copy with `PRAGMA integrity_check` before it writes anything, then stops there;
 # start web with `docker compose up -d`. web finds every migration of the copy already applied and
 # applies any newer one.
@@ -15,8 +16,13 @@ if [[ -n $(docker compose ps -q web) ]]; then
 	echo "refused: web is running; stop it with docker compose stop web" >&2
 	exit 3
 fi
+# `ps -q fetch` lists the one-off containers of `docker compose run fetch` too.
+if [[ -n $(docker compose ps -q fetch) ]]; then
+	echo "refused: a fetch is running; stop heat-health-fetch.timer and wait for the fetch to end" >&2
+	exit 3
+fi
 docker compose run --rm --no-deps -T backup sh -eu -c '
-	from=/backups/$1 to=/data/heat-health.db
+	from=/backups/$1 to=$DATABASE_PATH
 	[ -f "$from" ] || { echo "no such backup: $from" >&2; ls -1 /backups >&2; exit 2; }
 	if [ -e "$to" ] || [ -e "$to-wal" ]; then
 		echo "refused: $to already exists; restore only into an empty data volume" >&2

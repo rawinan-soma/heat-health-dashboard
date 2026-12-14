@@ -173,13 +173,14 @@ Both jobs share one rule, kept in the database, so they never make a fifth attem
 | The slot already had four attempts                | `fetch: no attempt left for the slot <slot> at <now>: it had 4 attempts`                                         |
 | It is more than an hour after the slot            | `fetch: no attempt left for the slot <slot> at <now>: outside the hour after the slot`                           |
 
-For example, a manual run at 18:20 while the timer's attempt from 18:05 still runs prints `fetch: no attempt for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T11:20:00.000Z: attempt 1, started at 2026-12-13T11:05:01.000Z, has not finished` and exits 0.
+For example, the timer starts the 18:00 job and its first attempt at 18:00:01. A manual run at 18:10, while that attempt still runs, prints `fetch: no attempt for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T11:10:00.000Z: attempt 1, started at 2026-12-13T11:00:01.000Z, has not finished` and exits 0.
 
 What this means in practice:
 
 - A manual run is useful only within the hour after 06:00 or 18:00, for example to fill a partial set after WeatherAPI recovers. Outside that hour it does nothing; the next slot fills the page.
 - A manual attempt counts toward the slot's four. If the timer's job is waiting between attempts and a manual run makes one, the timer's job finds fewer attempts left, or a complete set, and ends early.
 - An attempt holds the slot for at most 15 minutes from its start. If a job is killed mid-attempt, its attempt stays without a status. The slot is free again 15 minutes after that attempt started, and the killed attempt still counts toward the four.
+- The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 90 minutes, which a healthy job never reaches (it ends by about 72 minutes after the slot). On that timeout, or on `systemctl stop heat-health-fetch.service`, systemd kills the `docker compose` client, which alone would leave the container running; the unit's `ExecStopPost` then removes the container with `docker rm -f`. A manual run's container is not touched. To stop a manual run, press Ctrl-C and check `docker compose ps fetch`; remove a container it still lists with `docker rm -f <name>`.
 
 ## 4. Deploy and upgrade
 
@@ -213,17 +214,20 @@ docker compose run --rm --no-deps backup ls -l /backups
 
 Each run logs a `start` line, the copy's size with its Fetch Run count, a `done` line and `backup: <file name>`. A failed run has no `done` line, and `systemctl status heat-health-backup.service` shows the unit failed.
 
-To restore a backup into the running LXC, for example after a bad deploy or a damaged database:
+To restore a backup into the running LXC, for example after a bad deploy or a damaged database, stop the timers first. A fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
 
 ```sh
+systemctl stop heat-health-fetch.timer heat-health-backup.timer
+docker compose ps fetch backup               # must list nothing; wait for a running fetch to end
 docker compose stop web
 docker compose rm -f web
 docker volume rm heat-health-dashboard_data   # deletes the live database; the backup is the copy
 ops/restore.sh heat-health-<UTC time>.db
 docker compose up -d
+systemctl start heat-health-fetch.timer heat-health-backup.timer
 ```
 
-`ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, refuses while `web` runs or while the `data` volume holds a database (exit code 3), and prints `restored: <n> fetch runs, <n> history hours`. Do not restore between 06:00 and 07:00 or 18:00 and 19:00, while the timer's job may write.
+`ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints `restored: <n> fetch runs, <n> history hours`. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), or while the `data` volume holds a database. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
 
 ### Restore test
 

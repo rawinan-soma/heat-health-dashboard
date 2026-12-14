@@ -18,8 +18,8 @@ echo "$(date -Is) backup $name: start"
 docker compose run --rm --no-deps -T backup sh -eu -c '
 	file=/backups/$1 keep=$2
 	trap "rm -f \"$file.partial\"" EXIT
-	[ -f /data/heat-health.db ] || { echo "no database at /data/heat-health.db" >&2; exit 1; }
-	sqlite3 /data/heat-health.db ".timeout 30000" ".backup '\''$file.partial'\''"
+	[ -f "$DATABASE_PATH" ] || { echo "no database at $DATABASE_PATH" >&2; exit 1; }
+	sqlite3 "$DATABASE_PATH" ".timeout 30000" ".backup '\''$file.partial'\''"
 	# One self-contained file: a copy in WAL mode would leave -wal and -shm files beside it.
 	sqlite3 "$file.partial" "PRAGMA journal_mode = DELETE" >/dev/null
 	check=$(sqlite3 -readonly "$file.partial" "PRAGMA integrity_check")

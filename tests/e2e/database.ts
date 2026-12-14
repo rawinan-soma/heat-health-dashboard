@@ -43,3 +43,16 @@ export const TREND_URL = `http://127.0.0.1:${TREND_PORT}`;
 export const TREND_FETCHES_AT = [4, 3, 1, 0].map(
 	(daysBefore) => new Date(FETCH_AT.getTime() - daysBefore * 24 * 60 * 60 * 1000)
 );
+
+/**
+ * The quality gates' full page: the global setup fills this database with a fetch at 06:01
+ * Asia/Bangkok on each of the five days up to FETCHED_NOW, every Point answering the recorded
+ * sample. Its set holds all 126 Points and its trend has all five days of history, so the server
+ * renders the most the page can show.
+ */
+export const FULL_DATABASE_PATH = resolve('.e2e/full.db');
+export const FULL_PORT = 4178;
+export const FULL_URL = `http://127.0.0.1:${FULL_PORT}`;
+export const FULL_FETCHES_AT = [4, 3, 2, 1, 0].map(
+	(daysBefore) => new Date(FETCH_AT.getTime() - daysBefore * 24 * 60 * 60 * 1000)
+);

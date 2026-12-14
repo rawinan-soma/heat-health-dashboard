@@ -62,6 +62,22 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium-headless-shell firefox webkit
       - run: pnpm test:e2e
 
+  # The quality gates of #24 on the built app: the page's gzip size, the server render time of / on
+  # all 126 Points and axe-core's WCAG 2.2 AA rules. They run in a job of their own, one test at a
+  # time, so no other test competes with the render-time measure.
+  gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *setup-node
+      - *corepack
+      - *install
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell
+      - run: pnpm test:gates
+
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -112,9 +128,10 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Runs only for a push to main, and only when check, e2e and image all passed.
+  # Runs only for a push to main, and only when check, e2e, gates and image all passed. The if has no
+  # status function, so GitHub adds success(): a failed or cancelled job it needs skips it.
   publish:
-    needs: [check, e2e, image]
+    needs: [check, e2e, gates, image]
     if: needs.image.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

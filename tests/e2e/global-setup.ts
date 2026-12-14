@@ -4,6 +4,8 @@ import {
 	EXPIRED_FETCH_AT,
 	FETCH_AT,
 	FETCHED_DATABASE_PATH,
+	FULL_DATABASE_PATH,
+	FULL_FETCHES_AT,
 	TREND_DATABASE_PATH,
 	TREND_FETCHES_AT
 } from './database.ts';
@@ -18,7 +20,8 @@ export default async function globalSetup() {
 			databasePath: TREND_DATABASE_PATH,
 			now,
 			respond: trendRespond
-		}))
+		})),
+		...FULL_FETCHES_AT.map((now) => ({ databasePath: FULL_DATABASE_PATH, now }))
 	];
 	for (const fetch of fetches) {
 		const result = await runFetchEntry(fetch);

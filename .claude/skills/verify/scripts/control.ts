@@ -46,6 +46,12 @@ import {
 } from '../../../../tests/e2e/page-layout.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
 import {
+	axeViolations,
+	JS_BUDGET,
+	loadWeighed,
+	PAGE_BUDGET
+} from '../../../../tests/gates/measure.ts';
+import {
 	expectedForecastCards,
 	expectedNational,
 	expectedProvinces,
@@ -66,7 +72,7 @@ const usage =
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
-  drive   <page|layout|map|tooltip|provinces|cards|trend|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|layout|map|tooltip|provinces|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -1171,6 +1177,30 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 	async health({ page }) {
 		const response = await page.request.get('/health');
 		return { ok: true, status: response.status(), body: await response.json() };
+	},
+
+	async weight({ page }) {
+		const { loaded, javaScript, page: all } = await loadWeighed(page);
+		return {
+			ok: javaScript <= JS_BUDGET && all <= PAGE_BUDGET,
+			gzipBytes: { javaScript, page: all },
+			budget: { javaScript: JS_BUDGET, page: PAGE_BUDGET },
+			detail: { loaded }
+		};
+	},
+
+	async a11y({ page, out, codes }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const [pin] = codes;
+		if (pin) {
+			await page.locator(`button[data-prov-code="${pin}"]`).focus();
+			await page.keyboard.press('Enter');
+			await page.locator('[role="tooltip"][data-pinned="true"]').waitFor();
+		}
+		const violations = await axeViolations(page);
+		await page.screenshot({ path: join(out, 'a11y.png'), fullPage: true });
+		writeFileSync(join(out, 'a11y.aria.yml'), await page.locator('body').ariaSnapshot());
+		return { ok: violations.length === 0, pinned: pin ?? null, violations };
 	}
 };
 

@@ -40,3 +40,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Layout, advice and footer](./layout.md) covers where each part sits at 360 px and on a wide screen, the Department of Health advice as a table or as cards, the footer lines, the absence of links, and tooltips at the map's edges.
 - [Fetch job](./fetch-job.md) covers the scheduled fetch that fills the database: retries, rate limit, quota, malformed answers, expiry, yesterday's history.
 - [Deploy](./deploy.md) covers the production Compose project: the fetch container writing the volume web serves, a refused manual fetch, the backup while writing and the restore, the timers and the secret scan.
+- [Quality gates](./quality-gates.md) covers the CI gates of #24: the page's gzip size, the render time of `/` on all 126 Points and axe-core's WCAG 2.2 AA rules.

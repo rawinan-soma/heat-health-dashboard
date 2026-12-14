@@ -12,7 +12,8 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"test": "vitest --run",
-		"test:e2e": "playwright test",
+		"test:e2e": "playwright test --project chromium --project firefox --project webkit-iphone",
+		"test:gates": "playwright test --project gates --workers 1",
 		"db:generate": "drizzle-kit generate",
 		"fetch": "node src/lib/server/fetch/main.ts",
 		"smoke:fetch": "node src/lib/server/fetch/smoke.ts"
@@ -23,6 +24,7 @@
 		"pnpm": ">=12"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
 		"@eslint/js": "^10.0.1",
 		"@fontsource/kanit": "^5.3.1",
 		"@lucide/svelte": "^1.91.0",

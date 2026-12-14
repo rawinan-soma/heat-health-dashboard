@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { provinces } from '../../src/lib/reference/index.ts';
 import { FETCHED_URL } from './database.ts';
+import { tabToProvince } from './keyboard.ts';
 import { pointInsideProvince } from './province-point.ts';
 import { expectedProvinces, expectedTooltip } from './scenario.ts';
 
@@ -135,10 +136,7 @@ test('the keyboard alone highlights, pins and unpins a Province from the list', 
 	await open(page);
 	const focusedCode = () =>
 		page.evaluate(() => document.activeElement?.getAttribute('data-prov-code') ?? null);
-	for (let presses = 0; (await focusedCode()) !== CHONBURI; presses++) {
-		expect(presses, 'Tab reaches the Chonburi button').toBeLessThan(20);
-		await page.keyboard.press('Tab');
-	}
+	expect(await tabToProvince(page, CHONBURI), 'Tab reaches the Chonburi button').toBe(true);
 
 	await page.keyboard.press('Enter');
 	await expectPinned(page, CHONBURI);

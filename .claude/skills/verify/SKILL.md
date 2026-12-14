@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, dangerous-Province lists with highlight, pin and keyboard use, national and forecast cards, 5-day trend, banner, /health) and saves screenshots, ARIA snapshots and JSON results. Also runs the production Compose project (web, the fetch container, backup and restore) on disposable containers and volumes. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job, /health or the deploy files.
+description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, dangerous-Province lists with highlight, pin and keyboard use, national and forecast cards, 5-day trend, banner, /health, the gzip size and WCAG 2.2 AA gates of #24) and saves screenshots, ARIA snapshots and JSON results. Also runs the production Compose project (web, the fetch container, backup and restore) on disposable containers and volumes. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job, /health or the deploy files.
 ---
 
 # Verify heat-health-dashboard
@@ -84,6 +84,8 @@ Recipes:
 - `cards` loads `/` and reads the data time under the heading, the two today cards, the forecast heading and every forecast card, as whitespace-collapsed text. In the `e2e` scenario it compares them with `expectedNational` in `tests/e2e/scenario.ts`, for the run's `FORECAST_DAYS` and the latest fetch's, so a day past the set must read `ไม่มีข้อมูล`. In every scenario it checks that each badge names one of the six levels. It saves `cards.png` (the whole `main`) and `cards.aria.yml`.
 - `trend` reads the trend section: every marker's `data-date`, `data-value` and `data-level`, the line count, the five day labels, the value under each day and the hidden table's rows. It checks each value label against its marker, and in the `trend` and `history-short` scenarios compares the days with the pinned ones. It saves `trend.png` and `trend.aria.yml`.
 - `health` requests `/health` and records the status and body. It does not judge them: compare them with `features/health.md`.
+- `weight` loads `/` and gzips every resource the page loaded at level 9. It checks the budgets of #24: at most 150 KB of JavaScript and 400 KB in all (a KB is 1,000 bytes). Use it on a `full` run.
+- `a11y [code]` loads `/`, pins the Province `code` from the dangerous-Province list with the keyboard when one is given, and runs axe-core with the WCAG 2.2 AA tags. It saves `a11y.png` and `a11y.aria.yml`. `violations` must be `[]`.
 
 Each recipe prints a JSON summary and exits 1 when `ok` is false. The feature map in `features/` gives the full journeys and their expected results.
 
@@ -116,16 +118,12 @@ Proof standards:
 - Run the helper from the repository root of a worktree with dependencies installed (`pnpm install`). It imports the app's own TypeScript modules, through Node's type stripping. The supported Node is the one `package.json` engines names, `>=24 <25`, and CI uses Node 24. Node 22.18 or later also strips types and runs the helper, but it is outside the supported range: report the Node version with your evidence when you use it.
 - `launch` without `--no-build` rewrites `build/`. `pnpm test:e2e` also builds into `build/`. Don't run both at once in one worktree. Running servers are not affected because each run serves its own copy.
 - The e2e scenario's expected values are pinned numbers in `tests/e2e/scenario.ts`. If the map or tooltip recipe disagrees, the page or the scenario changed. Fix the cause. Never loosen the comparison.
-- The `page` recipe's byte counts are what the browser received: Brotli or gzip for precompressed assets and plain HTML for the page. They are not a gzip budget.
+- The `page` recipe's byte counts are what the browser received: Brotli or gzip for precompressed assets and plain HTML for the page. They are not a gzip budget: use the `weight` recipe for that.
 
 ## Extending it for the coming tickets
 
 Add a scenario to `scenarios` or a recipe to `recipes` in `control.ts`, and a feature file to `features/`, in the same PR as the feature. Keep every new journey on the fake WeatherAPI.
 
-- **#24 CI quality gates.** The gates live in CI, not in this skill. CI must fail when a gate fails, and the image must not be pushed. This skill reproduces each gate locally so a failure can be investigated.
-  - Size: JavaScript at most 150 KB gzip, and the whole page at most 400 KB gzip, TopoJSON and fonts included. Measure gzip of the built files the page loads. The `page` recipe's byte counts are not a gzip measure.
-  - Render time: server render of `/` within 500 ms on full data. Use `--scenario full`, which stores all 126 Points. The `e2e` scenario stores only 125, so it cannot prove this gate. Report how the number was taken (cold or warm cache, how many requests, which percentile).
-  - Accessibility: an `a11y` recipe with `@axe-core/playwright` and the WCAG 2.2 AA tags, with no violations, at 1280x900 and 360x800, in a state with data (`full` or `e2e`) and in the warning-bar state (`all-fail`).
-  - If the page fails a gate when the ticket starts, the ticket fixes the page. It never moves the limit.
+- **#24 CI quality gates** are done. CI runs them as `pnpm test:gates` and its image publish job needs them. `weight` and `a11y` reproduce the size and accessibility gates here, and `pnpm test:gates render-time` the render time (see `features/quality-gates.md`). If the page fails a gate, fix the page. Never move the limit.
 
 Point the user at `/maintain-verification-skill` to keep this skill and its feature map in line with the app as it changes.

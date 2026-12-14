@@ -4,6 +4,32 @@
 
 ## Unreleased
 
+### 2026-12-14 · [#43](https://github.com/rawinan-soma/heat-health-dashboard/pull/43) · ปิด / closes #24 (ส่วนหนึ่งของ / part of #14)
+
+**ภาษาไทย**
+
+Added
+
+- CI มีงานใหม่ชื่อ `gates` ที่ตรวจหน้าเว็บสามเรื่องก่อนเผยแพร่ image ของแอป ถ้าข้อใดไม่ผ่าน CI ล้มและไม่เผยแพร่ image
+- ขนาด: หน้าเว็บที่บีบอัดแบบ gzip ต้องมี JavaScript ไม่เกิน 150 KB และรวมทั้งหน้าไม่เกิน 400 KB (นับ HTML ที่มีแผนที่ ฟอนต์ที่ใช้จริง และ CSS ด้วย)
+- ความเร็ว: เซิร์ฟเวอร์ต้องสร้างหน้า `/` เสร็จภายใน 500 ms เมื่อมีข้อมูลครบทั้ง 126 Point ใช้ค่ากลางของหลายครั้ง เครื่อง CI ที่ช้าชั่วขณะจึงไม่ทำให้ล้มเอง
+- การเข้าถึง: axe-core ต้องไม่พบจุดที่ผิด WCAG 2.2 AA ทั้งบนจอใหญ่และจอกว้าง 360 px ในห้าสถานะ: มีข้อมูลทุกระดับความเสี่ยง, มีข้อมูลครบ 126 Point, ปักหมุดจังหวัดจากรายการด้วยคีย์บอร์ด และแถบเตือนดึงข้อมูลไม่สำเร็จทั้งตอนฐานข้อมูลว่างและตอนข้อมูลหมดอายุ
+- การตรวจใช้ข้อมูลทดสอบและ WeatherAPI จำลอง ไม่เรียก WeatherAPI จริง รันเองได้ด้วย `pnpm test:gates`
+- หน้าเว็บผ่านทุกข้อตั้งแต่ก่อนเริ่ม (JavaScript ประมาณ 101 KB, ทั้งหน้าประมาณ 235 KB) จึงไม่มีการแก้หน้าเว็บและไม่ได้ขยับเกณฑ์ ผู้ใช้หน้าเว็บไม่เห็นอะไรเปลี่ยน
+- การตรวจ Lighthouse และการทดสอบด้วยโปรแกรมอ่านหน้าจอใน checklist ก่อน release ยังต้องทำเอง
+
+**English**
+
+Added
+
+- CI has a new `gates` job that checks the page on three points before the app's image is published. If any check fails, CI fails and no image is published.
+- Size: gzipped, the page may load at most 150 KB of JavaScript and 400 KB in all (this counts the HTML with its map, the fonts it uses and the CSS).
+- Speed: the server must build `/` within 500 ms with data for all 126 Points. The check uses the median of several requests, so one slow moment on a CI machine does not fail it.
+- Accessibility: axe-core must find no WCAG 2.2 AA violation, on a large screen and at 360 px wide, in five states: data at every risk level, all 126 Points, a Province pinned from the list with the keyboard, and the fetch-failed banner on an empty database and on expired data.
+- The checks use test data and a fake WeatherAPI, never the real WeatherAPI. Run them yourself with `pnpm test:gates`.
+- The page already passed every check (about 101 KB of JavaScript, about 235 KB in all), so no page code changed and no limit moved. People using the page see no change.
+- The Lighthouse check and the screen-reader test in the release checklist are still done by hand.
+
 ### 2026-12-14 · [#42](https://github.com/rawinan-soma/heat-health-dashboard/pull/42) · ปิด / closes #23 (ส่วนหนึ่งของ / part of #14)
 
 **ภาษาไทย**

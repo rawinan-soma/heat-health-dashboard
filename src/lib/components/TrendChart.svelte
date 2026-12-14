@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import { scaleLinear, scalePoint } from 'd3-scale';
 	import { celsius, mapLevelOf, mapLevelStyle } from '../map-level.ts';
 	import type { NationalDay } from '../server/dashboard.ts';
@@ -49,8 +50,11 @@
 </script>
 
 <Card tag="section" class="trend" aria-labelledby="trend-heading">
-	<h2 id="trend-heading">
-		แนวโน้ม {trend.length} วันที่ผ่านมา <small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ จากข้อมูลย้อนหลัง</small>
+	<h2 id="trend-heading" class="band">
+		<ChartLine size={22} aria-hidden="true" />
+		<span>
+			แนวโน้ม {trend.length} วันที่ผ่านมา <small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ จากข้อมูลย้อนหลัง</small>
+		</span>
 	</h2>
 	<svg viewBox="0 0 {WIDTH} {HEIGHT}" aria-hidden="true">
 		{#each y.ticks(4) as tick (tick)}
@@ -102,33 +106,25 @@
 </Card>
 
 <style>
-	h2 {
-		margin: 0 0 0.5rem;
-		font-size: 1rem;
-		font-weight: 500;
-	}
-	small {
-		color: #555d66;
-		font-weight: 400;
-	}
 	svg {
 		display: block;
 		width: 100%;
 		max-width: 32rem;
 		height: auto;
+		margin: 0 auto;
 		font-variant-numeric: tabular-nums;
 	}
 	.grid {
-		stroke: #e6e9ed;
+		stroke: var(--color-line);
 		stroke-width: 1;
 	}
 	.tick {
-		fill: #555d66;
+		fill: var(--color-muted);
 		font-size: 12px;
 	}
 	.line {
 		fill: none;
-		stroke: #555d66;
+		stroke: var(--color-primary);
 		stroke-width: 2;
 		stroke-linejoin: round;
 	}
@@ -137,13 +133,13 @@
 		stroke-width: 2;
 	}
 	.day {
-		fill: #1a1d21;
+		fill: var(--color-base-content);
 		font-size: 13px;
 	}
 	.value {
-		fill: #1a1d21;
+		fill: var(--color-base-content);
 		font-size: 14px;
-		font-weight: 700;
+		font-weight: 600;
 	}
 	/* On a wrapper, not the table: Firefox draws a table's caption outside the clipped box. */
 	.visually-hidden {

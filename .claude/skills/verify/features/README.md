@@ -37,4 +37,5 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [No-data banner](./no-data-banner.md) covers the page with no forecast left to show: first deploy, failed fetch, expired set.
 - [Health endpoint](./health.md) covers `/health` for uptime monitoring: no forecast, stale set, missing Provinces.
 - [Trend](./trend.md) covers the 5-day National Heat Index chart from history: points, the gap of a day without history, labels and the table.
+- [Layout, advice and footer](./layout.md) covers where each part sits at 360 px and on a wide screen, the Department of Health advice as a table or as cards, the footer lines, the absence of links, and tooltips at the map's edges.
 - [Fetch job](./fetch-job.md) covers the scheduled fetch that fills the database: retries, rate limit, quota, malformed answers, expiry, yesterday's history.

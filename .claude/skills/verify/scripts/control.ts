@@ -26,6 +26,19 @@ import {
 import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
 import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
+import {
+	adviceCardText,
+	boxOf,
+	EDGE_PROVINCES,
+	expectedAdvice,
+	expectedFooterLines,
+	inside,
+	layoutBoxes,
+	layoutProblems,
+	mapCanvas,
+	pageSections,
+	PHONE_MAX_WIDTH
+} from '../../../../tests/e2e/page-layout.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
 import {
 	expectedForecastCards,
@@ -47,7 +60,7 @@ const usage =
   launch  [--run <id>] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>]
   doctor  --run <id>
-  drive   <page|map|tooltip|provinces|cards|trend|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|layout|map|tooltip|provinces|cards|trend|health> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -573,6 +586,65 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			encodedBytes: { script: bytesBy('script'), all: bytesBy('all') },
 			detail: { transfers }
 		};
+	},
+
+	async layout({ page, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const width = page.viewportSize()!.width;
+		const phone = width <= PHONE_MAX_WIDTH;
+		const sections = pageSections(page);
+		const collapse = (texts: string[]) => texts.map((t) => t.replace(/\s+/g, ' ').trim());
+		const problems = layoutProblems(await layoutBoxes(page), width);
+		const overflowX = await page.evaluate(
+			() => document.documentElement.scrollWidth > document.documentElement.clientWidth
+		);
+		if (overflowX) problems.push('the page scrolls sideways');
+
+		const footer = collapse(await sections.footer.locator('p').allInnerTexts());
+		if (JSON.stringify(footer) !== JSON.stringify(expectedFooterLines))
+			problems.push('the footer lines differ from #14');
+		const links = await page.locator('body a, body [href], [role="link"]').count();
+		if (links) problems.push(`${links} links on the page`);
+
+		const adviceForm = phone ? 'cards' : 'table';
+		const advice = collapse(
+			phone
+				? await sections.advice.getByRole('listitem').allInnerTexts()
+				: await sections.advice.locator('tbody tr').allInnerTexts()
+		);
+		const expectedRows = expectedAdvice.map((row) =>
+			phone ? adviceCardText(row) : `${row.level} ${row.public} ${row.atRisk}`
+		);
+		if (JSON.stringify(advice) !== JSON.stringify(expectedRows))
+			problems.push(`the advice ${adviceForm} differs from the mockup`);
+		const otherForm = phone
+			? await sections.advice.getByRole('table').count()
+			: await sections.advice.getByRole('listitem').count();
+		if (otherForm) problems.push(`the advice shows both forms`);
+
+		const canvas = mapCanvas(page);
+		const tooltips: { code: string; inside: boolean }[] = [];
+		for (const code of EDGE_PROVINCES) {
+			const point = await pointInsideProvince(page, code);
+			if (!point) {
+				problems.push(`no clickable point in ${code}`);
+				continue;
+			}
+			await page.mouse.click(point.x, point.y);
+			const tooltip = page.getByRole('tooltip');
+			await tooltip.waitFor();
+			const ok = inside((await boxOf(tooltip))!, (await boxOf(canvas))!);
+			if (!ok) problems.push(`the tooltip of ${code} leaves the map`);
+			await sections.map.screenshot({ path: join(out, `tooltip-edge-${code}.png`) });
+			tooltips.push({ code, inside: ok });
+			await page.keyboard.press('Escape');
+		}
+
+		await page.screenshot({ path: join(out, 'layout.png'), fullPage: true });
+		await sections.advice.screenshot({ path: join(out, 'advice.png') });
+		await sections.footer.screenshot({ path: join(out, 'footer.png') });
+		writeFileSync(join(out, 'layout.aria.yml'), await page.locator('body').ariaSnapshot());
+		return { ok: problems.length === 0, width, adviceForm, overflowX, links, tooltips, problems };
 	},
 
 	async map({ page, run, out }) {

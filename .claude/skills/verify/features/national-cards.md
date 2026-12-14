@@ -13,7 +13,7 @@ Under the heading, the page shows when the Forecast Set on show was fetched (`à¸
 
 ## How to get to it (user POV)
 
-- Open `/`. The cards sit between the heading and the map, the two today cards side by side, also at 360 px.
+- Open `/`. On a phone the cards sit between the heading and the map, the two today cards side by side, also at 360 px. On a wide screen they are in the middle column at the top, beside the map, with the forecast under them (see `layout.md`).
 
 ## Driving it with control.ts
 
@@ -33,4 +33,4 @@ Preconditions:
 - The server and the fetch read `FORECAST_DAYS` separately. `launch --forecast-days` sets both unless `--fetch-forecast-days` differs; `fetch --forecast-days` sets the next fetch only. The cards recipe expects a day past the latest fetch's days to show no data.
 - The pins hold for the fixed clocks only (server 2026-12-13 12:00, fetch 06:01 Asia/Bangkok). With `--now`, `--fetch-at` or `--live-clock`, the dates and the stamp differ and the recipe reports mismatches.
 - The means leave out a Province with no reading (Narathiwat in `e2e`), so the e2e values are over 76 Provinces. `loadDashboard` tests in `src/lib/server/dashboard.test.ts` cover the rounding after averaging; the recipe is the user-facing complement.
-- The dangerous-Province lists (#21) are not built yet. The trend chart below the map has its own feature file, `trend.md`.
+- The dangerous-Province lists have their own feature file, `dangerous-provinces.md`, and the trend chart has `trend.md`.

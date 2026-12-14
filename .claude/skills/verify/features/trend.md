@@ -1,6 +1,6 @@
 # Trend
 
-Below the map, the page charts the National Heat Index of the five days before today (`แนวโน้ม 5 วันที่ผ่านมา`), from recorded WeatherAPI history only. Each day with history has a marker in the colour of its Risk Level, consecutive days are joined by a line, and a day without history has no marker, which breaks the line. Every day is labelled in Thai (`8 ธ.ค.`) with its value or `—` under it, and a visually hidden table gives screen readers the same days, values and levels. A forecast never fills a day.
+On a phone after the dangerous-Province lists, and on a wide screen in the right column beside the cards and the forecast, the page charts the National Heat Index of the five days before today (`แนวโน้ม 5 วันที่ผ่านมา`), from recorded WeatherAPI history only. Each day with history has a marker in the colour of its Risk Level, consecutive days are joined by a line, and a day without history has no marker, which breaks the line. Every day is labelled in Thai (`8 ธ.ค.`) with its value or `—` under it, and a visually hidden table gives screen readers the same days, values and levels. A forecast never fills a day.
 
 ## Sub-features
 

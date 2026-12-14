@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import { celsius } from '../map-level.ts';
 	import type { NationalDay } from '../server/dashboard.ts';
 	import { forecastDayName, thaiShortDate } from '../thai-date.ts';
@@ -9,8 +10,11 @@
 </script>
 
 <Card tag="section" class="forecast" aria-labelledby="forecast-heading">
-	<h2 id="forecast-heading">
-		การคาดการณ์ {forecast.length} วันข้างหน้า <small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ</small>
+	<h2 id="forecast-heading" class="band">
+		<CalendarDays size={22} aria-hidden="true" />
+		<span>
+			การคาดการณ์ {forecast.length} วันข้างหน้า <small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ</small>
+		</span>
 	</h2>
 	<ol>
 		{#each forecast as day, index (day.date)}
@@ -26,19 +30,10 @@
 </Card>
 
 <style>
-	h2 {
-		margin: 0 0 0.5rem;
-		font-size: 1rem;
-		font-weight: 500;
-	}
-	small {
-		color: #555d66;
-		font-weight: 400;
-	}
 	ol {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
-		gap: 0.75rem;
+		grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+		gap: 0.5rem;
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -46,15 +41,20 @@
 	.day {
 		display: flex;
 		flex-direction: column;
-		align-items: flex-start;
+		align-items: center;
 		gap: 0.25rem;
+		padding: 0.5rem;
+		border: 1px solid var(--color-line);
+		border-radius: var(--radius-field);
+		text-align: center;
 	}
 	.name {
 		font-weight: 600;
 	}
 	.value {
 		font-size: 1.5rem;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
+		font-weight: 600;
+		line-height: 1.2;
+		white-space: nowrap;
 	}
 </style>

@@ -10,7 +10,7 @@ The page shows a map of Thailand's 77 Provinces, each coloured by today's Risk L
 
 ## How to get to it (user POV)
 
-- Open `/`. The map is in the page's main region under the heading `ดัชนีความร้อนรายจังหวัด`.
+- Open `/`. The map is the section `ระดับความเสี่ยงจากความร้อนรายจังหวัด` in the page's main region. On a phone it comes after the national cards with the legend under it. On a wide screen it is the left column, three rows high, with the legend beside it (see `layout.md`).
 
 ## Driving it with control.ts
 

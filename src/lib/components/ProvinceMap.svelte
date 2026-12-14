@@ -1,41 +1,33 @@
 <script lang="ts">
-	import { geoMercator, geoPath } from 'd3-geo';
-	import { feature } from 'topojson-client';
-	import type { GeometryCollection, Topology } from 'topojson-specification';
 	import type { ProvinceToday } from '../server/dashboard.ts';
-	import { mapLevelOf, mapLevels, mapLevelStyle } from '../map-level.ts';
-	import topology from '../reference/provinces.topo.json';
+	import { celsius, mapLevelOf, mapLevels, mapLevelStyle } from '../map-level.ts';
+	import type { MapEvent, MapFocus } from '../map-focus.ts';
+	import { MAP_HEIGHT, MAP_WIDTH, provinceShape, provinceShapes } from '../province-shapes.ts';
 
-	let { provinces }: { provinces: ProvinceToday[] } = $props();
-
-	const WIDTH = 360;
-	const HEIGHT = 640;
-
-	type ProvinceProperties = { prov_code: string; name_th: string };
-	const topo = topology as unknown as Topology<{
-		provinces: GeometryCollection<ProvinceProperties>;
-	}>;
-	const features = feature(topo, topo.objects.provinces).features;
-	const path = geoPath(
-		geoMercator().fitSize([WIDTH, HEIGHT], { type: 'FeatureCollection', features })
-	);
-	const shapes = features.map((f) => ({ provCode: f.properties.prov_code, d: path(f) ?? '' }));
+	let {
+		provinces,
+		focus,
+		onfocus
+	}: { provinces: ProvinceToday[]; focus: MapFocus; onfocus: (event: MapEvent) => void } = $props();
 
 	const byCode = $derived(new Map(provinces.map((p) => [p.provCode, p])));
+	const focused = $derived(focus ? byCode.get(focus.anchor.provCode) : undefined);
+	const focusedShape = $derived(focus ? provinceShape.get(focus.anchor.provCode) : undefined);
 
-	let active = $state<{ provCode: string; x: number; y: number } | null>(null);
-	const activeProvince = $derived(active ? byCode.get(active.provCode) : undefined);
-
-	function show(provCode: string, event: PointerEvent) {
+	function anchorAt(provCode: string, event: PointerEvent) {
 		const box = (event.currentTarget as SVGElement).ownerSVGElement!.getBoundingClientRect();
-		active = { provCode, x: event.clientX - box.left, y: event.clientY - box.top };
+		return {
+			provCode,
+			x: ((event.clientX - box.left) / box.width) * MAP_WIDTH,
+			y: ((event.clientY - box.top) / box.height) * MAP_HEIGHT
+		};
 	}
 </script>
 
 <figure class="map">
 	<div class="canvas">
-		<svg viewBox="0 0 {WIDTH} {HEIGHT}" aria-hidden="true">
-			{#each shapes as shape (shape.provCode)}
+		<svg viewBox="0 0 {MAP_WIDTH} {MAP_HEIGHT}" aria-hidden="true">
+			{#each provinceShapes as shape (shape.provCode)}
 				{@const level = mapLevelOf(byCode.get(shape.provCode)?.reading ?? null)}
 				<path
 					role="presentation"
@@ -43,20 +35,43 @@
 					fill={mapLevelStyle[level].color}
 					data-prov-code={shape.provCode}
 					data-level={level}
-					class:active={active?.provCode === shape.provCode}
-					onpointerenter={(event) => show(shape.provCode, event)}
-					onpointermove={(event) => show(shape.provCode, event)}
-					onpointerdown={(event) => show(shape.provCode, event)}
+					data-highlighted={focus?.anchor.provCode === shape.provCode ? 'true' : undefined}
+					onpointerenter={(event) => {
+						if (event.pointerType === 'mouse')
+							onfocus({ kind: 'hover', anchor: anchorAt(shape.provCode, event) });
+					}}
+					onpointermove={(event) => {
+						if (event.pointerType === 'mouse')
+							onfocus({ kind: 'hover', anchor: anchorAt(shape.provCode, event) });
+					}}
+					onpointerdown={(event) => {
+						if (event.button !== 0) return;
+						onfocus({
+							kind: 'tap',
+							anchor: anchorAt(shape.provCode, event),
+							pointer: event.pointerType === 'mouse' ? 'mouse' : 'touch'
+						});
+					}}
 					onpointerleave={(event) => {
-						if (event.pointerType === 'mouse') active = null;
+						if (event.pointerType === 'mouse') onfocus({ kind: 'leave' });
 					}}
 				/>
 			{/each}
+			{#if focusedShape}
+				<path class="outline" class:pinned={focus?.pinned} d={focusedShape.d} />
+			{/if}
 		</svg>
-		{#if active && activeProvince}
-			{@const reading = activeProvince.reading}
-			<div class="tooltip" role="tooltip" style:left="{active.x}px" style:top="{active.y}px">
-				<strong>{activeProvince.name}</strong>
+		{#if focus && focused}
+			{@const reading = focused.reading}
+			<div
+				class="tooltip"
+				class:pinned={focus.pinned}
+				role="tooltip"
+				data-pinned={focus.pinned}
+				style:left="{(focus.anchor.x / MAP_WIDTH) * 100}%"
+				style:top="{(focus.anchor.y / MAP_HEIGHT) * 100}%"
+			>
+				<strong>{focused.name}</strong>
 				{#if reading}
 					<span>ดัชนีความร้อน {reading.provinceHeatIndex.toFixed(1)} °C</span>
 					<span>ระดับ {mapLevelStyle[mapLevelOf(reading)].label}</span>
@@ -77,6 +92,25 @@
 				</li>
 			{/each}
 		</ul>
+		<div class="visually-hidden">
+			<table>
+				<caption>ระดับความเสี่ยงวันนี้รายจังหวัด</caption>
+				<thead>
+					<tr>
+						<th scope="col">จังหวัด</th><th scope="col">ระดับ</th><th scope="col">ดัชนีความร้อน</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each provinces as province (province.provCode)}
+						<tr data-prov-code={province.provCode}>
+							<th scope="row">{province.name}</th>
+							<td>{mapLevelStyle[mapLevelOf(province.reading)].label}</td>
+							<td>{province.reading ? celsius(province.reading.provinceHeatIndex) : '—'}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 	</figcaption>
 </figure>
 
@@ -98,9 +132,14 @@
 		stroke: #fff;
 		stroke-width: 0.5;
 	}
-	path.active {
+	path.outline {
+		fill: none;
 		stroke: #1f2a44;
 		stroke-width: 1.5;
+		pointer-events: none;
+	}
+	path.outline.pinned {
+		stroke-width: 2.5;
 	}
 	.tooltip {
 		position: absolute;
@@ -115,6 +154,9 @@
 		white-space: nowrap;
 		pointer-events: none;
 		font-variant-numeric: tabular-nums;
+	}
+	.tooltip.pinned {
+		border: 2px solid #1f2a44;
 	}
 	.legend {
 		display: flex;
@@ -137,5 +179,13 @@
 	.range {
 		color: #555d66;
 		font-variant-numeric: tabular-nums;
+	}
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 </style>

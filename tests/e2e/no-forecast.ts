@@ -5,7 +5,7 @@ export const FETCH_FAILED_BANNER = 'ระบบดึงข้อมูลพ�
 
 /**
  * The page with no forecast to show: the banner above the heading, 77 grey Provinces, no data time,
- * and no data on the national and forecast cards.
+ * no data on the national and forecast cards, and no data for the lists of dangerous Provinces.
  */
 export async function expectNoForecastPage(page: Page) {
 	await page.goto('/');
@@ -34,4 +34,10 @@ export async function expectNoForecastPage(page: Page) {
 		{ useInnerText: true }
 	);
 	await expect(page.locator('.forecast li .value')).toHaveText(['—', '—']);
+	const lists = page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
+	await expect(lists.getByRole('heading', { level: 3 })).toHaveText([
+		'อันตรายมาก ไม่มีข้อมูล',
+		'อันตราย ไม่มีข้อมูล'
+	]);
+	await expect(lists.getByRole('button')).toHaveCount(0);
 }

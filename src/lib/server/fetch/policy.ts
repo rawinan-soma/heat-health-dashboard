@@ -45,7 +45,7 @@ export type PointStep =
 /** The step after an answer, in an attempt that has already waited `rateLimitWaits` times on 429. */
 export function nextPointStep(answer: PointAnswer, rateLimitWaits: number): PointStep {
 	switch (answer.kind) {
-		case 'forecast':
+		case 'hours':
 			return { kind: 'store' };
 		case 'quota-exceeded':
 			return { kind: 'stop-attempt', stop: 'quota' };

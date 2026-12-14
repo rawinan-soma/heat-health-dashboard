@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { FakeForecast } from '../../src/lib/server/testing/fake-weatherapi.ts';
+import type { FakeAnswer } from '../../src/lib/server/testing/fake-weatherapi.ts';
 import { points } from '../../src/lib/reference/index.ts';
 import type { Coordinates } from '../../src/lib/server/fetch/weatherapi.ts';
 import type { MapLevel } from '../../src/lib/map-level.ts';
@@ -67,7 +67,7 @@ export function expectedTodayCards(): { maxTemp: string; heatIndex: string } {
 	};
 }
 
-const byDistCode: Record<string, FakeForecast> = {
+const byDistCode: Record<string, FakeAnswer> = {
 	[HOT_KHET]: { kind: 'sample', tempOffsetC: 3, humidity: 79 },
 	'2001': { kind: 'sample', tempOffsetC: 1.2, humidity: 70 },
 	'3001': { kind: 'sample', tempOffsetC: -4, humidity: 60 },
@@ -75,7 +75,7 @@ const byDistCode: Record<string, FakeForecast> = {
 	'9601': { kind: 'error', status: 500, code: 0, message: 'Internal application error.' }
 };
 
-export function respond(at: Coordinates): FakeForecast {
+export function respond(at: Coordinates): FakeAnswer {
 	const point = points.find((p) => p.lat === at.lat && p.lon === at.lon);
 	return (point && byDistCode[point.dist_code]) ?? { kind: 'sample' };
 }

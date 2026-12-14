@@ -3,12 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { points, type Point } from '../../reference/index.ts';
 import { steppedClock } from '../clock.ts';
 import { openDb, type Db } from '../db/client.ts';
-import { fetchRun, forecastHour } from '../db/schema.ts';
+import { fetchRun, forecastHour, historyHour } from '../db/schema.ts';
 import {
 	FAKE_WEATHERAPI_KEY,
 	QUOTA_EXCEEDED,
 	startFakeWeatherApi,
-	type FakeForecast,
+	type FakeAnswer,
+	type FakeWeatherApi,
 	type Respond
 } from '../testing/fake-weatherapi.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
@@ -21,7 +22,10 @@ const HOUR = 60 * MINUTE;
 const slot = new Date('2026-12-13T11:00:00Z');
 const start = new Date('2026-12-13T11:02:00Z');
 const PHITSANULOK = points.find((p) => p.dist_code === '6501')!;
+const CHIANG_MAI = points.find((p) => p.dist_code === '5001')!;
 const SAMPLE_HOURS_PER_DAY = 13;
+/** The slot's yesterday in Asia/Bangkok, whose history every attempt of the slot completes. */
+const YESTERDAY = '2026-12-12';
 
 let closeFake: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -30,7 +34,7 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 });
 
-type Asked = { pointId: string; at: number };
+type Asked = { endpoint: 'forecast' | 'history'; pointId: string; at: number; date?: string };
 
 /** Runs the fetch against a fake WeatherAPI on a stepped clock, recording each request's time. */
 async function setUp(db: Db, respond?: Respond) {
@@ -42,8 +46,21 @@ async function setUp(db: Db, respond?: Respond) {
 	const asked: Asked[] = [];
 	const weatherApi: WeatherApi = {
 		forecast(at, days) {
-			asked.push({ pointId: pointAt(at).dist_code, at: clock.now().getTime() });
+			asked.push({
+				endpoint: 'forecast',
+				pointId: pointAt(at).dist_code,
+				at: clock.now().getTime()
+			});
 			return real.forecast(at, days);
+		},
+		history(at, date) {
+			asked.push({
+				endpoint: 'history',
+				pointId: pointAt(at).dist_code,
+				at: clock.now().getTime(),
+				date
+			});
+			return real.history(at, date);
 		}
 	};
 	const deps = { db, weatherApi, clock, slot, forecastDays: 2 };
@@ -53,13 +70,57 @@ async function setUp(db: Db, respond?: Respond) {
 
 const pointAt = (at: Coordinates) => points.find((p) => p.lat === at.lat && p.lon === at.lon)!;
 
-/** Answers `answer` for the listed Points and the recorded sample for every other Point. */
+/**
+ * Answers `answer` to the forecast requests of the listed Points, and the recorded sample to
+ * every other request.
+ */
 const failing =
-	(answer: (nth: number) => FakeForecast | null, ...failingPoints: Point[]): Respond =>
-	(at, nth) =>
-		(failingPoints.includes(pointAt(at)) && answer(nth)) || { kind: 'sample' };
+	(answer: (nth: number) => FakeAnswer | null, ...failingPoints: Point[]): Respond =>
+	(at, nth, endpoint) =>
+		(endpoint.name === 'forecast' && failingPoints.includes(pointAt(at)) && answer(nth)) || {
+			kind: 'sample'
+		};
 
-const SERVER_ERROR: FakeForecast = { kind: 'error', status: 500, code: 0, message: 'boom' };
+/** The same for the history requests of the listed Points. */
+const failingHistory =
+	(answer: (nth: number) => FakeAnswer | null, ...failingPoints: Point[]): Respond =>
+	(at, nth, endpoint) =>
+		(endpoint.name === 'history' && failingPoints.includes(pointAt(at)) && answer(nth)) || {
+			kind: 'sample'
+		};
+
+const forecastRequests = (fake: FakeWeatherApi) =>
+	fake.requests.filter((r) => r.path === '/forecast.json');
+const historyRequests = (fake: FakeWeatherApi) =>
+	fake.requests.filter((r) => r.path === '/history.json');
+
+/** The `history_hour` rows of each Point, by dist_code. */
+const historyRows = (db: Db) => {
+	const rows = new Map<string, number>();
+	for (const { pointId } of db.select({ pointId: historyHour.pointId }).from(historyHour).all()) {
+		rows.set(pointId, (rows.get(pointId) ?? 0) + 1);
+	}
+	return rows;
+};
+
+/** History rows of `date` for a Point, one per hour from 00:00 Asia/Bangkok, `hours` of them. */
+const seedHistory = (db: Db, pointId: string, date: string, hours: number, tempC = 99) =>
+	db
+		.insert(historyHour)
+		.values(
+			Array.from({ length: hours }, (_, hour) => ({
+				pointId,
+				timeEpoch: Date.parse(`${date}T00:00:00+07:00`) / 1000 + hour * 3600,
+				dateBkk: date,
+				fetchedAt: new Date('2026-12-13T00:00:00Z'),
+				tempC,
+				humidity: 50,
+				heatindexC: 0
+			}))
+		)
+		.run();
+
+const SERVER_ERROR: FakeAnswer = { kind: 'error', status: 500, code: 0, message: 'boom' };
 
 const runs = (db: Db) =>
 	db
@@ -88,8 +149,8 @@ describe('runFetch', () => {
 		const { deps, fake } = await setUp(db);
 		const result = await runFetch(deps);
 
-		expect(fake.requests).toHaveLength(126);
-		expect(fake.requests.every((r) => r.days === 3 && r.keyAccepted)).toBe(true);
+		expect(forecastRequests(fake)).toHaveLength(126);
+		expect(forecastRequests(fake).every((r) => r.days === 3 && r.keyAccepted)).toBe(true);
 		expect(result).toMatchObject({ id: 1, attempt: 1, status: 'ok', forecastPoints: 126 });
 		expect(db.select().from(fetchRun).all()).toEqual([
 			{
@@ -101,7 +162,7 @@ describe('runFetch', () => {
 				status: 'ok',
 				forecastPoints: 126,
 				fetchedPoints: 126,
-				historyPoints: 0,
+				historyPoints: 126,
 				error: null
 			}
 		]);
@@ -132,10 +193,14 @@ describe('runFetch', () => {
 		});
 	});
 
-	it('starts requests at most 10 a second', async () => {
+	it('starts requests at most 10 a second, forecast and history together', async () => {
 		const db = openDb(tempDbPath());
 		const { deps, asked } = await setUp(db);
 		await runFetch(deps);
+		expect(asked.map((r) => r.endpoint)).toEqual([
+			...Array(126).fill('forecast'),
+			...Array(126).fill('history')
+		]);
 		const gaps = asked.slice(1).map((request, i) => request.at - asked[i].at);
 		expect(Math.min(...gaps)).toBeGreaterThanOrEqual(100);
 	});
@@ -161,15 +226,20 @@ describe('runFetch', () => {
 		const stored = storedPoints(db);
 		expect(stored.size).toBe(123);
 		for (const point of [first, second, third]) expect(stored.has(point.dist_code)).toBe(false);
+		const failures = [
+			`${first.dist_code}: HTTP 500 code 0: boom`,
+			`${second.dist_code}: malformed response: no forecastday`,
+			`${third.dist_code}: HTTP 400 code 1006: No location found matching parameter q`
+		];
+		const historyFailure = (failure: string) => failure.replace(': ', ` of ${YESTERDAY}: `);
 		expect(logs()).toEqual([
-			`fetch: point ${first.dist_code}: HTTP 500 code 0: boom`,
-			`fetch: point ${second.dist_code}: malformed response: no forecast days`,
-			`fetch: point ${third.dist_code}: HTTP 400 code 1006: No location found matching parameter q`
+			...failures.map((failure) => `fetch: point ${failure}`),
+			...failures.map((failure) => `fetch: history point ${historyFailure(failure)}`)
 		]);
 		expect(logs().join('\n')).not.toContain(FAKE_WEATHERAPI_KEY);
 		const [run] = db.select().from(fetchRun).all();
 		expect(run.error).toBe(
-			`3 points failed; first: point ${first.dist_code}: HTTP 500 code 0: boom`
+			`3 points failed; first: point ${failures[0]}; 3 history points failed; first: history point ${historyFailure(failures[0])}`
 		);
 	});
 
@@ -195,7 +265,9 @@ describe('runFetch', () => {
 		const result = await runFetch(deps);
 
 		expect(result).toMatchObject({ status: 'ok', forecastPoints: 126 });
-		const phitsanulok = asked.filter((r) => r.pointId === PHITSANULOK.dist_code);
+		const phitsanulok = asked.filter(
+			(r) => r.endpoint === 'forecast' && r.pointId === PHITSANULOK.dist_code
+		);
 		expect(phitsanulok).toHaveLength(2);
 		expect(phitsanulok[1].at - phitsanulok[0].at).toBeGreaterThanOrEqual(2000);
 		expect(logs()).toEqual([]);
@@ -254,6 +326,7 @@ describe('runFetch', () => {
 		const results = await runFetchJob(deps);
 
 		expect(fake.requests).toHaveLength(6);
+		expect(historyRows(db).size).toBe(0);
 		expect(results).toHaveLength(1);
 		expect(results[0]).toMatchObject({
 			status: 'failed',
@@ -338,7 +411,7 @@ describe('runFetchJob', () => {
 			[2, 'partial', 125, 0],
 			[3, 'ok', 126, 1]
 		]);
-		expect(fake.requests).toHaveLength(126 + 1 + 1);
+		expect(forecastRequests(fake)).toHaveLength(126 + 1 + 1);
 		const [{ rows }] = db.select({ rows: count() }).from(forecastHour).all();
 		expect(rows).toBe(126 * 3 * SAMPLE_HOURS_PER_DAY);
 	});
@@ -357,7 +430,7 @@ describe('runFetchJob', () => {
 			[3, 'partial'],
 			[4, 'partial']
 		]);
-		expect(fake.requests).toHaveLength(126 + 3);
+		expect(forecastRequests(fake)).toHaveLength(126 + 3);
 		const starts = runs(db).map((r) => r.startedAt.getTime());
 		for (let i = 1; i < starts.length; i++) {
 			expect(starts[i] - starts[i - 1]).toBeGreaterThanOrEqual(15 * MINUTE);
@@ -387,15 +460,248 @@ describe('runFetchJob', () => {
 		expect(runs(db).filter((r) => r.status === 'ok')).toHaveLength(1);
 	});
 
-	it('fetches nothing again when a later run finds the slot’s set complete', async () => {
+	it('fetches nothing again when a later run finds the slot’s set and yesterday’s history complete', async () => {
 		const db = openDb(tempDbPath());
 		const { deps, fake } = await setUp(db);
 		await runFetchJob(deps);
 		await runFetchJob(deps);
-		expect(fake.requests).toHaveLength(126);
+		expect(forecastRequests(fake)).toHaveLength(126);
+		expect(historyRequests(fake)).toHaveLength(126);
 		expect(db.select().from(fetchRun).where(eq(fetchRun.attempt, 2)).all()[0]).toMatchObject({
 			status: 'ok',
 			forecastPoints: 126
 		});
+	});
+});
+
+describe('runFetch history of yesterday', () => {
+	it('asks every Point for yesterday’s history after the forecasts and appends its 24 hours', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, fake } = await setUp(db);
+		const result = await runFetch(deps);
+
+		expect(historyRequests(fake)).toHaveLength(126);
+		expect(historyRequests(fake).every((r) => r.date === YESTERDAY && r.keyAccepted)).toBe(true);
+		expect(result.historyPoints).toBe(126);
+		expect([...new Set(historyRows(db).values())]).toEqual([24]);
+		expect(historyRows(db).size).toBe(126);
+		const [first] = db
+			.select()
+			.from(historyHour)
+			.where(eq(historyHour.pointId, PHITSANULOK.dist_code))
+			.orderBy(asc(historyHour.timeEpoch))
+			.limit(1)
+			.all();
+		// 00:00 is outside the trimmed recording, so the fake answers the recorded 06:00 reading.
+		expect(first).toEqual({
+			pointId: PHITSANULOK.dist_code,
+			timeEpoch: Date.parse('2026-12-12T00:00:00+07:00') / 1000,
+			dateBkk: YESTERDAY,
+			fetchedAt: start,
+			tempC: 23.9,
+			humidity: 92,
+			heatindexC: 26.4
+		});
+	});
+
+	it('asks only the Points whose yesterday has fewer than 24 hours, and keeps the hours it has', async () => {
+		const db = openDb(tempDbPath());
+		seedHistory(db, PHITSANULOK.dist_code, YESTERDAY, 24);
+		seedHistory(db, CHIANG_MAI.dist_code, YESTERDAY, 23);
+		seedHistory(db, CHIANG_MAI.dist_code, '2026-12-11', 24);
+		const { deps, asked } = await setUp(db);
+		const result = await runFetch(deps);
+
+		const historyAsked = asked.filter((r) => r.endpoint === 'history').map((r) => r.pointId);
+		expect(historyAsked).toHaveLength(125);
+		expect(historyAsked).not.toContain(PHITSANULOK.dist_code);
+		expect(historyAsked).toContain(CHIANG_MAI.dist_code);
+		expect(result.historyPoints).toBe(125);
+		const chiangMai = db
+			.select({ tempC: historyHour.tempC })
+			.from(historyHour)
+			.where(eq(historyHour.pointId, CHIANG_MAI.dist_code))
+			.orderBy(asc(historyHour.timeEpoch))
+			.all()
+			.map((row) => row.tempC);
+		// 24 seeded hours of the day before, 23 seeded of yesterday, and the missing 23:00 appended.
+		expect(chiangMai).toEqual([...Array(47).fill(99), 23.9]);
+	});
+
+	it('drops a history answer under 24 hours, logs it and leaves it to the next slot', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, fake, logs } = await setUp(
+			db,
+			failingHistory((nth) => (nth === 1 ? { kind: 'short' } : null), PHITSANULOK)
+		);
+		// The 06:00 slot of the same day, whose yesterday is the 18:00 slot's yesterday too.
+		const morning = new Date(slot.getTime() - 12 * HOUR);
+		const results = await runFetchJob({
+			...deps,
+			slot: morning,
+			clock: steppedClock(new Date(morning.getTime() + 2 * MINUTE))
+		});
+
+		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([['ok', 125]]);
+		expect(historyRows(db).has(PHITSANULOK.dist_code)).toBe(false);
+		const message = `history point 6501 of ${YESTERDAY}: 13 of 24 hours, dropped`;
+		expect(logs()).toEqual([`fetch: ${message}`]);
+		const [run] = db.select().from(fetchRun).all();
+		expect(run.error).toBe(`1 history points failed; first: ${message}`);
+
+		const before = fake.requests.length;
+		const evening = await runFetch(deps);
+		const later = fake.requests.slice(before).filter((r) => r.path === '/history.json');
+		expect(later.map((r) => [pointAt(r.at).dist_code, r.date])).toEqual([['6501', YESTERDAY]]);
+		expect(evening.historyPoints).toBe(1);
+		expect(historyRows(db).get(PHITSANULOK.dist_code)).toBe(24);
+	});
+
+	it('asks a short Point again on the slot’s next attempt and appends no hour twice', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, fake } = await setUp(db, (at, nth, endpoint) =>
+			pointAt(at) === PHITSANULOK && nth === 1
+				? endpoint.name === 'history'
+					? { kind: 'short' }
+					: SERVER_ERROR
+				: { kind: 'sample' }
+		);
+		const results = await runFetchJob(deps);
+
+		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([
+			['partial', 125],
+			['ok', 1]
+		]);
+		expect(historyRequests(fake)).toHaveLength(126 + 1);
+		expect(historyRows(db).get(PHITSANULOK.dist_code)).toBe(24);
+		await runFetch({ ...deps, clock: steppedClock(new Date(start.getTime() + 40 * MINUTE)) });
+		expect(historyRequests(fake)).toHaveLength(126 + 1);
+		const [{ rows }] = db.select({ rows: count() }).from(historyHour).all();
+		expect(rows).toBe(126 * 24);
+	});
+
+	it('drops an answer that has 24 hours only by counting another day', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, logs } = await setUp(db);
+		const midnight = Date.parse(`${YESTERDAY}T00:00:00+07:00`) / 1000;
+		const hour = (epoch: number) => ({ timeEpoch: epoch, tempC: 30, humidity: 60, heatindexC: 33 });
+		const weatherApi: WeatherApi = {
+			forecast: deps.weatherApi.forecast,
+			history: async (at) =>
+				pointAt(at) === PHITSANULOK
+					? {
+							kind: 'hours',
+							hours: [
+								...Array.from({ length: 23 }, (_, h) => hour(midnight + h * 3600)),
+								hour(midnight + 23 * 3600 - 3600),
+								hour(midnight + 24 * 3600)
+							]
+						}
+					: {
+							kind: 'hours',
+							hours: Array.from({ length: 24 }, (_, h) => hour(midnight + h * 3600))
+						}
+		};
+		const result = await runFetch({ ...deps, weatherApi });
+		expect(result.historyPoints).toBe(125);
+		expect(historyRows(db).has(PHITSANULOK.dist_code)).toBe(false);
+		expect(logs()).toEqual([`fetch: history point 6501 of ${YESTERDAY}: 23 of 24 hours, dropped`]);
+	});
+
+	it('logs a failed history Point apart from a failed forecast Point, and retries for the forecast only', async () => {
+		const db = openDb(tempDbPath());
+		const { deps, logs } = await setUp(db, (at) =>
+			pointAt(at) === CHIANG_MAI ? SERVER_ERROR : { kind: 'sample' }
+		);
+		const results = await runFetchJob(deps);
+		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([
+			['partial', 125],
+			['partial', 0],
+			['partial', 0],
+			['partial', 0]
+		]);
+		expect(logs().slice(0, 2)).toEqual([
+			'fetch: point 5001: HTTP 500 code 0: boom',
+			`fetch: history point 5001 of ${YESTERDAY}: HTTP 500 code 0: boom`
+		]);
+		const [run] = db.select().from(fetchRun).orderBy(asc(fetchRun.id)).limit(1).all();
+		expect(run.error).toBe(
+			`1 points failed; first: point 5001: HTTP 500 code 0: boom; 1 history points failed; first: history point 5001 of ${YESTERDAY}: HTTP 500 code 0: boom`
+		);
+	});
+
+	it('makes no retry when only history failed', async () => {
+		const db = openDb(tempDbPath());
+		const { deps } = await setUp(
+			db,
+			failingHistory(() => SERVER_ERROR, CHIANG_MAI)
+		);
+		const results = await runFetchJob(deps);
+		expect(results.map((r) => [r.status, r.forecastPoints, r.historyPoints])).toEqual([
+			['ok', 126, 125]
+		]);
+	});
+
+	it('stops the whole attempt on HTTP 403 code 2007 in history, keeping the history it got', async () => {
+		const db = openDb(tempDbPath());
+		const sixth = points[5];
+		const { deps, fake } = await setUp(
+			db,
+			failingHistory(() => QUOTA_EXCEEDED, sixth)
+		);
+		const results = await runFetchJob(deps);
+
+		expect(forecastRequests(fake)).toHaveLength(126);
+		expect(historyRequests(fake)).toHaveLength(6);
+		expect(results).toHaveLength(1);
+		expect(results[0]).toMatchObject({
+			status: 'failed',
+			forecastPoints: 126,
+			historyPoints: 5,
+			stoppedBy: 'quota'
+		});
+		expect(historyRows(db).size).toBe(5);
+		const [run] = db.select().from(fetchRun).all();
+		expect(run.error).toBe(
+			`quota exceeded, attempt stopped; history point ${sixth.dist_code} of ${YESTERDAY}: HTTP 403 code 2007: API key has exceeded calls per month quota.`
+		);
+	});
+
+	it('shares the five waits on 429 between forecast and history requests', async () => {
+		const db = openDb(tempDbPath());
+		const [a, b, c] = points;
+		const { deps, asked } = await setUp(db, (at, nth) =>
+			[a, b, c].includes(pointAt(at)) && nth === 1
+				? { kind: 'rate-limited', retryAfterS: 1 }
+				: { kind: 'sample' }
+		);
+		const result = await runFetch(deps);
+
+		// Three waits in the forecasts, two in history, and the sixth 429 stops the attempt.
+		expect(result).toMatchObject({ status: 'ok', historyPoints: 2, stoppedBy: 'rate-limit' });
+		expect(asked.filter((r) => r.endpoint === 'history')).toHaveLength(2 * 2 + 1);
+	});
+
+	it('leaves history alone when it deletes expired Forecast Sets', async () => {
+		const db = openDb(tempDbPath());
+		const longAgo = new Date(start.getTime() - 30 * 24 * HOUR);
+		db.insert(forecastHour)
+			.values({
+				pointId: '1001',
+				timeEpoch: longAgo.getTime() / 1000,
+				dateBkk: '2026-11-13',
+				fetchedAt: longAgo,
+				scheduledSlot: longAgo,
+				tempC: 30,
+				humidity: 60,
+				heatindexC: 33
+			})
+			.run();
+		seedHistory(db, '1001', '2026-11-12', 24);
+		const { deps } = await setUp(db, () => SERVER_ERROR);
+		await runFetch(deps);
+
+		expect(db.select({ rows: count() }).from(forecastHour).all()).toEqual([{ rows: 0 }]);
+		expect(historyRows(db)).toEqual(new Map([['1001', 24]]));
 	});
 });

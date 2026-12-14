@@ -26,7 +26,7 @@ const results = await runFetchJob(
 	},
 	(result) =>
 		console.log(
-			`fetch: run ${result.id} attempt ${result.attempt} ${result.status}, ${result.forecastPoints} points`
+			`fetch: run ${result.id} attempt ${result.attempt} ${result.status}, ${result.forecastPoints} points, history of ${result.historyPoints} points`
 		)
 );
 if (results.length === 0) {

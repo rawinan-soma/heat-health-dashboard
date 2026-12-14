@@ -20,7 +20,7 @@ import { points, provinces } from '../../../../src/lib/reference/index.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
 	QUOTA_EXCEEDED,
-	type FakeForecast,
+	type FakeAnswer,
 	type Respond
 } from '../../../../src/lib/server/testing/fake-weatherapi.ts';
 import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
@@ -78,7 +78,7 @@ type PinnedCards = {
 	forecast: string[];
 };
 
-const SERVER_ERROR: FakeForecast = {
+const SERVER_ERROR: FakeAnswer = {
 	kind: 'error',
 	status: 500,
 	code: 0,
@@ -88,10 +88,7 @@ const SERVER_ERROR: FakeForecast = {
 const pointAt = (at: Coordinates) => points.find((p) => p.lat === at.lat && p.lon === at.lon);
 
 /** The recorded sample for every Point, except `answer` for the Points of the given Provinces. */
-function provincesAnswer(
-	provCodes: string[],
-	answer: (nth: number) => FakeForecast | null
-): Respond {
+function provincesAnswer(provCodes: string[], answer: (nth: number) => FakeAnswer | null): Respond {
 	return (at, nth) =>
 		(provCodes.includes(pointAt(at)?.prov_code ?? '') && answer(nth)) || { kind: 'sample' };
 }

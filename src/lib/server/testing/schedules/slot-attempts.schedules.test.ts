@@ -28,7 +28,7 @@ const slot = new Date('2026-04-13T23:00:00Z');
 const at = (ms: number) => slot.getTime() + ms;
 
 const hours = (): PointAnswer => ({
-	kind: 'forecast',
+	kind: 'hours',
 	hours: [1, 2].map((h) => ({
 		timeEpoch: (slot.getTime() + h * HOUR) / 1000,
 		tempC: 38,
@@ -215,14 +215,16 @@ function checkLoneJob(sim: Sim) {
 		`${job.name} stops after attempt ${last.attempt} (${last.status}) with a retry left`
 	);
 	const answered = new Set<string>();
-	for (const request of sim.requests) {
+	for (const request of sim.requests.filter((r) => r.endpoint === 'forecast')) {
 		assert(
 			!answered.has(request.pointId),
 			`attempt ${request.attempt} asks again for ${request.pointId}, already in the set`
 		);
 		if (request.answer === FORECAST.label) answered.add(request.pointId);
 	}
-	const reached = new Set(sim.requests.map((r) => r.pointId));
+	const reached = new Set(
+		sim.requests.filter((r) => r.endpoint === 'forecast').map((r) => r.pointId)
+	);
 	if (last.stoppedBy === null && last.status !== 'ok') {
 		assert(reached.size === points.length, `an attempt that did not stop skipped a Point`);
 	}

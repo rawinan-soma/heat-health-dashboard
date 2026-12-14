@@ -20,7 +20,7 @@ describe('nextPointStep', () => {
 	});
 
 	it.each<[string, PointAnswer, number, ReturnType<typeof nextPointStep>]>([
-		['stores a forecast', { kind: 'forecast', hours: [] }, 0, { kind: 'store' }],
+		['stores the hours', { kind: 'hours', hours: [] }, 0, { kind: 'store' }],
 		[
 			'fails the Point on any other error',
 			{ kind: 'failed', message: 'x' },

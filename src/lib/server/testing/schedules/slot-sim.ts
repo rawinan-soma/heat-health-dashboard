@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import type { Point } from '../../../reference/index.ts';
 import type { Clock } from '../../clock.ts';
 import type { Db } from '../../db/client.ts';
-import { fetchRun, forecastHour, type FetchRunStatus } from '../../db/schema.ts';
+import { fetchRun, forecastHour, historyHour, type FetchRunStatus } from '../../db/schema.ts';
 import { runFetchJob, type FetchRunResult } from '../../fetch/run-fetch.ts';
 import type { PointAnswer, WeatherApi } from '../../fetch/weatherapi.ts';
 import type { Choose } from './explore.ts';
@@ -10,15 +10,27 @@ import type { Choose } from './explore.ts';
 /**
  * Runs real fetch jobs for one Scheduled Slot on one virtual clock, and lets the explorer decide
  * everything the outside world decides: what WeatherAPI answers each request, and which job goes
- * first when two are due at the same instant. A job only ever waits on `clock.sleep` or on
- * `weatherApi.forecast`, so between two waits it runs alone, as one step; its SQLite transactions
+ * first when two are due at the same instant. A job only ever waits on `clock.sleep` or on a
+ * `weatherApi` request, so between two waits it runs alone, as one step; its SQLite transactions
  * happen inside those steps, as they do in the real process.
  */
 
-export type AnswerOption = { label: string; answer: () => PointAnswer };
+/** A possible answer; a history answer is built for the day the request asked. */
+export type AnswerOption = { label: string; answer: (date: string) => PointAnswer };
+
+export type Endpoint = 'forecast' | 'history';
 
 /** A request as WeatherAPI saw it, with the answer it got. `attempt` counts the job's own attempts. */
-export type Request = { job: string; attempt: number; pointId: string; at: number; answer: string };
+export type Request = {
+	job: string;
+	attempt: number;
+	endpoint: Endpoint;
+	pointId: string;
+	at: number;
+	answer: string;
+	/** `history_hour` rows of the Point's day before the request, for a history request. */
+	historyRowsBefore?: number;
+};
 
 export type AttemptRow = {
 	attempt: number;
@@ -39,6 +51,8 @@ export type SimResult = {
 	setPoints: string[];
 	/** Points that got a forecast answer, over every attempt of the slot. */
 	answeredPoints: Set<string>;
+	/** `history_hour` rows per Point when the jobs end. */
+	historyRows: Map<string, number>;
 	/** Every Forecast Set in the database right after each attempt committed, in order. */
 	setsAfter: { finishedAt: number; sets: SetCount[] }[];
 };
@@ -53,11 +67,14 @@ export async function simulateSlot(options: {
 	slot: Date;
 	points: readonly Point[];
 	jobs: JobSpec[];
-	/** The answers a request may get, by the job's own attempt number. */
+	/** The answers a forecast request may get, by the job's own attempt number. */
 	answers: (attempt: number) => AnswerOption[];
+	/** The answers a history request may get; one complete day unless given. */
+	historyAnswers?: (attempt: number) => AnswerOption[];
 	choose: Choose;
 }): Promise<SimResult> {
 	const { db, slot, jobs, answers, choose, points } = options;
+	const historyAnswers = options.historyAnswers ?? (() => [COMPLETE_HISTORY]);
 	let time = Math.min(...jobs.map((job) => job.startsAt));
 	const waiters: Waiter[] = [];
 	const requests: Request[] = [];
@@ -75,32 +92,44 @@ export async function simulateSlot(options: {
 			now: () => new Date(time),
 			sleep: (ms) => block(name, time + Math.max(0, ms), `${name} wakes after ${ms} ms`)
 		};
-		const weatherApi: WeatherApi = {
-			async forecast(at) {
-				const point = points.find((p) => p.lat === at.lat && p.lon === at.lon)!;
-				const attempt = results.get(name)!.length + 1;
-				await block(name, time, `${name} asks for ${point.dist_code}`);
-				const options = answers(attempt);
-				const pick =
-					options[
-						choose(
-							options.map(
-								(a) =>
-									`${name} attempt ${attempt} at ${sinceSlot(time - slot.getTime())}: ${point.dist_code} answers ${a.label}`
-							)
+		const ask = async (
+			endpoint: Endpoint,
+			at: { lat: number; lon: number },
+			date: string,
+			offered: (attempt: number) => AnswerOption[]
+		) => {
+			const point = points.find((p) => p.lat === at.lat && p.lon === at.lon)!;
+			const attempt = results.get(name)!.length + 1;
+			await block(name, time, `${name} asks for the ${endpoint} of ${point.dist_code}`);
+			const historyRowsBefore =
+				endpoint === 'history' ? historyRowsOf(db, point.dist_code, date) : undefined;
+			const options = offered(attempt);
+			const what = endpoint === 'forecast' ? point.dist_code : `${point.dist_code} history`;
+			const pick =
+				options[
+					choose(
+						options.map(
+							(a) =>
+								`${name} attempt ${attempt} at ${sinceSlot(time - slot.getTime())}: ${what} answers ${a.label}`
 						)
-					];
-				const answer = pick.answer();
-				requests.push({
-					job: name,
-					attempt,
-					pointId: point.dist_code,
-					at: time,
-					answer: pick.label
-				});
-				if (answer.kind === 'forecast') answeredPoints.add(point.dist_code);
-				return answer;
-			}
+					)
+				];
+			const answer = pick.answer(date);
+			requests.push({
+				job: name,
+				attempt,
+				endpoint,
+				pointId: point.dist_code,
+				at: time,
+				answer: pick.label,
+				historyRowsBefore
+			});
+			if (endpoint === 'forecast' && answer.kind === 'hours') answeredPoints.add(point.dist_code);
+			return answer;
+		};
+		const weatherApi: WeatherApi = {
+			forecast: (at) => ask('forecast', at, '', answers),
+			history: (at, date) => ask('history', at, date, historyAnswers)
 		};
 		results.set(name, []);
 		running++;
@@ -165,7 +194,37 @@ export async function simulateSlot(options: {
 		.all()
 		.map((row) => row.pointId)
 		.sort();
-	return { requests, results, attempts, setPoints, answeredPoints, setsAfter };
+	const historyRows = new Map<string, number>();
+	for (const { pointId } of db.select({ pointId: historyHour.pointId }).from(historyHour).all()) {
+		historyRows.set(pointId, (historyRows.get(pointId) ?? 0) + 1);
+	}
+	return { requests, results, attempts, setPoints, answeredPoints, setsAfter, historyRows };
+}
+
+/** `hours` distinct hours of `date` from 00:00 Asia/Bangkok, as a history answer holds them. */
+export function dayHours(date: string, hours: number): PointAnswer {
+	const midnight = Date.parse(`${date}T00:00:00+07:00`) / 1000;
+	return {
+		kind: 'hours',
+		hours: Array.from({ length: hours }, (_, hour) => ({
+			timeEpoch: midnight + hour * 3600,
+			tempC: 33,
+			humidity: 55,
+			heatindexC: 0
+		}))
+	};
+}
+
+export const COMPLETE_HISTORY: AnswerOption = {
+	label: 'a complete history day',
+	answer: (date) => dayHours(date, 24)
+};
+
+function historyRowsOf(db: Db, pointId: string, date: string): number {
+	return db.$client
+		.prepare('SELECT count(*) FROM history_hour WHERE point_id = ? AND date_bkk = ?')
+		.pluck()
+		.get(pointId, date) as number;
 }
 
 /** An offset from the slot in the words a counterexample uses, such as "slot + 15 min 0.1 s". */

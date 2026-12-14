@@ -3,7 +3,7 @@ import { points } from '../../../reference/index.ts';
 import { openDb } from '../../db/client.ts';
 import { nextPointStep } from '../../fetch/policy.ts';
 import type { PointAnswer } from '../../fetch/weatherapi.ts';
-import { explore, describePath, type Choose } from './explore.ts';
+import { explore, type Choose } from './explore.ts';
 import { DAY, HOUR, MINUTE, SECOND } from './units.ts';
 import { writeSets, type SetSeed } from './data-state.ts';
 import {
@@ -14,6 +14,7 @@ import {
 	sinceSlot,
 	type AnswerOption,
 	type JobSpec,
+	type Request,
 	type SetCount,
 	type SimResult
 } from './slot-sim.ts';
@@ -56,7 +57,14 @@ const rateLimited = (retryAfterMs: number | null): AnswerOption => ({
 	answer: () => ({ kind: 'rate-limited', retryAfterMs, message: 'HTTP 429 code 2012' })
 });
 
-type Sim = SimResult & { jobs: JobSpec[]; seeded: SetCount[]; seededHistory: Map<string, number> };
+type Sim = SimResult & {
+	jobs: JobSpec[];
+	seeded: SetCount[];
+	seededHistory: Map<string, number>;
+	/** How many unfinished Fetch Runs the slot held at the start, as attempts 1 to n. */
+	crashed: number;
+	logs: string[];
+};
 
 /**
  * Sets of earlier slots in the database when the job starts. The one from 36 h before has expired
@@ -80,11 +88,18 @@ async function run(
 	choose: Choose,
 	jobs: JobSpec[],
 	answers: (attempt: number) => AnswerOption[],
-	history: { answers?: (attempt: number) => AnswerOption[]; start?: HistoryStart } = {}
+	history: { answers?: (attempt: number) => AnswerOption[]; start?: HistoryStart } = {},
+	/** Start times (from the slot) of attempts that never recorded a result, as a killed job leaves. */
+	crashed: number[] = []
 ): Promise<Sim> {
 	const db = openDb(':memory:');
 	writeSets(db, earlierSets);
 	const seeded = setCounts(db);
+	crashed.forEach((offset, i) =>
+		db.$client
+			.prepare('INSERT INTO fetch_run (scheduled_slot, attempt, started_at) VALUES (?, ?, ?)')
+			.run(slot.getTime() / 1000, i + 1, at(offset) / 1000)
+	);
 	const insert = db.$client.prepare(
 		'INSERT INTO history_hour (point_id, time_epoch, date_bkk, fetched_at, temp_c, humidity, heatindex_c) VALUES (?, ?, ?, 0, 30, 60, 0)'
 	);
@@ -106,7 +121,8 @@ async function run(
 			historyAnswers: history.answers,
 			choose
 		});
-		return { ...sim, jobs, seeded, seededHistory };
+		const logs = log.mock.calls.map((args) => args.join(' '));
+		return { ...sim, jobs, seeded, seededHistory, crashed: crashed.length, logs };
 	} finally {
 		log.mockRestore();
 		db.$client.close();
@@ -120,20 +136,88 @@ function checkSlot(sim: Sim) {
 	attempts.forEach((row, i) =>
 		assert(row.attempt === i + 1, `attempt ${i + 1} is recorded as attempt ${row.attempt}`)
 	);
-	for (const row of attempts) {
+	attempts.forEach((row, i) => {
 		const since = row.startedAt - slot.getTime();
 		assert(
 			since >= 0 && since < HOUR,
 			`attempt ${row.attempt} starts ${since / MINUTE} min after the slot, outside its hour`
 		);
-		assert(row.status !== null, `attempt ${row.attempt} never recorded its result`);
-	}
+		assert(
+			row.status !== null || i < sim.crashed,
+			`attempt ${row.attempt} never recorded its result`
+		);
+	});
+	checkOneAtATime(sim);
 	assert(
 		sameList(sim.setPoints, [...sim.answeredPoints].sort()),
 		`the set holds ${sim.setPoints} but WeatherAPI gave forecasts for ${[...sim.answeredPoints]}`
 	);
 	for (const job of sim.jobs) checkJob(sim, job.name);
 	checkExpiryDelete(sim);
+}
+
+/**
+ * #34: an attempt starts only when no other attempt of the slot runs, unless that one started 15
+ * min or more before and so counts as crashed; no Point is asked by two attempts at once.
+ */
+function checkOneAtATime(sim: Sim) {
+	const spanOf = (request: Request) => {
+		const { id } = sim.results.get(request.job)![request.attempt - 1];
+		return sim.spans.find((span) => span.id === id)!;
+	};
+	const forecasts = sim.requests.filter((r) => r.endpoint === 'forecast');
+	for (const a of forecasts) {
+		for (const b of forecasts) {
+			const [one, two] = [spanOf(a), spanOf(b)];
+			if (a.pointId !== b.pointId || one.id >= two.id) continue;
+			assert(
+				one.end === null || one.end <= two.start,
+				`${a.pointId} is asked by attempts ${one.attempt} and ${two.attempt} at once`
+			);
+		}
+	}
+	for (const later of sim.spans) {
+		for (const earlier of sim.spans.filter((span) => span.id < later.id)) {
+			const running = earlier.end === null || earlier.end > later.start;
+			assert(
+				!running || later.start - earlier.start >= 15 * MINUTE,
+				`attempt ${later.attempt} starts at ${sinceSlot(later.start - slot.getTime())} while attempt ${earlier.attempt}, started at ${sinceSlot(earlier.start - slot.getTime())}, runs`
+			);
+		}
+	}
+}
+
+/**
+ * Whatever jobs run it, the slot stops only after ok, a quota stop, attempt 4, or when the next
+ * retry would start past the hour; and a job that makes no attempt inside the hour found the slot
+ * full or another attempt running.
+ */
+function checkSlotStops(sim: Sim) {
+	const last = [...sim.results.values()]
+		.flat()
+		.sort((a, b) => a.id - b.id)
+		.at(-1);
+	if (last) {
+		const stopped =
+			last.status === 'ok' ||
+			last.stoppedBy === 'quota' ||
+			last.attempt === 4 ||
+			last.finishedAt.getTime() + 15 * MINUTE >= slot.getTime() + HOUR;
+		assert(
+			stopped,
+			`the slot stops after attempt ${last.attempt} (${last.status}) with a retry left`
+		);
+	}
+	for (const job of sim.jobs) {
+		const since = job.startsAt - slot.getTime();
+		if (sim.results.get(job.name)!.length > 0 || since < 0 || since >= HOUR) continue;
+		const before = sim.spans.filter((span) => span.start <= job.startsAt);
+		const running = before.some((span) => span.end === null || span.end > job.startsAt);
+		assert(
+			running || before.length >= 4,
+			`${job.name} made no attempt at ${sinceSlot(since)}, though the slot had ${before.length} attempts and none ran`
+		);
+	}
 }
 
 /** Each attempt deletes every set expired when it finishes, and leaves every other set whole. */
@@ -372,7 +456,7 @@ describe('the attempts of a Scheduled Slot', () => {
 	}, 120_000);
 });
 
-const manualOffsets = [5 * MINUTE, 16 * MINUTE, 31 * MINUTE, 46 * MINUTE];
+const manualOffsets = [0, 100, 5 * MINUTE, 16 * MINUTE, 31 * MINUTE, 46 * MINUTE];
 
 describe('two jobs on one Scheduled Slot', () => {
 	// The timer's job is done by slot + 45 min at the latest, so a job at slot + 59 min runs after
@@ -393,53 +477,65 @@ describe('two jobs on one Scheduled Slot', () => {
 		expect(runs).toBeGreaterThan(20);
 	});
 
-	// Known finding, not fixed here: the timer's job and a manual `docker compose run --rm fetch`
-	// for the same slot each check the cap against the attempt count they read, and startRun
-	// numbers the attempt from the count it reads later. The slot then gets a fifth attempt.
-	// When the code is fixed this test fails: make it assert the rules hold, like the tests above.
-	it('can make a fifth attempt (known finding)', async () => {
-		const messages = new Set<string>();
-		const twoJobs = (check: (sim: Sim) => void) =>
-			explore(
-				async (choose) => {
-					const offset =
-						manualOffsets[
-							choose(manualOffsets.map((ms) => `a manual job starts at slot + ${ms / MINUTE} min`))
-						];
-					const sim = await run(
-						choose,
-						[
-							{ name: 'timer job', startsAt: at(0) },
-							{ name: 'manual job', startsAt: at(offset) }
-						],
-						() => [FORECAST, FAILED]
-					);
-					check(sim);
-				},
-				{ collect: true }
+	// #34: the timer's job and a manual `docker compose run --rm fetch` for the same slot: at the
+	// same instant, 100 ms in (between two requests of the timer's first attempt), or between its
+	// attempts, when it asks again for what the timer's attempts left.
+	it('keep every rule when a manual job overlaps the timer job', async () => {
+		let busy = 0;
+		let full = 0;
+		const { runs } = await explore(async (choose) => {
+			const offset =
+				manualOffsets[choose(manualOffsets.map((ms) => `a manual job starts at ${sinceSlot(ms)}`))];
+			const sim = await run(
+				choose,
+				[
+					{ name: 'timer job', startsAt: at(0) },
+					{ name: 'manual job', startsAt: at(offset) }
+				],
+				() => [FORECAST, FAILED]
 			);
-		const result = await twoJobs((sim) => {
-			try {
-				checkSlot(sim);
-			} catch (error) {
-				messages.add((error as Error).message.replace(/\d+ attempts/, 'N attempts'));
-				throw error;
-			}
-		});
-		const asking = await twoJobs((sim) => {
+			checkSlot(sim);
+			checkSlotStops(sim);
 			const late = sim.requests.find((r) => sim.results.get(r.job)![r.attempt - 1].attempt > 4);
-			if (late) throw new Error(`${late.job} asks WeatherAPI in the slot's attempt 5`);
+			assert(!late, `${late?.job} asks WeatherAPI in the slot's attempt 5`);
+			if (sim.logs.some((line) => line.endsWith('has not finished'))) busy++;
+			if (sim.logs.some((line) => line.endsWith('it had 4 attempts'))) full++;
 		});
-		const fixed = 'the finding is fixed: turn this test into one that the rules hold';
-		expect(result.failures, fixed).toBeGreaterThan(0);
-		expect(asking.failures, fixed).toBeGreaterThan(0);
 		console.info(
-			`two jobs: ${result.runs} paths, ${result.failures} break a rule; shortest:\n${describePath(result.shortest!.path, result.shortest!.error)}`
+			`two jobs at once: ${runs} paths, ${busy} with a job turned away by a running attempt, ${full} by a full slot`
 		);
-		console.info(
-			`shortest with requests:\n${describePath(asking.shortest!.path, asking.shortest!.error)}`
-		);
-		expect([...messages]).toEqual(['the slot has N attempts, more than 4']);
+		expect(runs).toBeGreaterThan(100);
+		expect(busy).toBeGreaterThan(0);
+		expect(full).toBeGreaterThan(0);
+	}, 120_000);
+});
+
+// #34: a job killed mid-attempt leaves a Fetch Run with no status. It holds the slot for 15 min
+// after it started, then counts as crashed, and it always counts toward the four attempts.
+const leaseOffsets = [15 * MINUTE - SECOND, 15 * MINUTE, 30 * MINUTE];
+
+describe('an unfinished attempt', () => {
+	it('holds the slot for 15 min, then counts as crashed', async () => {
+		const { runs } = await explore(async (choose) => {
+			const offset =
+				leaseOffsets[choose(leaseOffsets.map((ms) => `the job starts at ${sinceSlot(ms)}`))];
+			const sim = await run(
+				choose,
+				[{ name: 'job', startsAt: at(offset) }],
+				() => [FORECAST, FAILED],
+				{},
+				[0]
+			);
+			checkSlot(sim);
+			checkSlotStops(sim);
+			const attempted = sim.results.get('job')!.length > 0;
+			assert(
+				attempted || offset < 15 * MINUTE,
+				`the job at ${sinceSlot(offset)} made no attempt, though attempt 1 started 15 min or more before and never finished`
+			);
+		});
+		console.info(`a crashed attempt: ${runs} paths`);
+		expect(runs).toBeGreaterThan(10);
 	}, 120_000);
 });
 

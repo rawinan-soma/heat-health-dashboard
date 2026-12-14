@@ -4,6 +4,7 @@ import {
 	mayStartAttempt,
 	nextAttemptAt,
 	nextPointStep,
+	refuseAttempt,
 	requestDelayMs
 } from './policy.ts';
 import type { PointAnswer } from './weatherapi.ts';
@@ -121,5 +122,38 @@ describe('mayStartAttempt', () => {
 		expect(mayStartAttempt({ slot, attempt: 1, at: at(60) })).toBe(false);
 		expect(mayStartAttempt({ slot, attempt: 1, at: at(90) })).toBe(false);
 		expect(mayStartAttempt({ slot, attempt: 1, at: at(-1) })).toBe(false);
+	});
+});
+
+describe('refuseAttempt', () => {
+	const done = (attempt: number, minutes: number) => ({
+		attempt,
+		startedAt: at(minutes),
+		finished: true
+	});
+	const unfinished = (attempt: number, minutes: number) => ({
+		...done(attempt, minutes),
+		finished: false
+	});
+
+	it('lets the next attempt start when every earlier one finished', () => {
+		expect(refuseAttempt(slot, [], at(0))).toBeNull();
+		expect(refuseAttempt(slot, [done(1, 0), done(2, 15)], at(30))).toBeNull();
+	});
+
+	it('turns an attempt away while another started less than 15 minutes before and has not finished', () => {
+		expect(refuseAttempt(slot, [done(1, 0), unfinished(2, 15)], at(29.99))).toEqual({
+			refused: 'busy',
+			attempt: 2,
+			startedAt: at(15)
+		});
+		expect(refuseAttempt(slot, [done(1, 0), unfinished(2, 15)], at(30))).toBeNull();
+	});
+
+	it('counts an unfinished attempt toward the four, and refuses outside the hour', () => {
+		const four = [unfinished(1, 0), done(2, 15), done(3, 30), done(4, 45)];
+		expect(refuseAttempt(slot, four, at(50))).toEqual({ refused: 'no-attempt-left' });
+		expect(refuseAttempt(slot, [], at(60))).toEqual({ refused: 'outside-window' });
+		expect(refuseAttempt(slot, [], at(-1))).toEqual({ refused: 'outside-window' });
 	});
 });

@@ -46,8 +46,9 @@ export function latestForecastSet(db: Pick<Db, 'select'>, now: () => Date): Fore
 
 /**
  * True for a slot whose oldest fetch is at or after `instant`, for a query grouped by slot.
- * `fetched_at` holds whole seconds, and an aggregate loses drizzle's Date mapping.
+ * `fetched_at` holds whole seconds, so `instant` rounds up to a whole second: rounding down would
+ * count a fetch up to 999 ms before `instant` as after it. An aggregate loses drizzle's Date mapping.
  */
 export function setFetchedSince(instant: Date): SQL {
-	return sql`min(${forecastHour.fetchedAt}) >= ${Math.floor(instant.getTime() / 1000)}`;
+	return sql`min(${forecastHour.fetchedAt}) >= ${Math.ceil(instant.getTime() / 1000)}`;
 }

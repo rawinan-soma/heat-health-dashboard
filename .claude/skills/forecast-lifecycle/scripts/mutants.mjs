@@ -260,12 +260,28 @@ const mutants = [
 		expect: /AssertionError: .*now/
 	},
 	{
-		name: 'the cache counts the finished runs after computing',
+		name: 'the cache counts the finished runs after the read transaction',
 		file: dashboard,
-		find: '\t\tfinishedRuns: probe.finishedRuns,\n\t\ttoday',
-		replace: '\t\tfinishedRuns: finishedRunCount(db),\n\t\ttoday',
+		find: '\treturn db.transaction((tx) => {',
+		replace: '\tconst dashboard = db.transaction((tx) => {',
+		also: [
+			[
+				'\t\treturn dashboard;\n\t});\n}',
+				'\t\treturn dashboard;\n\t});\n\tcache.get(db)!.finishedRuns = finishedRunCount(db);\n\treturn dashboard;\n}'
+			]
+		],
 		check: readerWriter,
-		expect: /FAIL .*retry completes a partial set[\s\S]*which no committed state gives/
+		expect:
+			/FAIL .*page reading .*retry completes a partial set[\s\S]*which no committed state gives/
+	},
+	{
+		name: 'the cache counts the finished runs before the read transaction',
+		file: dashboard,
+		find: '\treturn db.transaction((tx) => {\n\t\tconst probe = {\n\t\t\tfinishedRuns: finishedRunCount(tx),',
+		replace:
+			'\tconst finishedRuns = finishedRunCount(db);\n\treturn db.transaction((tx) => {\n\t\tconst probe = {\n\t\t\tfinishedRuns,',
+		check: readerWriter,
+		expect: /runs statements outside its read transaction/
 	},
 	{
 		name: 'the National Heat Index averages rounded Province Heat Indexes',
@@ -354,9 +370,9 @@ const mutants = [
 	{
 		name: 'the page reads the dashboard in several statements',
 		file: dashboard,
-		find: 'const { forecastSet, dashboard } = db.transaction((tx) => {',
-		replace: 'const { forecastSet, dashboard } = [db].map((tx) => {',
-		also: [['\t});\n\tcache.set(db, {', '\t})[0];\n\tcache.set(db, {']],
+		find: '\treturn db.transaction((tx) => {',
+		replace: '\treturn [db].map((tx) => {',
+		also: [['\t\treturn dashboard;\n\t});\n}', '\t\treturn dashboard;\n\t})[0];\n}']],
 		check: readerWriter,
 		expect: /which no committed state gives/
 	},

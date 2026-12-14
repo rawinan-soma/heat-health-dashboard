@@ -285,6 +285,22 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
+		name: 'the dangerous-Province lists keep Province order instead of hottest first',
+		file: dashboard,
+		find: '.sort((a, b) => b.provinceHeatIndex - a.provinceHeatIndex)',
+		replace: '',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*provinceHeatIndex/
+	},
+	{
+		name: 'a Province at อันตรายมาก is listed at อันตราย too',
+		file: dashboard,
+		find: "danger: at('danger') }",
+		replace: "danger: [...at('extreme-danger'), ...at('danger')] }",
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*provinceHeatIndex/
+	},
+	{
 		name: '/health calls a set stale at exactly 13 h',
 		file: health,
 		find: 'now.getTime() - fetchedAt.getTime() > MAX_SET_AGE_MS',

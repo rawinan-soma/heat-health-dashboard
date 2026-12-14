@@ -60,6 +60,10 @@ export const riskLevels = [
 
 export type RiskLevel = (typeof riskLevels)[number]['level'];
 
+/** The Risk Levels the page lists Provinces for, highest first. */
+export const dangerLevels = ['extreme-danger', 'danger'] as const satisfies readonly RiskLevel[];
+export type DangerLevel = (typeof dangerLevels)[number];
+
 export function riskLevel(heatIndex: RoundedHeatIndex): RiskLevel | null {
 	return riskLevels.find((band) => heatIndex >= band.min)?.level ?? null;
 }

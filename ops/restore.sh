@@ -12,12 +12,14 @@ set -euo pipefail
 name=${1:?usage: ops/restore.sh <backup file name>}
 [[ $name =~ ^heat-health-[0-9]{8}T[0-9]{6}Z\.db$ ]] || { echo "not a backup file name: $name" >&2; exit 2; }
 cd "$(dirname "$(readlink -f "$0")")/.."
-if [[ -n $(docker compose ps -q web) ]]; then
+# `ps -a` and not `ps <service>`: only -a lists the one-off containers of `docker compose run fetch`
+# in every case.
+running=$(docker compose ps -a --format '{{.Service}} {{.State}}' | awk '$2 == "running" { print $1 }')
+if grep -qx web <<<"$running"; then
 	echo "refused: web is running; stop it with docker compose stop web" >&2
 	exit 3
 fi
-# `ps -q fetch` lists the one-off containers of `docker compose run fetch` too.
-if [[ -n $(docker compose ps -q fetch) ]]; then
+if grep -qx fetch <<<"$running"; then
 	echo "refused: a fetch is running; stop heat-health-fetch.timer and wait for the fetch to end" >&2
 	exit 3
 fi

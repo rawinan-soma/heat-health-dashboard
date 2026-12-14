@@ -1302,8 +1302,12 @@ async function backup(args: string[]) {
 	const hangAt = new Date('2026-12-13T11:01:00Z');
 	const hang = await fakeForContainers(() => ({ kind: 'hang' }), hangAt);
 	const hanging = collect(composeFetch(run, hang, hangAt, run.fetchForecastDays));
+	// `ps -a`, as ops/restore.sh: `ps fetch` misses the one-off container once web is stopped.
 	const fetchIds = () =>
-		compose(run, ['ps', '-q', 'fetch']).stdout.trim().split('\n').filter(Boolean);
+		compose(run, ['ps', '-a', '--format', '{{.Service}} {{.ID}} {{.State}}'])
+			.stdout.split('\n')
+			.filter((line) => /^fetch \S+ running$/.test(line))
+			.map((line) => line.split(' ')[1]);
 	const waitUntil = Date.now() + 60_000;
 	while (hang.requests.length === 0 && Date.now() < waitUntil) {
 		await new Promise((done) => setTimeout(done, 250));

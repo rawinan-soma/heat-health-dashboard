@@ -180,7 +180,7 @@ What this means in practice:
 - A manual run is useful only within the hour after 06:00 or 18:00, for example to fill a partial set after WeatherAPI recovers. Outside that hour it does nothing; the next slot fills the page.
 - A manual attempt counts toward the slot's four. If the timer's job is waiting between attempts and a manual run makes one, the timer's job finds fewer attempts left, or a complete set, and ends early.
 - An attempt holds the slot for at most 15 minutes from its start. If a job is killed mid-attempt, its attempt stays without a status. The slot is free again 15 minutes after that attempt started, and the killed attempt still counts toward the four.
-- The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 90 minutes, which a healthy job never reaches (it ends by about 72 minutes after the slot). On that timeout, or on `systemctl stop heat-health-fetch.service`, systemd kills the `docker compose` client, which alone would leave the container running; the unit's `ExecStopPost` then removes the container with `docker rm -f`. A manual run's container is not touched. To stop a manual run, press Ctrl-C and check `docker compose ps fetch`; remove a container it still lists with `docker rm -f <name>`.
+- The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 90 minutes, which a healthy job never reaches (it ends by about 72 minutes after the slot). On that timeout, or on `systemctl stop heat-health-fetch.service`, systemd kills the `docker compose` client, which alone would leave the container running; the unit's `ExecStopPost` then removes the container with `docker rm -f`. A manual run's container is not touched. To stop a manual run, press Ctrl-C and check `docker compose ps -a`; remove a `fetch` container it still lists as running with `docker rm -f <name>`.
 
 ## 4. Deploy and upgrade
 
@@ -218,7 +218,7 @@ To restore a backup into the running LXC, for example after a bad deploy or a da
 
 ```sh
 systemctl stop heat-health-fetch.timer heat-health-backup.timer
-docker compose ps fetch backup               # must list nothing; wait for a running fetch to end
+docker compose ps -a                         # no fetch or backup running; wait for one to end
 docker compose stop web
 docker compose rm -f web
 docker volume rm heat-health-dashboard_data   # deletes the live database; the backup is the copy

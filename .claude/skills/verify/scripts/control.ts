@@ -1121,42 +1121,73 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 
 	async trend({ page, run, out }) {
 		await page.goto('/');
-		const section = page.getByRole('region', { name: /แนวโน้ม 5 วันที่ผ่านมา/ });
-		const points = await section.locator('circle[data-date]').evaluateAll((nodes) =>
+		const section = page.getByRole('region', { name: /^แนวโน้ม/ });
+		const heading = (await section.getByRole('heading').innerText()).replace(/\s+/g, ' ').trim();
+		const markers = await section.locator('circle[data-source]').evaluateAll((nodes) =>
 			nodes.map((n) => ({
 				date: n.getAttribute('data-date'),
 				value: n.getAttribute('data-value'),
-				level: n.getAttribute('data-level')
+				level: n.getAttribute('data-level'),
+				source: n.getAttribute('data-source')
 			}))
 		);
+		const points = markers.filter((m) => m.source === 'trend');
+		const outlookPoints = markers.filter((m) => m.source === 'outlook');
 		// SVG text has no innerText.
-		const svgText = async (selector: string) =>
-			(await section.locator(selector).allTextContents()).map((t) => t.trim());
-		const labels = await svgText('text.day');
-		const values = await svgText('text.value');
-		const dates = await section
-			.locator('tbody tr')
-			.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-date')));
-		const shown = dates.map((date) => {
+		const days = await section.locator('text.day').evaluateAll((nodes) =>
+			nodes.map((n) => ({
+				date: n.getAttribute('data-date')!,
+				source: n.classList.contains('outlook') ? 'outlook' : 'trend',
+				label: n.textContent!.trim(),
+				value: n.nextElementSibling!.textContent!.trim()
+			}))
+		);
+		const labels = days.map((day) => day.label);
+		const trendDays = days.filter((day) => day.source === 'trend');
+		const outlookDays = days.filter((day) => day.source === 'outlook');
+		const shown = trendDays.map(({ date }) => {
 			const point = points.find((p) => p.date === date);
 			return `${date} ${point?.value ?? '-'}`;
 		});
+		const outlook = outlookDays.map(({ date }) => {
+			const point = outlookPoints.find((p) => p.date === date);
+			return `${date} ${point?.value ?? '-'}`;
+		});
+		const cards = [
+			(await page.locator('[data-card="heat-index"] .value').innerText()).trim(),
+			...(await page.locator('.forecast li .value').allInnerTexts()).map((t) => t.trim())
+		].map((text) => text.replace(' °C', ''));
 		const table = (await section.locator('tbody tr').allInnerTexts()).map((t) =>
 			t.replace(/\s+/g, ' ').trim()
 		);
-		const lines = await section.locator('path.line').count();
+		const lines = await section.locator('path[data-source="trend"]').count();
+		const dashedLines = await section.locator('path[data-source="outlook"]').count();
+		const today = await section.locator('rect.today').getAttribute('data-date');
+		const legend = (await section.getByRole('listitem').allInnerTexts()).map((t) => t.trim());
 		const expected = scenarios[run.scenario].pinned?.trend;
 		const mismatches: string[] = [];
 		if (expected && JSON.stringify(shown) !== JSON.stringify(expected)) {
 			mismatches.push(`trend ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
 		}
-		values.forEach((value, i) => {
-			const point = points.find((p) => p.date === dates[i]);
+		days.forEach(({ date, value }) => {
+			const point = markers.find((p) => p.date === date);
 			if (value !== (point?.value ?? '—')) {
-				mismatches.push(`${dates[i]} labelled ${value}, marker ${point?.value ?? 'none'}`);
+				mismatches.push(`${date} labelled ${value}, marker ${point?.value ?? 'none'}`);
 			}
 		});
-		if (labels.length !== 5) mismatches.push(`${labels.length} day labels, expected 5`);
+		outlookDays.forEach(({ date, value }, i) => {
+			if (value !== cards[i]) mismatches.push(`outlook ${date} ${value}, card ${cards[i]}`);
+		});
+		if (outlookDays[0]?.date !== today) mismatches.push(`today highlight on ${today}`);
+		if (dashedLines !== (outlookPoints.length ? 1 : 0)) {
+			mismatches.push(`${dashedLines} dashed lines for ${outlookPoints.length} Outlook markers`);
+		}
+		if (trendDays.length !== 5) mismatches.push(`${trendDays.length} trend days, expected 5`);
+		if (
+			heading !== `แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ ${outlookDays.length} วัน ดัชนีความร้อนเฉลี่ยทั้งประเทศ`
+		) {
+			mismatches.push(`heading ${heading}`);
+		}
 		await section.screenshot({ path: join(out, 'trend.png') });
 		writeFileSync(join(out, 'trend.aria.yml'), await section.ariaSnapshot());
 		return {
@@ -1164,11 +1195,15 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			pinned: Boolean(expected),
 			points: points.length,
 			lines,
+			outlookPoints: outlookPoints.length,
+			dashedLines,
+			today,
 			shown,
+			outlook,
 			labels,
+			legend,
 			table,
-			mismatches,
-			detail: { points, values }
+			mismatches
 		};
 	},
 

@@ -4,6 +4,162 @@
 
 ## Unreleased
 
+### 2026-12-15 · [#57](https://github.com/rawinan-soma/heat-health-dashboard/pull/57) · ไม่มี ticket: มาจากการรีวิวของเจ้าของใน #54 / no ticket: from the owner's review of #54
+
+**ภาษาไทย**
+
+Changed
+
+- การ์ดพยากรณ์วันมะรืนแสดงแค่วันที่ เช่น "15 ธ.ค." แทน "มะรืนนี้ 15 ธ.ค." ตามที่เจ้าของขอในการรีวิว #54
+- ถ้าตั้ง `FORECAST_DAYS=3` การ์ดวันที่สามก็แสดงแค่วันที่ เช่น "16 ธ.ค." แทน "อีก 3 วัน 16 ธ.ค." การ์ดทุกใบหลังพรุ่งนี้จึงอ่านแบบเดียวกัน
+- การ์ด "วันนี้" และ "พรุ่งนี้ 14 ธ.ค." เหมือนเดิม
+- ภาพ dashboard ที่ดาวน์โหลดได้เปลี่ยนตามหน้าเว็บ เพราะใช้การ์ดชุดเดียวกัน
+
+**English**
+
+Changed
+
+- The forecast card for the day after tomorrow now shows the date alone, such as "15 ธ.ค.", instead of "มะรืนนี้ 15 ธ.ค." (the day after tomorrow). The owner asked for this in the review of #54.
+- With `FORECAST_DAYS=3`, the third card also shows the date alone, such as "16 ธ.ค.", instead of "อีก 3 วัน 16 ธ.ค." (in 3 days). Every card after tomorrow now reads the same way.
+- The "วันนี้" (today) and "พรุ่งนี้ 14 ธ.ค." (tomorrow) cards are unchanged.
+- The downloadable dashboard image changes with the page, because it uses the same cards.
+
+### 2026-12-15 · [#56](https://github.com/rawinan-soma/heat-health-dashboard/pull/56) · ปิด / closes #51 (ส่วนหนึ่งของ / part of #48)
+
+**ภาษาไทย**
+
+Changed
+
+- เมื่อภาพยังไม่ตรงกับข้อมูลรอบล่าสุด หรือข้อมูลพยากรณ์ในภาพหมดอายุแล้ว มุมขวาบนจะแสดงปุ่ม "ภาพยังไม่พร้อม" ที่กดไม่ได้ ในตำแหน่งเดิม แทนการซ่อนปุ่มแบบใน #53 ผู้ใช้จึงรู้ว่าภาพจะมา ไม่ใช่ว่าปุ่มหายไป
+- บนจอแคบ (กว้างไม่เกิน 760 px) ปุ่มนี้เหลือแค่ไอคอน และโปรแกรมอ่านหน้าจออ่านว่า "ภาพยังไม่พร้อม" ลิงก์ดาวน์โหลดยังตอบว่าไม่พบ (404) เหมือนเดิม
+- ถ้าไฟล์ข้อมูลกำกับภาพเสียหรืออ่านไม่ได้ ตอนนี้หน้าเว็บแสดงปุ่ม "ภาพยังไม่พร้อม" แทนการซ่อนปุ่ม หน้าเว็บยังไม่พัง
+- server ที่ไม่ได้ตั้ง `DASHBOARD_IMAGE_DIR` ไม่สร้างภาพ และไม่แสดงปุ่มใดเลย เหมือนเดิม
+- ผู้ดูแลระบบ: งานสร้างภาพเริ่มทุกรอบด้วยการลบภาพที่ข้อมูลพยากรณ์หมดอายุแล้ว แม้รอบนั้นจะล้มเหลวภายหลัง จึงไม่มีภาพที่มีค่าพยากรณ์เก่ากว่ากำหนดค้างให้ดาวน์โหลด
+- ผู้ดูแลระบบ: ถ้าหน้าเว็บไม่มีข้อมูลพยากรณ์ให้แสดง งานจะไม่สร้างภาพ ลบภาพเก่าทิ้ง และจบแบบสำเร็จ (exit 0)
+- ผู้ดูแลระบบ: ถ้าการสร้างภาพล้มเหลว งานจบด้วย exit 1 และเก็บภาพเดิมไว้ถ้ายังไม่หมดอายุ (ปุ่มจะขึ้น "ภาพยังไม่พร้อม" เพราะภาพไม่ตรงกับรอบล่าสุด)
+- ผู้ดูแลระบบ: งานลบไฟล์ `.tmp` ที่ค้างจากการสร้างภาพที่หยุดกลางทางทุกครั้งที่ล้างโฟลเดอร์ งานลบเฉพาะไฟล์ที่ตัวเองเขียนในโฟลเดอร์ภาพ
+
+**English**
+
+Changed
+
+- When the image does not match the latest data fetch, or its forecast data has expired, the top right now shows a disabled "ภาพยังไม่พร้อม" (image not ready) button in the same place. Before, #53 hid the button. People can now see the image is coming, not that the button is gone.
+- On a narrow screen (760 px wide or less) this button shows only its icon, and screen readers read "ภาพยังไม่พร้อม". The download link still answers "not found" (404).
+- If the image's details file is broken or unreadable, the page now shows the "ภาพยังไม่พร้อม" button instead of hiding the button. The page still works.
+- A server without `DASHBOARD_IMAGE_DIR` makes no image and shows no button at all, as before.
+- For operators: each run of the image job starts by removing an image whose forecast data has expired, even if the run then fails. So no image with out-of-date forecast values stays downloadable.
+- For operators: when the page has no forecast data to show, the job makes no image, removes the old one, and ends successfully (exit 0).
+- For operators: when making the image fails, the job ends with exit 1 and keeps the old image if it has not expired. The button then shows "ภาพยังไม่พร้อม", because that image does not match the latest fetch.
+- For operators: every cleanup also removes `.tmp` files left by an image run that stopped halfway. The job removes only files it writes in the image folder.
+
+### 2026-12-15 · [#55](https://github.com/rawinan-soma/heat-health-dashboard/pull/55) · ปิด / closes #52 (ส่วนหนึ่งของ / part of #48)
+
+**ภาษาไทย**
+
+Added
+
+- บน server จริง ภาพ dashboard สร้างเองหลังการดึงข้อมูลทุกรอบ ไม่ว่ารอบนั้นสำเร็จหรือล้มเหลว ไม่ต้องสั่งด้วยมือ เมื่อ deploy แล้ว ปุ่ม "บันทึกเป็นภาพ" จึงขึ้นบน production ได้
+- งานสร้างภาพมี container image ของตัวเอง ซึ่งมี Chromium อยู่ข้างใน image ของเว็บจึงยังไม่มี Chromium และขนาดแทบไม่เปลี่ยน
+- งานสร้างภาพทำทีละรอบเสมอ ไม่ทับกัน และถ้าเกิน 5 นาทีระบบจะหยุดงานนั้น
+- ถ้าสร้างภาพไม่สำเร็จ เว็บยังทำงานปกติ ปุ่มแค่บอกว่าภาพยังไม่พร้อม
+
+Changed
+
+- tag ของ image ตั้งที่เดียว คือ `IMAGE_TAG` ใน `.env` ทั้ง image ของเว็บและของงานสร้างภาพใช้ tag นี้ ไม่ต้องแก้ `compose.yaml` อีกแล้ว
+
+สิ่งที่ผู้ดูแลระบบต้องทำตอน deploy ครั้งถัดไป (ขั้นตอนเต็มอยู่ใน runbook):
+
+- ตั้ง `IMAGE_TAG` และ `SITE_URL` ใน `.env` ถ้า `SITE_URL` ว่าง จะไม่มีภาพ
+- คัดลอก unit ของ systemd ชุดใหม่ แล้วรัน `systemctl daemon-reload` ไม่ต้อง enable unit ของงานสร้างภาพ เพราะ unit ของการดึงข้อมูลเป็นตัวสั่งให้ทำงาน
+- หลัง CI publish ครั้งแรก เจ้าของ repo ต้องเปิด package ใหม่ `heat-health-dashboard/dashboard-image` บน GitHub ให้เป็น Public ไม่อย่างนั้น `docker compose pull` จะล้มเหลว
+- ถ้าสั่งดึงข้อมูลด้วยมือ ให้สั่งสร้างภาพต่อด้วย `systemctl start heat-health-dashboard-image.service`
+
+**English**
+
+Added
+
+- On the live server, the dashboard image is now made on its own after every data fetch, whether the fetch succeeded or failed. Nobody runs it by hand. Once deployed, the "บันทึกเป็นภาพ" (save as image) button can appear in production.
+- The image job has its own container image, which holds Chromium. The web image stays without Chromium, and its size barely changes.
+- Only one image job runs at a time, so runs never overlap. The system stops a job that takes longer than 5 minutes.
+- If the image job fails, the site keeps working. The button only shows that the image is not ready.
+
+Changed
+
+- The image tag is set in one place: `IMAGE_TAG` in `.env`. The web image and the image job's image both use it. You no longer edit `compose.yaml`.
+
+What the operator must do on the next deploy (the runbook has the full steps):
+
+- Set `IMAGE_TAG` and `SITE_URL` in `.env`. While `SITE_URL` is empty, no image is made.
+- Copy the new systemd units and run `systemctl daemon-reload`. Do not enable the image job's unit: the fetch unit starts it.
+- After CI publishes for the first time, the repository owner must make the new `heat-health-dashboard/dashboard-image` package Public on GitHub. Until then `docker compose pull` fails.
+- After a fetch you start by hand, make the image with `systemctl start heat-health-dashboard-image.service`.
+
+### 2026-12-15 · [#53](https://github.com/rawinan-soma/heat-health-dashboard/pull/53) · ปิด / closes #50 (ส่วนหนึ่งของ / part of #48)
+
+**ภาษาไทย**
+
+Added
+
+- เจ้าหน้าที่บันทึกหน้า dashboard เป็นภาพ JPG ได้ จากปุ่ม "บันทึกเป็นภาพ (ข้อมูล HH:MM น.)" ที่มุมขวาบน ภาพหน้าตาเหมือนกันไม่ว่าใครกดหรือใช้อุปกรณ์อะไร จึงนำไปโพสต์ต่อได้
+- ภาพสร้างไว้ล่วงหน้าโดยงานแยกต่างหากหลังการดึงข้อมูลแต่ละรอบ ไม่ได้สร้างตอนกดปุ่ม ภาพใช้ layout จอใหญ่กว้าง 1280 px เสมอ และมีบรรทัด "ข้อมูล ณ …" กับที่อยู่ของเว็บ
+- ไฟล์ที่ได้ชื่อตามเวลาไทยของรอบข้อมูล เช่น `heat-health-2026-12-13-0600.jpg`
+- บนจอแคบ ปุ่มเหลือแค่ไอคอน แต่โปรแกรมอ่านหน้าจอยังอ่านชื่อเต็ม
+- ปุ่มแสดงเฉพาะเมื่อภาพตรงกับข้อมูลรอบล่าสุด และข้อมูลพยากรณ์ในภาพยังไม่หมดอายุ ถ้าไม่ตรง ปุ่มจะซ่อน และลิงก์ดาวน์โหลดตอบว่าไม่พบ (404) จึงไม่มีใครได้ภาพเก่า
+- ในภาพไม่มีข้อความ "แตะชื่อจังหวัดเพื่อดูบนแผนที่…" เพราะภาพแตะไม่ได้ หน้าเว็บยังมีข้อความนี้เหมือนเดิม
+- ผู้ดูแลระบบ: ตั้ง `DASHBOARD_IMAGE_DIR` เพื่อให้เว็บอ่านภาพ และ `SITE_URL` เพื่อพิมพ์ที่อยู่เว็บในภาพ ถ้าไฟล์ภาพหรือข้อมูลกำกับเสียหรืออ่านไม่ได้ ปุ่มจะซ่อน หน้าเว็บไม่พัง
+
+Changed
+
+- layout ของหน้าเว็บอิงความกว้างของพื้นที่หน้าแทนความกว้างจอ บนคอมพิวเตอร์ที่มีแถบเลื่อน layout จึงเปลี่ยนที่หน้าต่างกว้างกว่าเดิมราว 15 px
+
+ยังไม่มี: บน server จริงยังไม่มีอะไรสั่งให้งานสร้างภาพทำงาน จนกว่า #52 จะเพิ่ม service และ systemd ระหว่างนี้ปุ่มจะไม่ขึ้นบน production
+
+**English**
+
+Added
+
+- Staff can save the dashboard as a JPG image with the "บันทึกเป็นภาพ (ข้อมูล HH:MM น.)" (save as image) button at the top right. The image looks the same whoever presses the button and on any device, so it is safe to post.
+- A separate job makes the image ahead of time after each data fetch, not when someone presses the button. The image always uses the 1280 px wide-screen layout and adds a "ข้อมูล ณ …" (data as of) line and the site's address.
+- The file is named by the Thai time of its data slot, for example `heat-health-2026-12-13-0600.jpg`.
+- On a narrow screen the button shows only its icon, and screen readers still read its full name.
+- The button shows only while the image matches the latest data fetch and its forecast data has not expired. Otherwise the button is hidden and the download link answers "not found" (404), so nobody gets an outdated image.
+- The image leaves out the "แตะชื่อจังหวัดเพื่อดูบนแผนที่…" (tap a province to see it on the map) hint, because nothing in an image can be tapped. The web page keeps the hint.
+- For operators: set `DASHBOARD_IMAGE_DIR` so the site can read the image, and `SITE_URL` to print the site's address in the image. If the image or its details file is broken or unreadable, the button is hidden and the page still works.
+
+Changed
+
+- The page layout now follows the width of the page area instead of the screen. On a computer with a visible scrollbar, the layout now changes at a window about 15 px wider than before.
+
+Not yet: nothing starts the image job on the live server until #52 adds its service and systemd setup. Until then the button does not appear in production.
+
+### 2026-12-14 · [#49](https://github.com/rawinan-soma/heat-health-dashboard/pull/49) · ปิด / closes #45 (ส่วนหนึ่งของ / part of #47)
+
+**ภาษาไทย**
+
+Added
+
+- กราฟแนวโน้มระดับประเทศแสดง 8 วันต่อกัน: ค่าย้อนหลัง 5 วัน ตามด้วยค่าคาดการณ์ของวันนี้ พรุ่งนี้ และมะรืนนี้ ผู้ใช้จึงเห็นในกราฟเดียวว่าความร้อนกำลังขึ้นหรือลง
+- ค่าย้อนหลังเป็นเส้นทึบและจุดทึบเหมือนเดิม ค่าคาดการณ์เป็นเส้นไข่ปลา จุดเป็นวงกลมกลวงขอบสีตามระดับความเสี่ยง และป้ายวันสีเทา
+- คอลัมน์ของวันนี้มีแถบเน้นและป้าย "วันนี้" ใต้กราฟมีคำอธิบายเส้น: เส้นทึบคือ "ข้อมูลย้อนหลัง" เส้นไข่ปลาคือ "ค่าคาดการณ์"
+- หัวการ์ดเปลี่ยนเป็น "แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ 3 วัน" และใต้หัวเขียนว่า "ดัชนีความร้อนเฉลี่ยทั้งประเทศ"
+- ค่าคาดการณ์บนกราฟเป็นค่าเดียวกับการ์ดวันนี้และการ์ดการคาดการณ์เสมอ ค่าคาดการณ์ไม่เคยถูกใช้แทนค่าของวันที่ผ่านมา
+- เส้นไข่ปลาต่อจากเส้นทึบเฉพาะเมื่อเมื่อวานมีค่า ถ้าเมื่อวานไม่มีค่า เส้นไข่ปลาเริ่มที่วันนี้ เส้นคาดการณ์จึงไม่ลากผ่านวันที่ผ่านมาแล้ว
+- เมื่อข้อมูลพยากรณ์หมดอายุหรือไม่มี กราฟยังแสดงครบ 8 วัน แต่ 3 วันคาดการณ์ขึ้น "—" ไม่มีจุดและไม่มีเส้นไข่ปลา
+- ตารางสำหรับโปรแกรมอ่านหน้าจอยังเหมือนเดิม จะเพิ่มค่าคาดการณ์ใน #46
+
+**English**
+
+Added
+
+- The national trend chart shows 8 days in a row: the past 5 days, then the forecast for today, tomorrow and the day after. People can see in one chart whether the heat is rising or falling.
+- Past days keep the solid line and filled points. Forecast days have a dashed line, hollow points ringed in the colour of their Risk Level, and grey day labels.
+- Today's column is shaded and labelled "วันนี้". A legend under the chart names the solid line "ข้อมูลย้อนหลัง" (past data) and the dashed line "ค่าคาดการณ์" (forecast).
+- The card heading now reads "แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ 3 วัน" (past 5 days and 3-day forecast), with "ดัชนีความร้อนเฉลี่ยทั้งประเทศ" (national average heat index) under it.
+- The forecast values on the chart always match today's card and the forecast cards. A forecast value never stands in for a past day.
+- The dashed line joins the solid line only when yesterday has a value. Otherwise it starts at today, so the forecast line never crosses a past day.
+- When the forecast data has expired or is missing, the chart still shows all 8 days, but the 3 forecast days show "—", with no points and no dashed line.
+- The screen-reader table is unchanged. #46 adds the forecast to it.
+
 ## heat-health-dashboard เวอร์ชัน 1.0.0 / version 1.0.0 · 2026-12-14 · [#44](https://github.com/rawinan-soma/heat-health-dashboard/pull/44) · ปิด / closes #14
 
 **ภาษาไทย**

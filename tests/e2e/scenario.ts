@@ -40,9 +40,9 @@ export const expectedNational = {
 	fetchedAt: '13 ธ.ค. 2569 06:01 น.',
 	today: { maxTemp: '32.7', heatIndex: '37.8', label: 'เตือนภัย' },
 	days: [
-		{ name: 'พรุ่งนี้', date: '14 ธ.ค.', heatIndex: '38.1', label: 'เตือนภัย' },
-		{ name: 'มะรืนนี้', date: '15 ธ.ค.', heatIndex: '36.6', label: 'เตือนภัย' },
-		{ name: 'อีก 3 วัน', date: '16 ธ.ค.', heatIndex: '36.4', label: 'เตือนภัย' }
+		{ heading: 'พรุ่งนี้ 14 ธ.ค.', heatIndex: '38.1', label: 'เตือนภัย' },
+		{ heading: '15 ธ.ค.', heatIndex: '36.6', label: 'เตือนภัย' },
+		{ heading: '16 ธ.ค.', heatIndex: '36.4', label: 'เตือนภัย' }
 	]
 };
 
@@ -53,8 +53,8 @@ export const expectedNational = {
 export function expectedForecastCards(shown: number, fetched: number): string[] {
 	return expectedNational.days
 		.slice(0, shown)
-		.map(({ name, date, heatIndex, label }, index) =>
-			index < fetched ? `${name} ${date} ${heatIndex} °C ${label}` : `${name} ${date} — ไม่มีข้อมูล`
+		.map(({ heading, heatIndex, label }, index) =>
+			index < fetched ? `${heading} ${heatIndex} °C ${label}` : `${heading} — ไม่มีข้อมูล`
 		);
 }
 

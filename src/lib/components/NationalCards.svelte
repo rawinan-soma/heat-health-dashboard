@@ -67,7 +67,7 @@
 		color: var(--color-muted);
 		font-size: 0.875rem;
 	}
-	@media (max-width: 400px) {
+	@container page (max-width: 400px) {
 		.cards :global(.card) {
 			flex-direction: column;
 			gap: 0.25rem;

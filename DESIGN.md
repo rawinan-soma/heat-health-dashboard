@@ -14,21 +14,21 @@ The page is light only: there is no dark mode.
 
 The theme is the daisyUI 5 theme `heat` in `src/app.css`, on Tailwind v4. daisyUI's classes carry the prefix `d-`, so they never clash with the page's own class names.
 
-| Token                     | Value     | Use                                                                                                    |
-| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------ |
-| `--color-primary`         | `#1e3f73` | น้ำเงินกรมท่า: section title bands, the table header, the page title, focus rings, the pinned Province    |
-| `--color-primary-content` | `#ffffff` | Text on the primary colour (10.43:1)                                                                   |
-| `--color-secondary`       | `#e8edf5` | The data-time pill and a pinned name in the list, with primary text (8.87:1)                           |
-| `--color-base-100`        | `#ffffff` | Cards                                                                                                  |
-| `--color-base-200`        | `#f2f4f7` | Page background                                                                                        |
-| `--color-base-300`        | `#dde1e6` | Borders of buttons and the tooltip                                                                     |
-| `--color-line`            | `#dde1e6` | Card borders and chart grid lines                                                                      |
-| `--color-banner-line`     | `#f2d27a` | The line under the fetch-failed bar                                                                    |
-| `--color-base-content`    | `#1a1d21` | Text                                                                                                   |
-| `--color-muted`           | `#555d66` | Secondary text: 6.68:1 on white, 6.06:1 on the page background, at least 5.53:1 on every level tint    |
-| `--color-warning`         | `#fff4d6` | Background of the fetch-failed bar, with text `#1a1d21` (15.43:1)                                      |
-| `--color-error`           | `#b3261e` | The emergency line "กรณีฉุกเฉิน โทร 1669" on the page background (5.93:1). A red no Risk Level uses       |
-| `--color-success`         | `#2e7d32` | Not used on the page. Kept apart from the เฝ้าระวัง green so a daisyUI success class cannot show a level |
+| Token                     | Value     | Use                                                                                                          |
+| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| `--color-primary`         | `#1e3f73` | น้ำเงินกรมท่า: section title bands, the table header, the page title, focus rings, the pinned Province          |
+| `--color-primary-content` | `#ffffff` | Text on the primary colour (10.43:1)                                                                         |
+| `--color-secondary`       | `#e8edf5` | The data-time pill, a pinned name in the list and the trend chart's today column, with primary text (8.87:1) |
+| `--color-base-100`        | `#ffffff` | Cards                                                                                                        |
+| `--color-base-200`        | `#f2f4f7` | Page background                                                                                              |
+| `--color-base-300`        | `#dde1e6` | Borders of buttons and the tooltip                                                                           |
+| `--color-line`            | `#dde1e6` | Card borders and chart grid lines                                                                            |
+| `--color-banner-line`     | `#f2d27a` | The line under the fetch-failed bar                                                                          |
+| `--color-base-content`    | `#1a1d21` | Text                                                                                                         |
+| `--color-muted`           | `#555d66` | Secondary text: 6.68:1 on white, 6.06:1 on the page background, at least 5.53:1 on every level tint          |
+| `--color-warning`         | `#fff4d6` | Background of the fetch-failed bar, with text `#1a1d21` (15.43:1)                                            |
+| `--color-error`           | `#b3261e` | The emergency line "กรณีฉุกเฉิน โทร 1669" on the page background (5.93:1). A red no Risk Level uses             |
+| `--color-success`         | `#2e7d32` | Not used on the page. Kept apart from the เฝ้าระวัง green so a daisyUI success class cannot show a level       |
 
 ### Risk Level colours
 
@@ -56,7 +56,7 @@ The advice table's faces fill a circle with the level's colour and draw the face
 
 ## Layout
 
-The source order is the phone's reading order. The grid in `src/routes/+page.svelte` places the parts on wider screens. The breakpoints are in `src/lib/breakpoints.ts`. CSS media queries cannot read it, so `+page.svelte`, `ProvinceMap.svelte` and `AdviceTable.svelte` repeat 760, 761 and 1024.
+The source order is the phone's reading order. The grid in `src/lib/components/DashboardPage.svelte` places the parts on wider screens. The breakpoints are in `src/lib/breakpoints.ts` and apply to the width of that component's `page` container: on `/` the width the page has, which is the viewport's less a classic scrollbar where the browser shows one (about 15 px on desktop Windows and Linux; phones and macOS overlay theirs), and a fixed 1280 px on the Dashboard Image's page `/dashboard-image`. CSS container queries cannot read it, so `DashboardPage.svelte`, `ProvinceMap.svelte`, `AdviceTable.svelte` and `+page.svelte` repeat 760, 761 and 1024.
 
 - **Phone (up to 760 px)**: one column. Title and data time, the two national cards side by side, the map with the legend under it at every phone width, the forecast, the dangerous-Province lists, the trend, the advice as one card per level, then the footer.
 - **Tablet (761–1023 px)**: two columns. The cards on top, the map beside the forecast and the trend (the legend beside the map when the card has room, otherwise under it), then the lists, the advice table and the footer.
@@ -69,4 +69,4 @@ The source order is the phone's reading order. The grid in `src/routes/+page.sve
 
 - The advice is the Department of Health's text from the mockup, word for word (`src/lib/advice.ts`), lowest level first.
 - The footer has the lines of #14 and nothing else: no links, no "แหล่งข้อมูลอุตุนิยมวิทยา" line. "กรณีฉุกเฉิน โทร 1669" is text, not a button or a `tel:` link, and it is not fixed to the screen. `app.html` turns off telephone-number detection so that iOS does not make it a link.
-- No label "ค่าคาดการณ์" on the cards or the map, and no section on how the values are calculated.
+- No label "ค่าคาดการณ์" on the cards or the map (the trend chart's legend names its dashed Outlook line "ค่าคาดการณ์", as #45 requires), and no section on how the values are calculated.

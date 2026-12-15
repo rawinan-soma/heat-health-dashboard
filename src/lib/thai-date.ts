@@ -39,9 +39,7 @@ export function thaiDateTime(instant: Date): string {
 	return `${thaiShortDate(date)} ${Number(parts.year) + 543} ${parts.hour}:${parts.minute} น.`;
 }
 
-/** What a forecast card calls the day `offset` days after today. */
-export function forecastDayName(offset: number): string {
-	if (offset === 1) return 'พรุ่งนี้';
-	if (offset === 2) return 'มะรืนนี้';
-	return `อีก ${offset} วัน`;
+/** A forecast card's heading for `date`, `offset` days after today: tomorrow by name, later days by date alone. */
+export function forecastDayLabel(offset: number, date: string): string {
+	return offset === 1 ? `พรุ่งนี้ ${thaiShortDate(date)}` : thaiShortDate(date);
 }

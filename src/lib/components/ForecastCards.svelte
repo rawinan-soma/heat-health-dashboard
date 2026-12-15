@@ -2,7 +2,7 @@
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import { celsius } from '../map-level.ts';
 	import type { NationalDay } from '../server/dashboard.ts';
-	import { forecastDayName, thaiShortDate } from '../thai-date.ts';
+	import { forecastDayLabel } from '../thai-date.ts';
 	import Card from './Card.svelte';
 	import LevelBadge from './LevelBadge.svelte';
 
@@ -19,7 +19,7 @@
 	<ol>
 		{#each forecast as day, index (day.date)}
 			<li class="day" data-date={day.date}>
-				<span class="name">{forecastDayName(index + 1)} {thaiShortDate(day.date)}</span>
+				<span class="name">{forecastDayLabel(index + 1, day.date)}</span>
 				<span class="value">
 					{day.reading ? celsius(day.reading.nationalHeatIndex) : '—'}
 				</span>

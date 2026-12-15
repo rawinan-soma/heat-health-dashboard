@@ -57,7 +57,7 @@ test.describe('with FORECAST_DAYS=3 on a set fetched for two', () => {
 		const levelLabel = /^(อันตรายมาก|อันตราย|เตือนภัย|เฝ้าระวัง|ปกติ|ไม่มีข้อมูล)$/;
 		const badges = page
 			.getByRole('region', { name: 'ภาพรวมทั้งประเทศวันนี้' })
-			.or(page.getByRole('region', { name: /การคาดการณ์/ }))
+			.or(page.getByRole('region', { name: /^การคาดการณ์/ }))
 			.getByText(levelLabel);
 		await expect(badges).toHaveCount(4);
 	});

@@ -162,7 +162,7 @@
 	.map {
 		margin: 0;
 	}
-	@media (min-width: 761px) {
+	@container page (min-width: 761px) {
 		@container (min-width: 22rem) {
 			.map {
 				display: flex;

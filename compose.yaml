@@ -1,16 +1,20 @@
 # The production Compose project, after rawinan-soma/as-dashboard. On the LXC: copy .env.example to
 # .env, fill in its production section, `chmod 600 .env` (it holds the WeatherAPI key and the tunnel
-# token), write the image tag below, then run `docker compose pull && docker compose up -d`.
+# token), set IMAGE_TAG in it, then run `docker compose pull && docker compose up -d`.
 # Nothing is built on the server. Every step, with backup, restore and upgrade: docs/runbook.md.
 #
-# One image, three services:
+# The app image serves three services:
 # - web serves the page and /health and runs all the time. It publishes no port: cloudflared
 #   reaches it as http://web:3000, the service URL of the tunnel's public hostname on Cloudflare.
 # - fetch runs one fetch job and exits. The systemd timer in ops/systemd starts it at 06:00 and
 #   18:00 Asia/Bangkok with `docker compose run --rm fetch`; `up` never starts it.
 # - backup runs the sqlite3 shell for ops/backup.sh and ops/restore.sh; `up` never starts it either.
+# The job image, with Chromium, serves one more:
+# - dashboard-image makes the Dashboard Image from web's render page and exits (ADR 0005). systemd
+#   starts it when each fetch job ends; `up` never starts it.
 # web and fetch apply any new migration when they start. SQLite lives in the `data` volume, and the
 # nightly backups in the `backups` volume, both inside the LXC, so the vzdump snapshot holds them.
+# The Dashboard Image lives in the `images` volume, which web only reads.
 #
 # Never paste the output of `docker compose config` anywhere: it prints the WeatherAPI key and the
 # tunnel token from .env. Check the file with `docker compose config --quiet`.
@@ -22,11 +26,12 @@ x-logging: &logging
     max-size: 10m
     max-file: '5'
 
-# CI publishes one image per green commit on main as
-# ghcr.io/rawinan-soma/heat-health-dashboard:sha-<first 7 characters of the commit>. sha-0000000 is
-# a placeholder that matches no image: write a published tag here before `docker compose pull`.
+# CI publishes two images per green commit on main, with one tag:
+# ghcr.io/rawinan-soma/heat-health-dashboard:sha-<first 7 characters of the commit> and
+# ghcr.io/rawinan-soma/heat-health-dashboard/dashboard-image with the same tag. Both images take
+# that tag from IMAGE_TAG in .env; sha-0000000, used while it is unset, matches no image.
 x-app: &app
-  image: ghcr.io/rawinan-soma/heat-health-dashboard:sha-0000000
+  image: ghcr.io/rawinan-soma/heat-health-dashboard:${IMAGE_TAG:-sha-0000000}
   logging: *logging
 
 services:
@@ -35,8 +40,17 @@ services:
     environment:
       # Forecast days after today. The page and the fetch job must agree, so both read it from .env.
       FORECAST_DAYS: ${FORECAST_DAYS:-2}
+      # The site's public address, printed on the Dashboard Image.
+      SITE_URL: ${SITE_URL:-}
+      DASHBOARD_IMAGE_DIR: /images
     volumes:
       - data:/data
+      - images:/images:ro
+    networks:
+      default:
+        # The dashboard-image job's name for web. Chromium's HSTS preload list covers the bare name
+        # `web`, so Chromium opens http://web:3000 as HTTPS and fails with ERR_SSL_PROTOCOL_ERROR.
+        aliases: [heat-health-web]
     healthcheck:
       # `/` and not `/health`: /health answers 503 while the data is old or missing, which is
       # UptimeRobot's alert, not a reason to keep cloudflared from starting on a first deploy.
@@ -73,6 +87,18 @@ services:
     profiles: [jobs]
     restart: 'no'
 
+  dashboard-image:
+    image: ghcr.io/rawinan-soma/heat-health-dashboard/dashboard-image:${IMAGE_TAG:-sha-0000000}
+    logging: *logging
+    environment:
+      # Over the Compose network, not the tunnel: the job needs web, not the internet.
+      DASHBOARD_IMAGE_URL: http://heat-health-web:3000/dashboard-image
+      DASHBOARD_IMAGE_DIR: /images
+    volumes:
+      - images:/images
+    profiles: [jobs]
+    restart: 'no'
+
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0
     command: ['tunnel', '--no-autoupdate', 'run']
@@ -96,3 +122,4 @@ services:
 volumes:
   data:
   backups:
+  images:

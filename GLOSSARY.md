@@ -34,6 +34,10 @@ _Avoid_: National max, country heat index
 The National Heat Index of each of the five days before today, from History only, over the Provinces with History that day (unrounded values averaged, then rounded, as for the National Heat Index). A day has a value only when at most 10 Provinces lack History for it, the same bound as `/health`; a day without History, or with 11 or more Provinces lacking it, has no value and no point on the chart. A forecast never fills it.
 _Avoid_: History chart, past forecast
 
+**Outlook** (การคาดการณ์):
+The National Heat Index of today and the next two days, from the Forecast Set the page shows. When that set has expired or is missing, the Outlook has no values. History never fills it, and it never fills a day of the Trend.
+_Avoid_: Forecast trend, prediction, ค่าพยากรณ์
+
 ### Risk
 
 **Risk Level** (ระดับความเสี่ยง):
@@ -61,3 +65,9 @@ _Avoid_: Batch, snapshot
 **History** (ข้อมูลย้อนหลัง):
 The hours WeatherAPI recorded for a past day at a Point, kept for good. Each Fetch Run asks yesterday's History of the Points that do not yet have all 24 hours of it and keeps an answer only when it holds all 24. History never changes a Fetch Run's status or causes a retry. A monthly quota stop while asking History still ends the attempt and the slot's retries, and is recorded in the Fetch Run's error, but the status still describes the Forecast Set.
 _Avoid_: Actuals, observations (WeatherAPI's history is its archived forecast)
+
+### Sharing
+
+**Dashboard Image** (ภาพแดชบอร์ด):
+A JPG of the whole dashboard page in its wide-screen layout, made once after each fetch job ends and tied to the latest Fetch Run with a status at that moment. It carries the time of its data and the site's address, and no visitor's pinned tooltip or highlight, so it is the same for everyone. It may be downloaded only while that Fetch Run is still the latest one with a status, and is removed once its Forecast Set expires.
+_Avoid_: Snapshot, screenshot, infographic, export

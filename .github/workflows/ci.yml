@@ -17,6 +17,8 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # The dashboard-image job's own image, with Chromium, published with the same tag as IMAGE.
+  JOB_IMAGE: ghcr.io/${{ github.repository }}/dashboard-image
   # Server code takes its clock and time zone explicitly; UTC catches code that relies on the
   # machine's time zone.
   TZ: UTC
@@ -88,18 +90,24 @@ jobs:
       publish: ${{ steps.tag.outputs.publish }}
     steps:
       - *checkout
+      # The e2e tests' Playwright, to compare with the job image's.
+      - *setup-node
+      - *corepack
+      - *install
       - id: tag
         run: |
           echo "tag=sha-${GITHUB_SHA::7}" >>"$GITHUB_OUTPUT"
           echo "publish=$PUBLISH" >>"$GITHUB_OUTPUT"
         env:
           PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      - name: Build the image
-        run: >-
-          docker build
-          --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
-          --label "org.opencontainers.image.revision=$GITHUB_SHA"
-          --tag "$IMAGE:$TAG" .
+      - name: Build the images
+        run: |
+          labels=(
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+            --label "org.opencontainers.image.revision=$GITHUB_SHA"
+          )
+          docker build "${labels[@]}" --tag "$IMAGE:$TAG" .
+          docker build "${labels[@]}" --target dashboard-image --tag "$JOB_IMAGE:$TAG" .
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # The fetch entry ships as TypeScript source, so run it once on an empty database to prove the
@@ -114,10 +122,39 @@ jobs:
           grep -q 'WEATHERAPI_KEY is not set' <<<"$output" || { echo "$output"; exit 1; }
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-      # Only a push to main hands its image on, so publish pushes the image this job built.
-      - name: Save the image for publish
+      # A Playwright version pins one Chromium build, so equal versions mean the job photographs
+      # with the Chromium the e2e tests run.
+      - name: Compare the job image's Playwright with the e2e tests'
+        run: |
+          e2e=$(pnpm exec playwright --version)
+          job=$(docker run --rm "$JOB_IMAGE:$TAG" node_modules/.bin/playwright --version)
+          echo "e2e: $e2e, job image: $job"
+          [ "$e2e" = "$job" ] || { echo "::error::the job image has $job, the e2e tests $e2e"; exit 1; }
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+      # The job runs from its own image against web over a Docker network, as in compose.yaml. On an
+      # empty database the render page shows no Forecast Set, so the job must start Chromium, read
+      # the page, make no image and exit 0.
+      - name: Run the dashboard-image job against web
+        run: |
+          docker network create image-check
+          docker run --detach --name web --network image-check --network-alias heat-health-web \
+            --tmpfs /data:uid=1000,gid=1000 --env SITE_URL=https://heat.example.org "$IMAGE:$TAG"
+          trap 'docker rm -f web; docker network rm image-check' EXIT
+          for _ in $(seq 30); do
+            docker exec web node -e "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && break
+            sleep 1
+          done
+          output=$(docker run --rm --network image-check --tmpfs /images:uid=1000,gid=1000 \
+            --env DASHBOARD_IMAGE_URL=http://heat-health-web:3000/dashboard-image \
+            --env DASHBOARD_IMAGE_DIR=/images "$JOB_IMAGE:$TAG" 2>&1) || { echo "$output"; exit 1; }
+          grep -q 'the page shows no Forecast Set' <<<"$output" || { echo "$output"; exit 1; }
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+      # Only a push to main hands its images on, so publish pushes the images this job built.
+      - name: Save the images for publish
         if: steps.tag.outputs.publish == 'true'
-        run: docker save "$IMAGE:$TAG" | gzip >image.tar.gz
+        run: docker save "$IMAGE:$TAG" "$JOB_IMAGE:$TAG" | gzip >image.tar.gz
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       - if: steps.tag.outputs.publish == 'true'
@@ -148,15 +185,17 @@ jobs:
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          if found=$(docker manifest inspect "$IMAGE:$TAG" 2>&1); then
-            echo "::notice::$IMAGE:$TAG is already published; it is not pushed again"
-          # GHCR answers denied while the package does not exist yet, before the first push.
-          elif grep -qi 'manifest unknown\|not found\|denied' <<<"$found"; then
-            docker push "$IMAGE:$TAG"
-          else
-            echo "::error::could not tell whether $IMAGE:$TAG exists: $found"
-            exit 1
-          fi
+          for name in "$IMAGE" "$JOB_IMAGE"; do
+            if found=$(docker manifest inspect "$name:$TAG" 2>&1); then
+              echo "::notice::$name:$TAG is already published; it is not pushed again"
+            # GHCR answers denied while the package does not exist yet, before the first push.
+            elif grep -qi 'manifest unknown\|not found\|denied' <<<"$found"; then
+              docker push "$name:$TAG"
+            else
+              echo "::error::could not tell whether $name:$TAG exists: $found"
+              exit 1
+            fi
+          done
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.image.outputs.tag }}

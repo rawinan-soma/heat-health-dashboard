@@ -190,6 +190,22 @@ What this means in practice:
 - The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 90 minutes, which a healthy job never reaches (it ends by about 72 minutes after the slot). On that timeout, or on `systemctl stop heat-health-fetch.service`, systemd kills the `docker compose` client, which alone would leave the container running; the unit's `ExecStopPost` then removes the container with `docker rm -f`. A manual run's container is not touched. To stop a manual run, press Ctrl-C and check `docker compose ps -a`; remove a `fetch` container it still lists as running with `docker rm -f <name>`.
 - A manual fetch does not start the Dashboard Image job; only the fetch unit does. When a manual run that made an attempt ends, make the image by hand with `systemctl start heat-health-dashboard-image.service` ([Making the image by hand](#making-the-image-by-hand)), then check it as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says. Without that step the button shows `ภาพยังไม่พร้อม` until the fetch job of the next slot ends.
 
+### Filling the past days of the trend
+
+A fetch job asks only for yesterday's history, so after a first install the trend gains one day per day. A day on which every fetch failed stays empty too. The backfill asks WeatherAPI for each of the five days before today, for every Point whose day is not complete in the database.
+
+**LXC.** Run it more than an hour after a slot, so that it does not share the 10 requests a second with the fetch job:
+
+```sh
+docker compose run --rm fetch node src/lib/server/fetch/backfill-history.ts
+systemctl start heat-health-dashboard-image.service
+```
+
+- It logs `backfill: <date>: 126 of 126 points complete` for each day, newest first, and exits 0. It exits 1 when a Point of any day is still incomplete.
+- It sends at most 630 requests (five days of 126 Points), plus repeats after HTTP 429. Each Point is saved as it arrives, so run it again after a failure: it asks only for what is missing.
+- The page shows the new days on its next load. Nothing needs a restart. The second command makes the Dashboard Image again with them.
+- The WeatherAPI plan decides how far back it can go. The docs say that the Free plan gives only yesterday, so run the backfill while the account still has its trial. On 2026-12-15 the project's key still answered for all five days.
+
 ### The Dashboard Image after each fetch job
 
 When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job: only a run of the job removes an image whose Forecast Set has expired, which the WeatherAPI terms require within 24 hours. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes.

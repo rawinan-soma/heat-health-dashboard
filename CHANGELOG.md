@@ -4,6 +4,30 @@
 
 ## Unreleased
 
+### 2026-12-15 · [#59](https://github.com/rawinan-soma/heat-health-dashboard/pull/59) · ไม่มี ticket: เจ้าของขอให้กราฟมีข้อมูลย้อนหลังครบ / no ticket: the owner asked for the past days on the chart
+
+**ภาษาไทย**
+
+Added
+
+- ผู้ดูแลระบบ: คำสั่ง `pnpm backfill:history` เติมข้อมูลย้อนหลัง 5 วันก่อนวันนี้ให้กราฟแนวโน้ม เดิมกราฟหลังติดตั้งใหม่ได้จุดเพิ่มแค่วันละจุด
+- ผู้ดูแลระบบ: คำสั่งนี้ขอเฉพาะข้อมูลที่ยังขาด ถ้าหยุดกลางทางให้รันซ้ำ วิธีรันอยู่ใน `docs/runbook.md`
+
+Changed
+
+- หน้าเว็บแสดงข้อมูลย้อนหลังที่เติมเข้ามาเมื่อโหลดหน้าครั้งถัดไป ไม่ต้องรองานดึงข้อมูลรอบใหม่
+
+**English**
+
+Added
+
+- For operators: the command `pnpm backfill:history` fills the trend chart's five days before today. Before, a new install gained only one point per day.
+- For operators: the command asks only for what is missing, so run it again if it stops halfway. `docs/runbook.md` says how to run it.
+
+Changed
+
+- The page shows added past days on its next load, without waiting for the next data fetch.
+
 ### 2026-12-15 · [#58](https://github.com/rawinan-soma/heat-health-dashboard/pull/58) · ไม่มี ticket: เจ้าของพบหัวการ์ดตัดบรรทัดผิดที่ / no ticket: the owner saw the heading break at the wrong place
 
 **ภาษาไทย**

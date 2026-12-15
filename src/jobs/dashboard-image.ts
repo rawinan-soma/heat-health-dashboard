@@ -10,8 +10,9 @@ import {
 /**
  * The `dashboard-image` job (ADR 0005): photographs the render page at the wide-screen width and
  * writes the JPG and its metadata into the folder web serves it from. It needs Playwright, so it
- * lives outside src/lib, which the app image ships; the job's own image takes this file and
- * src/lib/server/dashboard-image.ts, which imports nothing but Node.
+ * lives outside src/lib, which the app image ships. The job's own image takes src/jobs and src/lib
+ * and installs only @playwright/test, so the job may import from src/lib anything that needs no
+ * other npm package.
  */
 const pageUrl = required('DASHBOARD_IMAGE_URL');
 const dir = required('DASHBOARD_IMAGE_DIR');

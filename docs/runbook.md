@@ -1,6 +1,6 @@
 # Operator runbook
 
-This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, deploys and upgrades, the nightly backup, restoring a backup, the release checklist and the weekly check. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
+This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, the Dashboard Image job that follows each fetch job, deploys and upgrades, the nightly backup, restoring a backup, the release checklist and the weekly check. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
 
 The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The WeatherAPI key, the tunnel token and the alert email never go into the repository, CI or a log.
 
@@ -68,6 +68,7 @@ Fill in `.env`:
 - `WEATHERAPI_KEY`: the WeatherAPI.com key. Type it into the file on the server only. Never paste it in a chat, an issue, a commit or a command line that the shell history keeps.
 - `FORECAST_DAYS`: leave `2`. The Free plan allows 2 days after today.
 - `CLOUDFLARE_TUNNEL_TOKEN`: the token from 1.5.
+- `SITE_URL`: the dashboard's public address, `https://heat.example.org`, with no trailing slash. The Dashboard Image prints it. While it is empty, no Dashboard Image is made.
 - `DATABASE_PATH` is for development only. `compose.yaml` ignores it.
 
 `.env` holds the key and the token, so it stays mode 600. Check with `stat -c '%a %U' .env`, which must print `600 root`.
@@ -76,9 +77,14 @@ Never paste the output of `docker compose config`: it prints the values from `.e
 
 ### 1.4 Write the image tag
 
-`compose.yaml` names the image once, in `x-app`, as `ghcr.io/rawinan-soma/heat-health-dashboard:sha-0000000`. `sha-0000000` is a placeholder that matches no image. Replace it with a published tag: `sha-` and the first 7 characters of a commit on `main` whose CI run passed.
+`compose.yaml` names two images, both with the tag `IMAGE_TAG` in `.env`:
 
-CI publishes an image only for a push to `main`, so the work must reach `main` before its first deploy. GHCR makes a new package private. After the first publish, the repository owner opens the `heat-health-dashboard` package on GitHub, then Package settings, Change visibility, Public. Until then `docker compose pull` fails without a login.
+- The app image, `ghcr.io/rawinan-soma/heat-health-dashboard`. `web`, `fetch` and `backup` run it.
+- The job image, `ghcr.io/rawinan-soma/heat-health-dashboard/dashboard-image`. It holds Chromium, which only this job needs, so the app image stays without it.
+
+In `.env`, set `IMAGE_TAG` to a published tag: `sha-` and the first 7 characters of a commit on `main` whose CI run passed, such as `IMAGE_TAG=sha-1a2b3c4`. CI publishes both images with that tag. While `IMAGE_TAG` is empty, `compose.yaml` names `sha-0000000`, which matches no image, and `docker compose pull` fails.
+
+CI publishes images only for a push to `main`, so the work must reach `main` before its first deploy. GHCR makes a new package private. After the first publish, the repository owner opens each of the two packages on GitHub, `heat-health-dashboard` and `heat-health-dashboard/dashboard-image`, then Package settings, Change visibility, Public. Until then `docker compose pull` fails without a login.
 
 ### 1.5 Create the tunnel
 
@@ -94,23 +100,24 @@ docker compose up -d
 docker compose ps -a
 ```
 
-`ps -a` must show `web` healthy and `cloudflared` healthy. `fetch` and `backup` are not listed: they run only on demand. Then check:
+`ps -a` must show `web` healthy and `cloudflared` healthy. `fetch`, `backup` and `dashboard-image` are not listed: they run only on demand. `docker compose pull` pulls the job image too, so the first Dashboard Image does not wait for a download. Then check:
 
 - `https://heat.example.org/` shows the page. Before the first fetch it shows the no-data banner, which is right.
 - `https://heat.example.org/health` answers 503 with `"problems":["no-forecast","missing-provinces"]` until the first fetch.
 
-### 1.7 Install the timers
+### 1.7 Install the timers and the units
 
-**LXC.** Install the two timers: the fetch at 06:00 and 18:00 Asia/Bangkok, and the backup at 02:00 Asia/Bangkok.
+**LXC.** Install the two timers, the fetch at 06:00 and 18:00 Asia/Bangkok and the backup at 02:00 Asia/Bangkok, and the Dashboard Image unit, which the end of each fetch job starts.
 
 ```sh
 cp ops/systemd/heat-health-*.service ops/systemd/heat-health-*.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now heat-health-fetch.timer heat-health-backup.timer
 systemctl list-timers 'heat-health-*'
+systemctl show -p OnSuccess -p OnFailure heat-health-fetch.service
 ```
 
-`list-timers` must show the next fetch at 06:00 or 18:00 and the next backup at 02:00, in Thai time. `systemd-analyze calendar '*-*-* 06,18:00:00 Asia/Bangkok'` prints the next fetch times too.
+`list-timers` must show the next fetch at 06:00 or 18:00 and the next backup at 02:00, in Thai time. `systemd-analyze calendar '*-*-* 06,18:00:00 Asia/Bangkok'` prints the next fetch times too. `systemctl show` must print `OnSuccess=heat-health-dashboard-image.service` and `OnFailure=heat-health-dashboard-image.service`. Do not enable `heat-health-dashboard-image.service`: it has no timer and no `[Install]` section, and the fetch unit starts it.
 
 ### 1.8 Run the smoke fetch and the first fetch
 
@@ -122,7 +129,7 @@ docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke.ts
 
 It prints one line for the forecast, one for the history and `smoke: ok`, and exits 0. Any other answer (`smoke: FAILED` with an HTTP error, or `WEATHERAPI_KEY is not set`) means the key or the plan is wrong. Fix it before you go on.
 
-The first real fetch comes from the timer at the next 06:00 or 18:00. A fetch started by hand outside the hour after a slot makes no attempt (see [section 3](#3-the-fetch-job)), so wait for the timer. Then check that `/health` answers 200.
+The first real fetch comes from the timer at the next 06:00 or 18:00. A fetch started by hand outside the hour after a slot makes no attempt (see [section 3](#3-the-fetch-job)), so wait for the timer. Then check that `/health` answers 200, and that the Dashboard Image followed the fetch, as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says.
 
 ### 1.9 Schedule the nightly snapshot
 
@@ -181,14 +188,53 @@ What this means in practice:
 - A manual attempt counts toward the slot's four. If the timer's job is waiting between attempts and a manual run makes one, the timer's job finds fewer attempts left, or a complete set, and ends early.
 - An attempt holds the slot for at most 15 minutes from its start. If a job is killed mid-attempt, its attempt stays without a status. The slot is free again 15 minutes after that attempt started, and the killed attempt still counts toward the four.
 - The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 90 minutes, which a healthy job never reaches (it ends by about 72 minutes after the slot). On that timeout, or on `systemctl stop heat-health-fetch.service`, systemd kills the `docker compose` client, which alone would leave the container running; the unit's `ExecStopPost` then removes the container with `docker rm -f`. A manual run's container is not touched. To stop a manual run, press Ctrl-C and check `docker compose ps -a`; remove a `fetch` container it still lists as running with `docker rm -f <name>`.
+- A manual fetch does not start the Dashboard Image job; only the fetch unit does. When a manual run that made an attempt ends, make the image by hand with `systemctl start heat-health-dashboard-image.service` ([Making the image by hand](#making-the-image-by-hand)), then check it as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says. Without that step the button shows `ภาพยังไม่พร้อม` until the fetch job of the next slot ends.
+
+### The Dashboard Image after each fetch job
+
+When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job: only a run of the job removes an image whose Forecast Set has expired, which the WeatherAPI terms require within 24 hours. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes.
+
+Check that the image followed a fetch, for example after the first fetch and after each deploy:
+
+```sh
+journalctl -u heat-health-fetch.service -u heat-health-dashboard-image.service --since today
+systemctl status heat-health-dashboard-image.service
+docker compose run --rm dashboard-image ls -l /images
+```
+
+- After the fetch's last `fetch: run` line, the image unit logs `dashboard-image: heat-health-<date>-<HHMM>.jpg of Fetch Run <id>`, with the run id of that line. `ls` shows that JPG and `dashboard-image.json`. The page then shows the button with the slot's time, and the button downloads that file.
+- `dashboard-image: the page shows no Forecast Set, so no image` means the page has no current data, as after a failed first fetch. The job exits 0 and the button offers no image.
+- Any other ending, such as a Playwright error or `the render page answered 500`, exits 1, and `systemctl --failed` lists the unit. The site stays up and `/health` does not change: the button only shows that the image is not ready. `the render page answered 500` usually means `SITE_URL` is empty in `.env`.
+
+### Making the image by hand
+
+Two runs of the job must never overlap, because each can delete the other's temporary file or JPG. systemd runs at most one start of the unit at a time, and a start while it runs joins that run. So make the image by hand through the unit.
+
+**LXC.** To make the image again without waiting for the next fetch, for example after you fix `SITE_URL`:
+
+```sh
+systemctl start heat-health-dashboard-image.service
+journalctl -u heat-health-dashboard-image.service -n 20
+```
+
+The unit runs `docker compose run --rm -T dashboard-image` and logs the same line as after a fetch. It needs `web` running.
+
+To watch the job in your terminal while you look into a problem, run the Compose command yourself, but only while neither unit runs:
+
+```sh
+systemctl is-active heat-health-fetch.service heat-health-dashboard-image.service   # both inactive or failed
+docker compose run --rm dashboard-image
+```
+
+A fetch job that ends while this runs starts the unit, and the two runs overlap. So do not run it between 06:00 and 07:30 or 18:00 and 19:30, while a fetch job may end.
 
 ## 4. Deploy and upgrade
 
 To run a new version:
 
-1. Look at what changed between the running commit and the new one. If the new commit changes `compose.yaml`, `.env.example`, `ops/` or this runbook, copy those files again and write the image tag again. Keep your `.env`. If `ops/systemd/` changed, copy the units again and run `systemctl daemon-reload`.
+1. Look at what changed between the running commit and the new one. If the new commit changes `compose.yaml`, `.env.example`, `ops/` or this runbook, copy those files again. Keep your `.env`, and add any new setting of `.env.example` to it. If `ops/systemd/` changed, copy the units again and run `systemctl daemon-reload`.
 2. **LXC.** Take a backup by hand: `ops/backup.sh`. Note the file it names on its last line.
-3. In `compose.yaml`, replace the old tag in `x-app` with the new `sha-` tag.
+3. In `.env`, set `IMAGE_TAG` to the new `sha-` tag ([1.4](#14-write-the-image-tag)).
 4. **LXC.** Pull and start:
 
    ```sh
@@ -197,9 +243,9 @@ To run a new version:
    docker compose ps -a
    ```
 
-   `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job uses the new image; nothing else needs restarting.
+   `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job and the Dashboard Image job after it use the new images; nothing else needs restarting. To see the new version's image at once, run `systemctl start heat-health-dashboard-image.service`.
 
-Migrations only add, so an older image still runs on a database that a newer one migrated. To go back to the old version, write the old tag back in `compose.yaml` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
+Migrations only add, so an older image still runs on a database that a newer one migrated. To go back to the old version, set the old tag back in `IMAGE_TAG` in `.env` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
 
 Avoid deploying between 06:00 and 07:00 or 18:00 and 19:00, while the timer's job may run. Deploying then is safe, since `docker compose up -d` does not touch a running fetch container, but that attempt finishes on the old image.
 
@@ -291,7 +337,7 @@ Before each GitHub Release, do these and write the results in the release notes:
 Once a week. UptimeRobot alerts only on `/health`, so this check is how a failed backup or a full disk is found.
 
 1. **Timers. LXC.** `systemctl list-timers 'heat-health-*'`: both have a next and a last run. `systemctl --failed`: no `heat-health-*` unit.
-2. **Fetch log. LXC.** `journalctl -u heat-health-fetch.service --since -7d | grep 'fetch: run'`: two slots a day, most of them `ok`.
+2. **Fetch log. LXC.** `journalctl -u heat-health-fetch.service --since -7d | grep 'fetch: run'`: two slots a day, most of them `ok`. `journalctl -u heat-health-dashboard-image.service --since -7d | grep 'dashboard-image:'`: one image after each fetch job.
 3. **Backups. LXC.** `docker compose run --rm --no-deps backup ls -l /backups`: 7 copies, the newest from this morning, sizes not smaller than before without a reason.
 4. **Snapshots. host.** `pvesm list backup-store --vmid 220`: 7 snapshots, the newest from this morning.
 5. **Disk.** **LXC** `df -h /` and `docker system df`. **host** `pvesm status` for `backup-store`. Act before either passes 80% used. The database grows only by `history_hour`; review it when the file passes 1 GB (`docker compose run --rm --no-deps backup ls -l /data`).

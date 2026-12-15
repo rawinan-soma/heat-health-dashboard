@@ -53,8 +53,10 @@ A second fetch into a live run:
 The Dashboard Image, made by the real `dashboard-image` job from the run's render page into the folder the run's server reads: on a node run the job entry writes `<run>/dashboard-image/`, and on a compose run `docker compose run --rm dashboard-image` writes the `images` volume (see `features/dashboard-image.md`):
 
 ```sh
-./.claude/skills/verify/scripts/control.ts image --run demo
+./.claude/skills/verify/scripts/control.ts image --run demo [--url <url>]
 ```
+
+The job runs on the run's clock: a run with a fixed clock passes its `FIXED_NOW` to the job, so the job judges a Forecast Set's expiry at the same time as the server (a compose run passes it through `compose.verify.yaml`); a `--live-clock` run passes none. On a node run, `--url` points the job at another render page, for example one that does not answer, to see a failed render exit 1 and keep the image.
 
 Several runs can live side by side. Each has its own port, build copy, database and evidence folder. `list` shows them.
 

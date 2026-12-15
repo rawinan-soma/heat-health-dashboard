@@ -22,6 +22,9 @@ services:
     <<: *verify-image
   dashboard-image:
     image: heat-health-dashboard/dashboard-image:verify-${VERIFY_RUN:?}
+    environment:
+      # The job removes an expired image by its own clock, so it runs on the web server's.
+      FIXED_NOW: ${VERIFY_NOW:-}
     build:
       context: .
       target: dashboard-image

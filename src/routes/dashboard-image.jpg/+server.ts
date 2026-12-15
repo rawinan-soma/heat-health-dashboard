@@ -9,7 +9,8 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async ({ locals }) => {
 	const dashboard = loadDashboard(locals.db, locals.now, locals.forecastDays);
 	const image = imageOnShow(dashboard, locals.imageDir, locals.now());
-	if (!image.ready || !locals.imageDir) error(404, 'ภาพยังไม่พร้อม');
+	// `ready` implies an image folder; the second test only tells TypeScript so.
+	if (image.state !== 'ready' || !locals.imageDir) error(404, 'ภาพยังไม่พร้อม');
 	let body: Buffer;
 	try {
 		body = await readFile(join(locals.imageDir, image.fileName));

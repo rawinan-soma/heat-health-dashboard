@@ -115,6 +115,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 - An attempt that runs longer than the lease. Requests take no time in these checks. `run-fetch.test.ts` covers the bounds that keep a real attempt within 11.5 min: a request that hangs fails after `REQUEST_TIMEOUT_MS` (30 s), and an attempt asks nothing more `ATTEMPT_DEADLINE_MS` (10 min) after it started, a `deadline` stop that leaves the rest to the retries. Two mutants guard them. The same file covers the two-job lease on real SQLite.
 - The page's HTML and the map: the `verify` skill and the e2e tests drive them.
 - The Dashboard Image's state from its metadata file (`dashboardImageStatus`, `imageOnShow` and `readImageMeta` in `src/lib/server/dashboard-image.ts`): `dashboard-image.test.ts` covers it on real SQLite, the 24-hour edge and unreadable metadata included, and the e2e tests run the real job.
+- The 24-hour rule for the image files themselves: the `dashboard-image` job removes an image whose Forecast Set has expired, and leftover `.tmp` files (`src/jobs/dashboard-image.ts`). `tests/e2e/dashboard-image.test.ts` covers it by running the real job; no check or mutant here does.
 
 ## Coverage record
 

@@ -4,6 +4,26 @@
 
 ## Unreleased
 
+### 2026-12-15 · [#57](https://github.com/rawinan-soma/heat-health-dashboard/pull/57) · ไม่มี ticket: มาจากการรีวิวของเจ้าของใน #54 / no ticket: from the owner's review of #54
+
+**ภาษาไทย**
+
+Changed
+
+- การ์ดพยากรณ์วันมะรืนแสดงแค่วันที่ เช่น "15 ธ.ค." แทน "มะรืนนี้ 15 ธ.ค." ตามที่เจ้าของขอในการรีวิว #54
+- ถ้าตั้ง `FORECAST_DAYS=3` การ์ดวันที่สามก็แสดงแค่วันที่ เช่น "16 ธ.ค." แทน "อีก 3 วัน 16 ธ.ค." การ์ดทุกใบหลังพรุ่งนี้จึงอ่านแบบเดียวกัน
+- การ์ด "วันนี้" และ "พรุ่งนี้ 14 ธ.ค." เหมือนเดิม
+- ภาพ dashboard ที่ดาวน์โหลดได้เปลี่ยนตามหน้าเว็บ เพราะใช้การ์ดชุดเดียวกัน
+
+**English**
+
+Changed
+
+- The forecast card for the day after tomorrow now shows the date alone, such as "15 ธ.ค.", instead of "มะรืนนี้ 15 ธ.ค." (the day after tomorrow). The owner asked for this in the review of #54.
+- With `FORECAST_DAYS=3`, the third card also shows the date alone, such as "16 ธ.ค.", instead of "อีก 3 วัน 16 ธ.ค." (in 3 days). Every card after tomorrow now reads the same way.
+- The "วันนี้" (today) and "พรุ่งนี้ 14 ธ.ค." (tomorrow) cards are unchanged.
+- The downloadable dashboard image changes with the page, because it uses the same cards.
+
 ### 2026-12-15 · [#55](https://github.com/rawinan-soma/heat-health-dashboard/pull/55) · ปิด / closes #52 (ส่วนหนึ่งของ / part of #48)
 
 **ภาษาไทย**

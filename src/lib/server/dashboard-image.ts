@@ -16,12 +16,22 @@ export type DashboardImageMeta = {
 	fileName: string;
 };
 
-/** The button's state: a ready image names its slot's time, HH:MM, and its file. */
+/**
+ * The button's state. A ready image names its slot's time, HH:MM, and its file. A server with no
+ * image folder set makes no Dashboard Image at all, so its state is `off`.
+ */
 export type DashboardImageStatus =
-	{ ready: true; slotTime: string; fileName: string } | { ready: false };
+	| { state: 'ready'; slotTime: string; fileName: string }
+	| { state: 'not-ready' }
+	| { state: 'off' };
 
 /** The metadata file the job renames into place last, so a reader never sees a half-made image. */
 export const META_FILE = 'dashboard-image.json';
+
+/** Where the job writes a file before renaming it into place; a crash in between leaves it behind. */
+export function temporaryName(name: string): string {
+	return `.${name}.tmp`;
+}
 
 /**
  * A Dashboard Image is ready while it shows the latest Fetch Run with a status and the Forecast
@@ -32,16 +42,16 @@ export function dashboardImageStatus(
 	latestFinishedRunId: number | null,
 	forecastSet: ForecastSet | null,
 	now: Date
-): DashboardImageStatus {
+): Exclude<DashboardImageStatus, { state: 'off' }> {
 	if (
 		meta === null ||
 		forecastSet === null ||
 		meta.fetchRunId !== latestFinishedRunId ||
 		now.getTime() > forecastSet.expiresAt.getTime()
 	) {
-		return { ready: false };
+		return { state: 'not-ready' };
 	}
-	return { ready: true, slotTime: slotTime(meta.scheduledSlot), fileName: meta.fileName };
+	return { state: 'ready', slotTime: slotTime(meta.scheduledSlot), fileName: meta.fileName };
 }
 
 const slotClock = new Intl.DateTimeFormat('en-CA', {
@@ -80,6 +90,7 @@ export function imageOnShow(
 	dir: string | null,
 	now: Date
 ): DashboardImageStatus {
+	if (dir === null) return { state: 'off' };
 	let meta: DashboardImageMeta | null;
 	try {
 		meta = readImageMeta(dir);
@@ -97,8 +108,7 @@ const FILE_NAME = /^heat-health-\d{4}-\d{2}-\d{2}-\d{4}\.jpg$/;
  * cannot be read or does not hold metadata, a file name the job writes included, so the download
  * route never joins another path.
  */
-export function readImageMeta(dir: string | null): DashboardImageMeta | null {
-	if (dir === null) return null;
+export function readImageMeta(dir: string): DashboardImageMeta | null {
 	let text: string;
 	try {
 		text = readFileSync(join(dir, META_FILE), 'utf8');

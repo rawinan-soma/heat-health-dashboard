@@ -71,7 +71,7 @@ const usage =
 
   launch  [--run <id>] [--target node|compose] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
   fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
-  image   --run <id>                 (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run)
+  image   --run <id> [--url <url>]   (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run; --url is for a node run)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
   drive   <page|layout|map|tooltip|provinces|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
@@ -392,7 +392,8 @@ type Target = {
 		at: Date | undefined,
 		forecastDays: number
 	): Promise<ProcessResult & { requests: number }>;
-	makeImage(): Promise<ProcessResult>;
+	/** Runs the image job; `url` replaces the render page (node runs only). */
+	makeImage(url?: string): Promise<ProcessResult>;
 	stop(): Promise<void>;
 };
 
@@ -462,15 +463,17 @@ function nodeTarget(run: Run): Target {
 				now: at,
 				env: { FORECAST_DAYS: String(forecastDays) }
 			}),
-		makeImage: () =>
+		makeImage: (url) =>
 			collect(
 				spawn(process.execPath, ['src/jobs/dashboard-image.ts'], {
 					cwd: ROOT,
 					env: {
 						PATH: process.env.PATH,
 						HOME: process.env.HOME,
-						DASHBOARD_IMAGE_URL: `${run.url}/dashboard-image`,
-						DASHBOARD_IMAGE_DIR: p.images
+						DASHBOARD_IMAGE_URL: url ?? `${run.url}/dashboard-image`,
+						DASHBOARD_IMAGE_DIR: p.images,
+						// The job removes an expired image by its own clock, so it runs on the server's.
+						...(run.now ? { FIXED_NOW: run.now } : {})
 					}
 				})
 			),
@@ -1483,12 +1486,17 @@ async function backup(args: string[]) {
 
 /**
  * Runs the real `dashboard-image` job against the run's render page, as systemd does after a fetch,
- * writing into the folder or volume that run's server reads.
+ * writing into the folder or volume that run's server reads. On a node run `--url` points it at
+ * another page, to see a render that fails.
  */
 async function image(args: string[]) {
-	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
+	const { values } = parseArgs({
+		args,
+		options: { run: { type: 'string' }, url: { type: 'string' } }
+	});
 	const run = readRun(values.run);
-	const result = await targetOf(run).makeImage();
+	if (values.url !== undefined && run.compose) fail('--url drives a node run only');
+	const result = await targetOf(run).makeImage(values.url);
 	writeFileSync(
 		join(paths(run.dir).evidence, 'dashboard-image.log'),
 		result.stdout + result.stderr

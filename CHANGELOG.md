@@ -24,6 +24,34 @@ Changed
 - The "วันนี้" (today) and "พรุ่งนี้ 14 ธ.ค." (tomorrow) cards are unchanged.
 - The downloadable dashboard image changes with the page, because it uses the same cards.
 
+### 2026-12-15 · [#56](https://github.com/rawinan-soma/heat-health-dashboard/pull/56) · ปิด / closes #51 (ส่วนหนึ่งของ / part of #48)
+
+**ภาษาไทย**
+
+Changed
+
+- เมื่อภาพยังไม่ตรงกับข้อมูลรอบล่าสุด หรือข้อมูลพยากรณ์ในภาพหมดอายุแล้ว มุมขวาบนจะแสดงปุ่ม "ภาพยังไม่พร้อม" ที่กดไม่ได้ ในตำแหน่งเดิม แทนการซ่อนปุ่มแบบใน #53 ผู้ใช้จึงรู้ว่าภาพจะมา ไม่ใช่ว่าปุ่มหายไป
+- บนจอแคบ (กว้างไม่เกิน 760 px) ปุ่มนี้เหลือแค่ไอคอน และโปรแกรมอ่านหน้าจออ่านว่า "ภาพยังไม่พร้อม" ลิงก์ดาวน์โหลดยังตอบว่าไม่พบ (404) เหมือนเดิม
+- ถ้าไฟล์ข้อมูลกำกับภาพเสียหรืออ่านไม่ได้ ตอนนี้หน้าเว็บแสดงปุ่ม "ภาพยังไม่พร้อม" แทนการซ่อนปุ่ม หน้าเว็บยังไม่พัง
+- server ที่ไม่ได้ตั้ง `DASHBOARD_IMAGE_DIR` ไม่สร้างภาพ และไม่แสดงปุ่มใดเลย เหมือนเดิม
+- ผู้ดูแลระบบ: งานสร้างภาพเริ่มทุกรอบด้วยการลบภาพที่ข้อมูลพยากรณ์หมดอายุแล้ว แม้รอบนั้นจะล้มเหลวภายหลัง จึงไม่มีภาพที่มีค่าพยากรณ์เก่ากว่ากำหนดค้างให้ดาวน์โหลด
+- ผู้ดูแลระบบ: ถ้าหน้าเว็บไม่มีข้อมูลพยากรณ์ให้แสดง งานจะไม่สร้างภาพ ลบภาพเก่าทิ้ง และจบแบบสำเร็จ (exit 0)
+- ผู้ดูแลระบบ: ถ้าการสร้างภาพล้มเหลว งานจบด้วย exit 1 และเก็บภาพเดิมไว้ถ้ายังไม่หมดอายุ (ปุ่มจะขึ้น "ภาพยังไม่พร้อม" เพราะภาพไม่ตรงกับรอบล่าสุด)
+- ผู้ดูแลระบบ: งานลบไฟล์ `.tmp` ที่ค้างจากการสร้างภาพที่หยุดกลางทางทุกครั้งที่ล้างโฟลเดอร์ งานลบเฉพาะไฟล์ที่ตัวเองเขียนในโฟลเดอร์ภาพ
+
+**English**
+
+Changed
+
+- When the image does not match the latest data fetch, or its forecast data has expired, the top right now shows a disabled "ภาพยังไม่พร้อม" (image not ready) button in the same place. Before, #53 hid the button. People can now see the image is coming, not that the button is gone.
+- On a narrow screen (760 px wide or less) this button shows only its icon, and screen readers read "ภาพยังไม่พร้อม". The download link still answers "not found" (404).
+- If the image's details file is broken or unreadable, the page now shows the "ภาพยังไม่พร้อม" button instead of hiding the button. The page still works.
+- A server without `DASHBOARD_IMAGE_DIR` makes no image and shows no button at all, as before.
+- For operators: each run of the image job starts by removing an image whose forecast data has expired, even if the run then fails. So no image with out-of-date forecast values stays downloadable.
+- For operators: when the page has no forecast data to show, the job makes no image, removes the old one, and ends successfully (exit 0).
+- For operators: when making the image fails, the job ends with exit 1 and keeps the old image if it has not expired. The button then shows "ภาพยังไม่พร้อม", because that image does not match the latest fetch.
+- For operators: every cleanup also removes `.tmp` files left by an image run that stopped halfway. The job removes only files it writes in the image folder.
+
 ### 2026-12-15 · [#55](https://github.com/rawinan-soma/heat-health-dashboard/pull/55) · ปิด / closes #52 (ส่วนหนึ่งของ / part of #48)
 
 **ภาษาไทย**

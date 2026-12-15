@@ -71,7 +71,8 @@
 	<h2 id="trend-heading" class="band">
 		<ChartLine size={22} aria-hidden="true" />
 		<span>
-			แนวโน้ม {trend.length} วันที่ผ่านมา และการคาดการณ์ {outlook.length} วัน
+			<span class="phrase">แนวโน้ม {trend.length} วันที่ผ่านมา</span>
+			<span class="phrase">และการคาดการณ์ {outlook.length} วัน</span>
 			<small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ</small>
 		</span>
 	</h2>
@@ -165,6 +166,10 @@
 </Card>
 
 <style>
+	/* A heading too long for its line breaks between the phrases, never inside one. */
+	.phrase {
+		white-space: nowrap;
+	}
 	svg {
 		display: block;
 		width: 100%;

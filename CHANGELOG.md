@@ -4,6 +4,22 @@
 
 ## Unreleased
 
+### 2026-12-15 · [#58](https://github.com/rawinan-soma/heat-health-dashboard/pull/58) · ไม่มี ticket: เจ้าของพบหัวการ์ดตัดบรรทัดผิดที่ / no ticket: the owner saw the heading break at the wrong place
+
+**ภาษาไทย**
+
+Fixed
+
+- หัวการ์ดแนวโน้มตัดบรรทัดเฉพาะระหว่างวลี คือ "แนวโน้ม 5 วันที่ผ่านมา" แล้วตามด้วย "และการคาดการณ์ 3 วัน" เมื่อที่ไม่พอ เดิมบนจอกว้าง 1440 px ขึ้นไปคำว่า "วัน" ตกลงมาบรรทัดล่างคำเดียว ข้อความไม่เปลี่ยน และยังเป็นบรรทัดเดียวเมื่อที่พอ
+- ภาพ dashboard ที่ดาวน์โหลดได้เปลี่ยนตามหน้าเว็บ เพราะใช้การ์ดเดียวกัน
+
+**English**
+
+Fixed
+
+- The trend card's heading now breaks only between its phrases, "แนวโน้ม 5 วันที่ผ่านมา" and "และการคาดการณ์ 3 วัน", when they do not fit on one line. Before, on screens 1440 px and wider, the word "วัน" dropped to the next line alone. The text is unchanged, and it stays on one line where it fits.
+- The downloadable dashboard image changes with the page, because it uses the same card.
+
 ### 2026-12-15 · [#57](https://github.com/rawinan-soma/heat-health-dashboard/pull/57) · ไม่มี ticket: มาจากการรีวิวของเจ้าของใน #54 / no ticket: from the owner's review of #54
 
 **ภาษาไทย**

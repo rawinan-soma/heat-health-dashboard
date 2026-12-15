@@ -45,6 +45,25 @@ test('puts the cards on top and the map beside the forecast and the trend, at 90
 	expect(layoutProblems(await layoutBoxes(page), TABLET.width)).toEqual([]);
 });
 
+for (const width of [320, 360, 1024, 1280, 1440]) {
+	test(`breaks the trend heading only between its two phrases, at ${width} px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/');
+		await page.evaluate(() => document.fonts.ready);
+		const heading = pageSections(page).trend.getByRole('heading', { level: 2 });
+		const past = heading.getByText('แนวโน้ม 5 วันที่ผ่านมา', { exact: true });
+		const coming = heading.getByText('และการคาดการณ์ 3 วัน', { exact: true });
+		for (const phrase of [past, coming]) {
+			// An inline element has one client rect per line it is on.
+			expect(await phrase.evaluate((node) => node.getClientRects().length)).toBe(1);
+			expect(inside((await boxOf(phrase))!, (await boxOf(heading))!)).toBe(true);
+		}
+		expect((await boxOf(coming))!.top).toBeGreaterThan((await boxOf(past))!.top);
+	});
+}
+
 test.describe('on a 360 px phone', () => {
 	test.use({ viewport: PHONE });
 

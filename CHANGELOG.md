@@ -18,7 +18,6 @@ Changed
 - ผู้ดูแลระบบ: ถ้าหน้าเว็บไม่มีข้อมูลพยากรณ์ให้แสดง งานจะไม่สร้างภาพ ลบภาพเก่าทิ้ง และจบแบบสำเร็จ (exit 0)
 - ผู้ดูแลระบบ: ถ้าการสร้างภาพล้มเหลว งานจบด้วย exit 1 และเก็บภาพเดิมไว้ถ้ายังไม่หมดอายุ (ปุ่มจะขึ้น "ภาพยังไม่พร้อม" เพราะภาพไม่ตรงกับรอบล่าสุด)
 - ผู้ดูแลระบบ: งานลบไฟล์ `.tmp` ที่ค้างจากการสร้างภาพที่หยุดกลางทางทุกครั้งที่ล้างโฟลเดอร์ งานลบเฉพาะไฟล์ที่ตัวเองเขียนในโฟลเดอร์ภาพ
-- อย่าให้งานสร้างภาพสองรอบทำงานซ้อนกัน การกันไม่ให้ซ้อนจะมากับ #52
 
 **English**
 
@@ -32,7 +31,6 @@ Changed
 - For operators: when the page has no forecast data to show, the job makes no image, removes the old one, and ends successfully (exit 0).
 - For operators: when making the image fails, the job ends with exit 1 and keeps the old image if it has not expired. The button then shows "ภาพยังไม่พร้อม", because that image does not match the latest fetch.
 - For operators: every cleanup also removes `.tmp` files left by an image run that stopped halfway. The job removes only files it writes in the image folder.
-- Do not let two runs of the image job overlap. #52 adds the guard against that.
 
 ### 2026-12-15 · [#53](https://github.com/rawinan-soma/heat-health-dashboard/pull/53) · ปิด / closes #50 (ส่วนหนึ่งของ / part of #48)
 

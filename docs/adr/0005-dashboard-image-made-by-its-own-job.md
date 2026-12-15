@@ -11,6 +11,6 @@ Staff post the Dashboard Image under the department's name, so it must look the 
 
 ## Consequences
 
-- A second image to build and pull, used only by this job.
+- A second image to build and pull, used only by this job. CI builds it from the `dashboard-image` stage of the Dockerfile and publishes it beside the app's with the same `sha-` tag. The official Playwright image was the other choice, but it lacks the `@playwright/test` package the job imports, and its tag would be a second Playwright version to keep in step with `pnpm-lock.yaml`. The stage installs the version the lockfile pins, the one the e2e tests run.
 - The image is not tied to `/health`: a failed render shows the button as not ready, and is in the journal, but does not report the site as down.
 - The image holds forecast data, so it is removed when its Forecast Set expires, as the WeatherAPI terms require.

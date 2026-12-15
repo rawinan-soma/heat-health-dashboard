@@ -13,8 +13,9 @@ import {
 /**
  * The `dashboard-image` job (ADR 0005): photographs the render page at the wide-screen width and
  * writes the JPG and its metadata into the folder web serves it from. It needs Playwright, so it
- * lives outside src/lib, which the app image ships; the job's own image takes this file,
- * src/lib/server/dashboard-image.ts and src/lib/server/clock.ts, which import nothing but Node.
+ * lives outside src/lib, which the app image ships. The job's own image takes src/jobs and src/lib
+ * and installs only @playwright/test, so the job may import from src/lib anything that needs no
+ * other npm package.
  *
  * The image holds forecast values, so the 24-hour rule of WeatherAPI's terms applies to it (#48,
  * story 20). Every run first removes an image whose Forecast Set has expired, even a run that then

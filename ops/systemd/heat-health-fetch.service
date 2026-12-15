@@ -4,11 +4,14 @@
 # after the slot ends, so it can take an hour. A job the slot turns away (an attempt of a manual
 # `docker compose run --rm fetch` still running, no attempt left, or outside the hour) logs one
 # line and exits 0. Only a job whose last attempt failed exits 1, and the unit then shows failed.
+# Either way the job ends with the Dashboard Image job, which photographs the data now on show.
 [Unit]
 Description=heat-health-dashboard fetch job
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
+OnSuccess=heat-health-dashboard-image.service
+OnFailure=heat-health-dashboard-image.service
 
 [Service]
 Type=oneshot

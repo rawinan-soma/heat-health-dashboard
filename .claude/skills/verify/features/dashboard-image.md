@@ -8,6 +8,7 @@ A button at the top right of the header, `บันทึกเป็นภา�
 - `download` answers `/dashboard-image.jpg` with `image/jpeg` and `Content-Disposition: attachment; filename="heat-health-YYYY-MM-DD-HHMM.jpg"` (the slot in Asia/Bangkok time) while ready, and 404 otherwise. It never makes an image.
 - `render-page` `/dashboard-image` is server-rendered only (`csr = false`), `noindex`, 1280 px wide at any viewport, and carries `data-fetch-run-id`, `data-scheduled-slot` and `data-forecast-expires-at` on `[data-dashboard-image]` for the job to read.
 - `job` `src/jobs/dashboard-image.ts` opens `DASHBOARD_IMAGE_URL` at 1280x800, scale 1.5, waits for Kanit and the map, takes a full-page JPEG at quality 85 and renames the JPG and then `dashboard-image.json` into `DASHBOARD_IMAGE_DIR`, removing any other JPG and any `.tmp` file a crashed run left there. Each run first removes an image whose Forecast Set has expired (or whose metadata it cannot read), by the clock `FIXED_NOW` sets or the real one. A render page with no Forecast Set on show makes no image, removes the old one and exits 0. A render page that does not open exits 1 and leaves an image that has not expired.
+- `compose-job` the Compose service `dashboard-image` (profile `jobs`, so `up` never starts it) runs the job from its own image, the `dashboard-image` stage of the Dockerfile, which holds Chromium; the app image holds none. It opens `http://heat-health-web:3000/dashboard-image` over the Compose network and writes the `images` volume, which `web` mounts read-only at `DASHBOARD_IMAGE_DIR=/images`. `ops/systemd/heat-health-dashboard-image.service` runs it once each time `heat-health-fetch.service` ends (`OnSuccess=` and `OnFailure=`).
 
 ## How to get to it (user POV)
 
@@ -19,6 +20,7 @@ A button at the top right of the header, `บันทึกเป็นภา�
 Preconditions:
 
 - The baseline run, launched with `--target node` (the default). Its server gets `DASHBOARD_IMAGE_DIR=<run>/dashboard-image` and `SITE_URL=https://heat.example.org`.
+- For `compose-job`, a run launched with `--target compose`. Its `compose.env` sets `SITE_URL=https://heat.example.org`, which `compose.yaml` passes to `web`.
 
 - **No image yet.** Right after `C launch --run <id>`, `/` shows the disabled `ภาพยังไม่พร้อม` button and `/dashboard-image.jpg` answers 404.
 - **Make the image.** Run `C image --run <id>`. It exits 0 and prints `dashboard-image: heat-health-2026-12-13-0600.jpg of Fetch Run 4`. `<run>/dashboard-image/` then holds that JPG and `dashboard-image.json`; `evidence/dashboard-image.log` keeps the output.
@@ -27,11 +29,13 @@ Preconditions:
 - **A render that fails.** Run `C image --run <id> --url <url>/no-such-page`. It exits 1 (the log shows `the render page answered 404`) and `<run>/dashboard-image/` keeps its files.
 - **No Forecast Set on show.** Launch a run whose set has expired, for example `C launch --run old --fetch-at 2026-12-11T23:01:00Z` (30 hours before the server's clock), copy another run's `dashboard-image/` folder into `<run>/dashboard-image/`, and run `C image --run old`: it exits 0, prints `the page shows no Forecast Set, so no image` and empties the folder; `/` shows `ภาพยังไม่พร้อม` and the download answers 404. `/health` answers as it did before.
 - **Phone.** `C drive a11y --run <id> --viewport 360x800`, before and after the image is made: the button is icon-only, named `ภาพยังไม่พร้อม` or with the slot time, and `violations` is `[]`.
+- **The Compose job.** On a `--target compose` run, the same steps hold: before `C image --run <id>`, `docker compose ps -a` lists only `web` and `/dashboard-image.jpg` answers 404. `C image` runs `docker compose run --rm -T dashboard-image`, exits 0 and prints `dashboard-image: heat-health-2026-12-13-0600.jpg of Fetch Run 4`. The button then shows and the download answers `200`, `image/jpeg`, a 1920 px wide JPG. `docker compose exec web touch /images/x` fails with `Read-only file system`. After `C fetch --run <id> --at 2026-12-13T11:01:00Z --scenario e2e` the button reads `ภาพยังไม่พร้อม` and the download answers 404 until `C image` makes `heat-health-2026-12-13-1800.jpg` of Fetch Run 8.
 
 ## Gotchas
 
 - The `layout` recipe counts every link but the download one, so it passes before and after `C image`.
-- A `--target compose` run has no `dashboard-image` service yet (#52), so `C image` refuses it.
+- The job reaches web as `heat-health-web`, a network alias in `compose.yaml`, not as `web`: Chromium's HSTS preload list covers the bare name `web` (and `app`), so Chromium opens `http://web:3000` as HTTPS and fails with `net::ERR_SSL_PROTOCOL_ERROR`, even with `--disable-features=HttpsUpgrades`.
+- The `images` volume takes the node user's ownership from `/images` in whichever image mounts it first, so both images create that folder.
 - The job is Playwright's Chromium from `@playwright/test`, the same version the e2e tests use.
 - `tests/e2e/dashboard-image.test.ts` runs the same journeys in CI against the server on the fetched database, whose image the global setup makes with the real job entry, and against servers whose image is stale (a fetch after the image), or was removed by the job (expired set, empty database). The global setup leaves a `.tmp` file in the fetched database's folder after its first image and then runs the job again, and one in the expired and empty databases' folders before their run; each run removes it. The failing-render journeys run the job into a test's own folder, on the Chromium project only.
 - `/health` never reads the image folder: `dashboard-image.test.ts` (unit) checks it answers the same with a ready image as with none.

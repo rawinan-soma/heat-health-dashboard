@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, dangerous-Province lists with highlight, pin and keyboard use, national and forecast cards, the trend chart with its Outlook, banner, /health, the gzip size and WCAG 2.2 AA gates of #24) and saves screenshots, ARIA snapshots and JSON results. Also runs the production Compose project (web, the fetch container, backup and restore) on disposable containers and volumes. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job, /health or the deploy files.
+description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, dangerous-Province lists with highlight, pin and keyboard use, national and forecast cards, the trend chart with its Outlook, banner, /health, the gzip size and WCAG 2.2 AA gates of #24) and saves screenshots, ARIA snapshots and JSON results. Also runs the production Compose project (web, the fetch container, the dashboard-image job from its own image, backup and restore) on disposable containers and volumes. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job, /health or the deploy files.
 ---
 
 # Verify heat-health-dashboard
@@ -50,19 +50,19 @@ A second fetch into a live run:
 
 `--unfinished-since <iso>` first records the next attempt of the fetch's slot as started then, with no status, as a fetch job killed mid-attempt leaves it (see `fetch-lease` in `features/fetch-job.md`).
 
-The Dashboard Image of a node run, made by the real `dashboard-image` job entry from the run's render page into `<run>/dashboard-image/`, which the run's server reads (see `features/dashboard-image.md`):
+The Dashboard Image, made by the real `dashboard-image` job from the run's render page into the folder the run's server reads: on a node run the job entry writes `<run>/dashboard-image/`, and on a compose run `docker compose run --rm dashboard-image` writes the `images` volume (see `features/dashboard-image.md`):
 
 ```sh
 ./.claude/skills/verify/scripts/control.ts image --run demo [--url <url>]
 ```
 
-The job runs on the run's clock: a run with a fixed clock passes its `FIXED_NOW` to the job, so the job judges a Forecast Set's expiry at the same time as the server; a `--live-clock` run passes none. `--url` points the job at another render page, for example one that does not answer, to see a failed render exit 1 and keep the image.
+The job runs on the run's clock: a run with a fixed clock passes its `FIXED_NOW` to the job, so the job judges a Forecast Set's expiry at the same time as the server (a compose run passes it through `compose.verify.yaml`); a `--live-clock` run passes none. On a node run, `--url` points the job at another render page, for example one that does not answer, to see a failed render exit 1 and keep the image.
 
 Several runs can live side by side. Each has its own port, build copy, database and evidence folder. `list` shows them.
 
 ## The production Compose project
 
-`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake WeatherAPI on the Docker bridge's gateway. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume. `stop` takes the project down with its volumes and removes its image. See `features/deploy.md`.
+`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the app image and the `dashboard-image` job's image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake WeatherAPI on the Docker bridge's gateway. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume. `image --run <id>` runs `docker compose run --rm dashboard-image`, the command the systemd unit runs after each fetch job. `stop` takes the project down with its volumes and removes both images. See `features/deploy.md`.
 
 The Compose calls get an environment built from nothing and the run's own `compose.env`, which holds only the fake key, so a real `.env` or `WEATHERAPI_KEY` in your shell never reaches a container.
 

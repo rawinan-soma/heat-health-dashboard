@@ -32,6 +32,48 @@ Changed
 - For operators: when making the image fails, the job ends with exit 1 and keeps the old image if it has not expired. The button then shows "ภาพยังไม่พร้อม", because that image does not match the latest fetch.
 - For operators: every cleanup also removes `.tmp` files left by an image run that stopped halfway. The job removes only files it writes in the image folder.
 
+### 2026-12-15 · [#55](https://github.com/rawinan-soma/heat-health-dashboard/pull/55) · ปิด / closes #52 (ส่วนหนึ่งของ / part of #48)
+
+**ภาษาไทย**
+
+Added
+
+- บน server จริง ภาพ dashboard สร้างเองหลังการดึงข้อมูลทุกรอบ ไม่ว่ารอบนั้นสำเร็จหรือล้มเหลว ไม่ต้องสั่งด้วยมือ เมื่อ deploy แล้ว ปุ่ม "บันทึกเป็นภาพ" จึงขึ้นบน production ได้
+- งานสร้างภาพมี container image ของตัวเอง ซึ่งมี Chromium อยู่ข้างใน image ของเว็บจึงยังไม่มี Chromium และขนาดแทบไม่เปลี่ยน
+- งานสร้างภาพทำทีละรอบเสมอ ไม่ทับกัน และถ้าเกิน 5 นาทีระบบจะหยุดงานนั้น
+- ถ้าสร้างภาพไม่สำเร็จ เว็บยังทำงานปกติ ปุ่มแค่บอกว่าภาพยังไม่พร้อม
+
+Changed
+
+- tag ของ image ตั้งที่เดียว คือ `IMAGE_TAG` ใน `.env` ทั้ง image ของเว็บและของงานสร้างภาพใช้ tag นี้ ไม่ต้องแก้ `compose.yaml` อีกแล้ว
+
+สิ่งที่ผู้ดูแลระบบต้องทำตอน deploy ครั้งถัดไป (ขั้นตอนเต็มอยู่ใน runbook):
+
+- ตั้ง `IMAGE_TAG` และ `SITE_URL` ใน `.env` ถ้า `SITE_URL` ว่าง จะไม่มีภาพ
+- คัดลอก unit ของ systemd ชุดใหม่ แล้วรัน `systemctl daemon-reload` ไม่ต้อง enable unit ของงานสร้างภาพ เพราะ unit ของการดึงข้อมูลเป็นตัวสั่งให้ทำงาน
+- หลัง CI publish ครั้งแรก เจ้าของ repo ต้องเปิด package ใหม่ `heat-health-dashboard/dashboard-image` บน GitHub ให้เป็น Public ไม่อย่างนั้น `docker compose pull` จะล้มเหลว
+- ถ้าสั่งดึงข้อมูลด้วยมือ ให้สั่งสร้างภาพต่อด้วย `systemctl start heat-health-dashboard-image.service`
+
+**English**
+
+Added
+
+- On the live server, the dashboard image is now made on its own after every data fetch, whether the fetch succeeded or failed. Nobody runs it by hand. Once deployed, the "บันทึกเป็นภาพ" (save as image) button can appear in production.
+- The image job has its own container image, which holds Chromium. The web image stays without Chromium, and its size barely changes.
+- Only one image job runs at a time, so runs never overlap. The system stops a job that takes longer than 5 minutes.
+- If the image job fails, the site keeps working. The button only shows that the image is not ready.
+
+Changed
+
+- The image tag is set in one place: `IMAGE_TAG` in `.env`. The web image and the image job's image both use it. You no longer edit `compose.yaml`.
+
+What the operator must do on the next deploy (the runbook has the full steps):
+
+- Set `IMAGE_TAG` and `SITE_URL` in `.env`. While `SITE_URL` is empty, no image is made.
+- Copy the new systemd units and run `systemctl daemon-reload`. Do not enable the image job's unit: the fetch unit starts it.
+- After CI publishes for the first time, the repository owner must make the new `heat-health-dashboard/dashboard-image` package Public on GitHub. Until then `docker compose pull` fails.
+- After a fetch you start by hand, make the image with `systemctl start heat-health-dashboard-image.service`.
+
 ### 2026-12-15 · [#53](https://github.com/rawinan-soma/heat-health-dashboard/pull/53) · ปิด / closes #50 (ส่วนหนึ่งของ / part of #48)
 
 **ภาษาไทย**

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Two images. The default, the last stage, serves every service of compose.yaml but one: `web` runs
-# the adapter-node server (the default command), `fetch` runs `node src/lib/server/fetch/main.ts`
+# the adapter-node server (the default command), `fetch` runs `node src/lib/server/fetch/fetch-tmd.ts`
 # once and exits, and `backup` runs the sqlite3 shell of ops/backup.sh and ops/restore.sh. web and
 # fetch migrate the database when they start. The `dashboard-image` stage is the job of that name
 # (ADR 0005), built with `--target dashboard-image`, so the app image carries no Chromium. Neither

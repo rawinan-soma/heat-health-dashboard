@@ -1,9 +1,8 @@
-# One fetch job for the current Scheduled Slot, started by heat-health-fetch.timer. Install both
-# units as docs/runbook.md says; the project folder is /opt/heat-health-dashboard.
-# A job runs a slot's attempts, 15 minutes apart, until the Forecast Set is complete or the hour
-# after the slot ends, so it can take an hour. A job the slot turns away (an attempt of a manual
-# `docker compose run --rm fetch` still running, no attempt left, or outside the hour) logs one
-# line and exits 0. Only a job whose last attempt failed exits 1, and the unit then shows failed.
+# One fetch job for the Scheduled Slot of the current hour, started by heat-health-fetch.timer.
+# Install both units as docs/runbook.md says; the project folder is /opt/heat-health-dashboard.
+# A job runs a slot's attempts, 5 minutes apart, until the slot has every Point or no attempt is left.
+# A healthy one takes about 3 minutes. A job the slot turns away logs one line and calls nothing.
+# docs/runbook.md section 3 lists the exit codes; the unit shows failed on any but 0.
 # Either way the job ends with the Dashboard Image job, which photographs the data now on show.
 [Unit]
 Description=heat-health-dashboard fetch job
@@ -18,16 +17,23 @@ Type=oneshot
 WorkingDirectory=/opt/heat-health-dashboard
 # The fixed name lets ExecStopPost find this job's container. A manual run gets its own name.
 # ExecStartPre clears a container a power loss left under that name, which would block the start;
-# systemd never runs two of these jobs at once, so it never removes a live one.
-ExecStartPre=-/usr/bin/docker rm -f heat-health-fetch-timer
+# systemd never runs two of these jobs at once, so it never removes a live one. It has a limit of its
+# own because systemd gives every command the whole TimeoutStartSec, not a share of it.
+ExecStartPre=-/usr/bin/timeout --kill-after=5 10 /usr/bin/docker rm -f heat-health-fetch-timer
 ExecStart=/usr/bin/docker compose run --rm -T --name heat-health-fetch-timer fetch
-# The last attempt may start up to 60 minutes after the slot. It asks nothing new after 10 minutes,
-# a request under way then can take 30 s more, and one 429 wait up to 60 s, so it ends by 11.5
-# minutes (ADR 0002): about 72 minutes after the slot, plus the container's start. 90 minutes
-# leaves margin for that.
-TimeoutStartSec=90min
+# The job starts no attempt after minute 48 and ends by minute 58:35 (src/lib/server/fetch/
+# hourly-policy.ts). The limits let it, and still end the unit before the next slot. At the latest:
+#   00:01  the timer has fired (its AccuracySec)
+#   00:16  ExecStartPre has ended or been killed
+#   59:01  ExecStart has run 58:45 and times out
+#   59:51  the stop phase has ended: at most 5 steps of TimeoutStopSec each (SIGTERM, SIGKILL,
+#          ExecStopPost, SIGTERM, SIGKILL)
+# After a late start (Persistent=, or by hand) the job still ends by minute 58:35. Only a hung Docker
+# can then hold the unit into the next hour, and the timer starts the next job as soon as it ends.
+TimeoutStartSec=58min 45s
+TimeoutStopSec=10s
 # On a timeout or a `systemctl stop`, systemd kills the docker client, and the container could go
 # on without it. This removes it whatever the client did; after a normal end --rm has removed it
 # already, and the leading - ignores that "no such container". A killed attempt keeps no status, so
-# it holds its slot for 15 minutes from its start and still counts toward the four.
+# it holds its slot for 12 minutes from its start and still counts toward the three.
 ExecStopPost=-/usr/bin/docker rm -f heat-health-fetch-timer

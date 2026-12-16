@@ -122,11 +122,20 @@ function checkRules(sim: Sim, { jobs }: Scenario) {
 			for (const [seconds, temp] of temps) stored.set(`${id} ${seconds}`, temp);
 		}
 		slotPoints.set(key, new Set(had));
-		const after = sim.stored.find((s) => s.run === run.id)!.temps;
+		const after = sim.stored.find((s) => s.run === run.id)!;
 		assert(
-			sameMap(after, stored),
+			sameMap(after.temps, stored),
 			`${name} leaves other values than the latest fetch of each hour`
 		);
+		for (const id of ids) {
+			const row = after.fetches.get(id);
+			const expected = fetches.get(id);
+			assert(
+				(row && ms(row.fetchedAt)) === expected?.at &&
+					(row && ms(row.scheduledSlot)) === expected?.slot,
+				`${id} was last fetched at ${row && clockTime(ms(row.fetchedAt))}, not ${expected && clockTime(expected.at)}`
+			);
+		}
 		const status = had.size === ids.length ? 'ok' : had.size === 0 ? 'failed' : 'partial';
 		assert(run.status === status, `${name} is ${run.status} with ${had.size} of 2 Points`);
 		assert(
@@ -138,15 +147,6 @@ function checkRules(sim: Sim, { jobs }: Scenario) {
 			`${name} records ${run.fetchedPoints} fetched, not ${whole.size}`
 		);
 		checkAnswers(sim, run, asked, had, name);
-	}
-	for (const id of ids) {
-		const row = sim.fetches.get(id);
-		const expected = fetches.get(id);
-		assert(
-			(row && ms(row.fetchedAt)) === expected?.at &&
-				(row && ms(row.scheduledSlot)) === expected?.slot,
-			`${id} was last fetched at ${row && clockTime(ms(row.fetchedAt))}, not ${expected && clockTime(expected.at)}`
-		);
 	}
 
 	for (const [key, attempts] of slots) checkSlot(key, attempts);
@@ -397,11 +397,13 @@ function planned(choose: Choose, takesMs: number) {
 }
 
 describe('several hourly jobs', () => {
-	// A whole attempt takes 50 s here, so the timer's first retry comes due 5 min 50 s after the slot.
+	// A whole attempt takes 50 s here and one that gets nothing 10 s, so the timer's first retry comes
+	// due 5 min 50 s or 5 min 10 s after the slot.
 	const offsets = [
 		0,
 		25 * SECOND,
 		50 * SECOND,
+		5 * MINUTE + 10 * SECOND,
 		5 * MINUTE + 50 * SECOND - 1,
 		5 * MINUTE + 50 * SECOND,
 		6 * MINUTE,

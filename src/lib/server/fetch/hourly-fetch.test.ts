@@ -448,6 +448,20 @@ describe('an attempt that never ends', () => {
 		expect(runs()[0].status).toBe(null);
 	});
 
+	it('leaves two attempts to the slot, whichever jobs make them', async () => {
+		const killed = await process({
+			clock: steppedClock(bkk('10:00:00')),
+			respond: () => ({ kind: 'hang' })
+		});
+		void killed.start().catch(() => {});
+		await fetchAt(bkk('10:12:00'), { respond: () => error500 });
+		const { attempts, refused } = await fetchAt(bkk('10:40:00'));
+		expect({ attempts, refused }).toMatchObject({
+			attempts: [],
+			refused: { refused: 'no-attempt-left' }
+		});
+	});
+
 	it('does not block the next slot, and stores nothing when it wakes up in it', async () => {
 		await fetchAt(bkk('09:00:00'));
 		const clock = steppedClock(bkk('10:48:00'));

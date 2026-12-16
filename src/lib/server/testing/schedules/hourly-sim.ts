@@ -42,15 +42,17 @@ export type JobSpec = { name: string; startsAt: number };
 
 export type Run = typeof hourlyFetchRun.$inferSelect & { job: string };
 
+/** The last fetch of each Point. */
+export type Fetches = Map<string, typeof pointFetch.$inferSelect>;
+
 export type Sim = {
 	requests: Request[];
 	/** Every Fetch Run in the order of its start, with the job that made it. */
 	runs: Run[];
 	/** What each job returned. A killed job returns nothing. */
 	results: Map<string, HourlyFetchJob & { failed: boolean }>;
-	/** The stored temperatures, by `<point> <Unix seconds>`, after each attempt that ended. */
-	stored: { run: number; temps: Map<string, number> }[];
-	fetches: Map<string, typeof pointFetch.$inferSelect>;
+	/** What is stored after each attempt that ended. Temperatures are by `<point> <Unix seconds>`. */
+	stored: { run: number; temps: Map<string, number>; fetches: Fetches }[];
 };
 
 type Waiter = { job: string; wakeAt: number; what: string; resume: () => void };
@@ -82,7 +84,7 @@ export async function simulateHourly(options: {
 		for (const run of runStates.all() as { id: number; status: string | null }[]) {
 			if (!owner.has(run.id)) owner.set(run.id, job);
 			if (run.status !== null && !stored.some((s) => s.run === run.id)) {
-				stored.push({ run: run.id, temps: storedTemps(db) });
+				stored.push({ run: run.id, temps: storedTemps(db), fetches: storedFetches(db) });
 			}
 		}
 	};
@@ -190,14 +192,7 @@ export async function simulateHourly(options: {
 		requests,
 		runs: readRuns().map((run) => ({ ...run, job: owner.get(run.id)! })),
 		results,
-		stored,
-		fetches: new Map(
-			db
-				.select()
-				.from(pointFetch)
-				.all()
-				.map((row) => [row.pointId, row])
-		)
+		stored
 	};
 }
 
@@ -207,6 +202,11 @@ function storedTemps(db: Db): Map<string, number> {
 		.raw()
 		.all();
 	return new Map(rows as [string, number][]);
+}
+
+function storedFetches(db: Db): Fetches {
+	const rows = db.select().from(pointFetch).all();
+	return new Map(rows.map((row) => [row.pointId, row]));
 }
 
 /** 00:00 Asia/Bangkok of the day of an instant. */

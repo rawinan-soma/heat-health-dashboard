@@ -104,8 +104,8 @@ export const hourlyMutants = [
 		find: 'if (attempts.length >= MAX_ATTEMPTS)',
 		replace: 'if (attempts.filter((a) => a.finishedAt).length >= MAX_ATTEMPTS)',
 		check: jobTest,
-		test: 'holds its slot for 12 minutes and counts',
-		expect: /FAIL .*holds its slot for 12 minutes and counts/
+		test: 'leaves two attempts to the slot',
+		expect: /FAIL .*leaves two attempts to the slot/
 	},
 	{
 		name: 'hourly: an attempt keeps asking after HTTP 401',

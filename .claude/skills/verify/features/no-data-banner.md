@@ -1,6 +1,6 @@
 # No-data banner
 
-When no forecast that has not expired is left to show, the page says at the top, above the heading, that fetching failed: `ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้`. Every Province is grey as no data, the data time under the heading is gone, and every national and forecast card reads `—` and `ไม่มีข้อมูล` (see `national-cards.md`). A partial set shows its missing Provinces as no data without the banner.
+When no forecast that has not expired is left to show, the page says at the top, above the heading, that fetching failed: `ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้`. Every Province is grey as no data, the data time under the heading is gone, and every national and forecast card reads `—` and `ไม่มีข้อมูล` (see `national-cards.md`). A partial set, or one whose days lack an hour from 10:00 to 18:00, shows its missing Provinces as no data without the banner, even when all 77 are missing (the `short-today` scenario in `national-cards.md`).
 
 ## Sub-features
 

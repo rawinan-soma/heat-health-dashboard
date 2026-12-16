@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dateBkk, hourlySlotAt, scheduledSlotAt } from './bangkok-time.ts';
+import { addDays, dateBkk, hourBkk, hourlySlotAt, scheduledSlotAt } from './bangkok-time.ts';
 
 describe('dateBkk', () => {
 	it('gives the Asia/Bangkok day, which starts at 17:00 UTC', () => {
 		expect(dateBkk(new Date('2026-12-13T16:59:59Z'))).toBe('2026-12-13');
 		expect(dateBkk(new Date('2026-12-13T17:00:00Z'))).toBe('2026-12-14');
+	});
+});
+
+describe('hourBkk', () => {
+	it('gives the Asia/Bangkok hour, which is 0 at 17:00 UTC', () => {
+		expect(hourBkk(new Date('2026-12-13T03:00:00Z'))).toBe(10);
+		expect(hourBkk(new Date('2026-12-13T11:59:59Z'))).toBe(18);
+		expect(hourBkk(new Date('2026-12-13T17:00:00Z'))).toBe(0);
 	});
 });
 

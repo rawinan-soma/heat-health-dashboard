@@ -55,7 +55,7 @@ The hourly forecast values of each Point for today and the configured forecast d
 |---|---|---|---|---|---|---|
 | point_id | TEXT | No | | PK part (PR #25, not merged; OQ-41) | General | The Point, as its `dist_code` in the reference file (#9; TD-14). Not a foreign key |
 | time_epoch | INTEGER | No | | PK part (PR #25, not merged; OQ-41) | General | The instant of the hour (#9). Unit: OQ-40 |
-| date_bkk | TEXT | No | | `YYYY-MM-DD` | General | Asia/Bangkok calendar date of `time_epoch`, worked out from the timezone database at write time (#9; NFR-15). Days for the Daily Max Heat Index are grouped on it (FR-08) |
+| date_bkk | TEXT | No | | `YYYY-MM-DD` | General | Asia/Bangkok calendar date of `time_epoch`, worked out from the timezone database at write time (#9; NFR-15). Days for the Daily Max Heat Index are grouped on it, and a day counts only with every hour from 10:00 to 18:00 (FR-08) |
 | fetched_at | INTEGER (PR #25, not merged) | No | | Indexed (PR #25, not merged) | General | When the row was fetched. PR #25 measures the 24-hour expiry and the current set from it; which time the ages are measured from is OQ-31 |
 | scheduled_slot | INTEGER (PR #25, not merged) | No | | PK part (PR #25, not merged; OQ-41) | General | The slot this row belongs to: 06:00 or 18:00 Asia/Bangkok of one day (#14; TD-08). Groups the rows of one forecast set |
 | temp_c | REAL | No | | | General | Air temperature in °C from the provider (#9). Input to the Heat Index (FR-07) |

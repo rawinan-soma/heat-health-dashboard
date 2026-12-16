@@ -142,3 +142,46 @@ export const expectedTrend: {
 	{ date: '2026-12-11', label: '11 ธ.ค.', heatIndex: '39.3', level: 'warning' },
 	{ date: '2026-12-12', label: '12 ธ.ค.', heatIndex: '43.2', level: 'danger' }
 ];
+
+/**
+ * Answers whose days lack hours, for the rule that a day needs all of 10:00 to 18:00. Every
+ * forecast ends at 07:00 on the second forecast day. Chonburi and Chiang Mai are hot enough for
+ * อันตราย; today Chonburi lacks only 18:00, and Chiang Mai only the hours before 10:00.
+ */
+export const shortDaysRespond: Respond = (at, _, endpoint) => {
+	if (endpoint.name === 'history') return { kind: 'sample' };
+	const provCode = points.find((p) => p.lat === at.lat && p.lon === at.lon)?.prov_code;
+	const hot = { tempOffsetC: 1.2, humidity: 70 };
+	const covered = (time: string) => time <= '2026-12-15 07:00';
+	if (provCode === '20') {
+		return {
+			kind: 'sample',
+			...hot,
+			hours: (time) => covered(time) && time !== '2026-12-13 18:00'
+		};
+	}
+	if (provCode === '50') {
+		return {
+			kind: 'sample',
+			...hot,
+			hours: (time) => covered(time) && time >= '2026-12-13 10:00'
+		};
+	}
+	return { kind: 'sample', hours: covered };
+};
+
+/**
+ * What the page shows for those answers at FETCHED_NOW, worked out as expectedNational: today over
+ * the 76 Provinces without Chonburi, tomorrow over all 77.
+ */
+export const expectedShortDays = {
+	tooltips: {
+		'20': 'ชลบุรี ไม่มีข้อมูล',
+		'50': 'เชียงใหม่ ดัชนีความร้อน 46.8 °C ระดับ อันตราย อุณหภูมิสูงสุด 34.0 °C'
+	},
+	levels: { '20': 'no-data', '50': 'danger' } satisfies Record<string, MapLevel>,
+	dangerous: ['อันตรายมาก 0 จังหวัด', 'อันตราย 1 จังหวัด', 'เชียงใหม่ 46.8 °C'],
+	maxTemp: 'อุณหภูมิสูงสุด 32.8 °C (เฉลี่ยทั้งประเทศ)',
+	heatIndex: 'ดัชนีความร้อนสูงสุด 37.8 °C (เฉลี่ยทั้งประเทศ) เตือนภัย',
+	forecast: ['พรุ่งนี้ 14 ธ.ค. 38.2 °C เตือนภัย', '15 ธ.ค. — ไม่มีข้อมูล']
+};

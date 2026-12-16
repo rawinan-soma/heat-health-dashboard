@@ -30,7 +30,13 @@ type Sample = { location: Record<string, unknown>; forecastday: SampleDay[] };
 
 /** What the fake answers for one request. */
 export type FakeAnswer =
-	| { kind: 'sample'; tempOffsetC?: number; humidity?: number }
+	| {
+			kind: 'sample';
+			tempOffsetC?: number;
+			humidity?: number;
+			/** True for each recorded hour the answer holds, as `2026-12-13 18:00`; all when not given. */
+			hours?: (time: string) => boolean;
+	  }
 	/**
 	 * A history day with only the 13 recorded hours, under the 24 a complete day has. A forecast
 	 * request gets the sample, whose days hold those 13 hours anyway.
@@ -163,7 +169,7 @@ export async function startFakeWeatherApi(
 	};
 }
 
-type Adjust = { tempOffsetC?: number; humidity?: number };
+type Adjust = Omit<Extract<FakeAnswer, { kind: 'sample' }>, 'kind'>;
 
 const adjustment = (answer: FakeAnswer): Adjust => (answer.kind === 'sample' ? answer : {});
 
@@ -199,19 +205,19 @@ function allDay(recorded: SampleHour[]): SampleHour[] {
 }
 
 function movedDay(sampleDay: SampleDay, hours: SampleHour[], date: string, adjust: Adjust) {
+	const { hours: held = () => true } = adjust;
 	return {
 		date,
 		day: sampleDay.day,
-		hour: hours.map((hour) => {
-			const time = `${date} ${hour.time.slice(11)}`;
-			return {
+		hour: hours
+			.map((hour) => ({ ...hour, time: `${date} ${hour.time.slice(11)}` }))
+			.filter((hour) => held(hour.time))
+			.map((hour) => ({
 				...hour,
-				time,
 				// WeatherAPI gives `time` in the location's zone, Asia/Bangkok, which is UTC+7.
-				time_epoch: Date.parse(`${time.replace(' ', 'T')}:00+07:00`) / 1000,
+				time_epoch: Date.parse(`${hour.time.replace(' ', 'T')}:00+07:00`) / 1000,
 				temp_c: hour.temp_c + (adjust.tempOffsetC ?? 0),
 				humidity: adjust.humidity ?? hour.humidity
-			};
-		})
+			}))
 	};
 }

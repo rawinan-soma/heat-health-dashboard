@@ -18,6 +18,7 @@ import {
 	FULL_DATABASE_PATH,
 	FULL_FETCHES_AT,
 	IMAGE_DIR,
+	SHORT_DAYS_DATABASE_PATH,
 	STALE_DATABASE_PATH,
 	STALE_FIRST_FETCH_AT,
 	STALE_IMAGE_DIR,
@@ -26,7 +27,7 @@ import {
 	TREND_FETCHES_AT
 } from './database.ts';
 import { copyImage, leaveTemporaryFile, runDashboardImage } from './image-job.ts';
-import { respond, trendRespond } from './scenario.ts';
+import { respond, shortDaysRespond, trendRespond } from './scenario.ts';
 
 /** Playwright starts the web servers first, so the fetches write into databases already served. */
 export default async function globalSetup() {
@@ -39,7 +40,8 @@ export default async function globalSetup() {
 			respond: trendRespond
 		})),
 		...FULL_FETCHES_AT.map((now) => ({ databasePath: FULL_DATABASE_PATH, now })),
-		{ databasePath: STALE_DATABASE_PATH, now: STALE_FIRST_FETCH_AT }
+		{ databasePath: STALE_DATABASE_PATH, now: STALE_FIRST_FETCH_AT },
+		{ databasePath: SHORT_DAYS_DATABASE_PATH, now: FETCH_AT, respond: shortDaysRespond }
 	];
 	for (const fetch of fetches) await fetchInto(fetch);
 

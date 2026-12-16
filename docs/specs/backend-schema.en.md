@@ -168,9 +168,10 @@ SQLite has no users, roles or row-level security. Access is decided by who can o
 | Public health staff | `forecast_hour`, `history_hour`, `fetch_run` | None directly. Same page as the general public (X3) | Not applicable | NFR-07 |
 | System operator | All tables | R, W, D through a shell on the host, outside the application | None | NFR-10, NFR-11, NFR-12 |
 | `web` service (system process, not a user class) | `forecast_hour`, `history_hour`, `fetch_run` | R. Also runs migrations at start (§8) | None | FR-24, FR-27, NFR-19 |
-| `fetch` service (system process, not a user class) | `forecast_hour` | R, W, D (deletes rows older than 24 hours) | None | FR-01, FR-05 |
-| `fetch` service | `history_hour` | R, W (append only, never updates or deletes) | None | FR-03, NFR-11 |
-| `fetch` service | `fetch_run` | R, W (inserts one row per attempt and closes it) | None | FR-06, NFR-12 |
+| `fetch` service (system process, not a user class), the TMD job | `point_hour`, `point_fetch`, `hourly_fetch_run` | R, W (deletes nothing) | None | FR-01, NFR-12 (#64, #67) |
+| The old job, `pnpm fetch`, run by hand until #68 removes it | `forecast_hour` | R, W, D (deletes rows older than 24 hours) | None | FR-01, FR-05 |
+| The old job, `pnpm fetch` | `history_hour` | R, W (append only, never updates or deletes) | None | FR-03, NFR-11 |
+| The old job, `pnpm fetch` | `fetch_run` | R, W (inserts one row per attempt and closes it) | None | FR-06, NFR-12 |
 | UptimeRobot (system actor) | All tables | None directly. Reads `/health`, which reads the latest set's age and the number of Provinces with no data | Not applicable | FR-24, NFR-09 |
 
 | Topic | Implementation in the database | Meets |

@@ -305,7 +305,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Actor:** Fetch job, started by the scheduler every hour on the hour, Asia/Bangkok (#67).
 
-> ⚠️ **The scheduler now starts the TMD job, `pnpm fetch:tmd` (#67).** What FR-01 to FR-03 say about WeatherAPI.com, its quota, 4 attempts and history describes the old job, `pnpm fetch`, which runs only by hand until #68 removes it. The TMD job's limits are in NFR-04, and its schedule is in TRD TD-08.
+> ⚠️ **The scheduler now starts the TMD job, `pnpm fetch:tmd` (#67).** What FR-01 to FR-06 say about WeatherAPI.com, its quota, 4 attempts, `heatindex_c`, history and the deletion of old forecasts describes the old job, `pnpm fetch`, which runs only by hand until #68 removes it. The TMD job's limits are in NFR-04, and its schedule is in TRD TD-08.
 
 **Purpose:** Get the hourly weather that today's Risk Levels and the forecast cards are computed from.
 

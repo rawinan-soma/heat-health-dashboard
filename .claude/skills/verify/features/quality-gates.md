@@ -1,11 +1,11 @@
 # Quality gates
 
-CI checks three things on the built page before an image may be published (#24): its gzip size, how fast the server renders `/` on all 126 Points, and axe-core's WCAG 2.2 AA rules. The gates run in CI as `pnpm test:gates` (`tests/gates/`). The `weight` and `a11y` recipes reproduce the size and accessibility gates on a run of this skill, with screenshots and an ARIA snapshot, so a failure can be investigated.
+CI checks three things on the built page before an image may be published (#24): its gzip size, how fast the server renders `/` on all 77 Points, and axe-core's WCAG 2.2 AA rules. The gates run in CI as `pnpm test:gates` (`tests/gates/`). The `weight` and `a11y` recipes reproduce the size and accessibility gates on a run of this skill, with screenshots and an ARIA snapshot, so a failure can be investigated.
 
 ## Sub-features
 
 - `weight` sums the gzip size of every resource the page loads: at most 150 KB of JavaScript and 400 KB in all, the HTML, CSS, TopoJSON (inside the JavaScript) and fonts included. A KB is 1,000 bytes.
-- `render-time` times `GET /` on a database with all 126 Points and five days of history: the first request of three fresh servers and 20 requests once the page cache is warm. The median of each must be at most 500 ms. The Playwright global setup fails when the Forecast Set of that database lacks any of the 126 Points, so the size and accessibility gates measure the same full page.
+- `render-time` times `GET /` on a database with all 77 Points and five days of history: the first request of three fresh servers and 20 requests once the page cache is warm. The median of each must be at most 500 ms. The Playwright global setup fails when the Forecast Set of that database lacks any of the 77 Points, so the size and accessibility gates measure the same full page.
 - `a11y` runs axe-core with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` and expects no violation, at 1280x900 and 360x800, with data, with a Province pinned from the list by the keyboard, and with the fetch-failed banner.
 
 ## How to get to it (user POV)

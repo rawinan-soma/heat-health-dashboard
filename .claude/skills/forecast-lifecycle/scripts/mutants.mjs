@@ -19,6 +19,7 @@ const health = 'src/lib/server/health.ts';
 const healthRoute = 'src/routes/health/+server.ts';
 const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
 const runFetchTest = 'src/lib/server/fetch/run-fetch.test.ts';
+const backfillTest = 'src/lib/server/fetch/backfill-history.test.ts';
 
 const mutants = [
 	{
@@ -183,8 +184,8 @@ const mutants = [
 	{
 		name: 'an attempt keeps the sets that have expired',
 		file: runFetch,
-		find: '\t\t\ttx.delete(forecastHour)\n\t\t\t\t.where(inArray(forecastHour.scheduledSlot, expiredSets(tx, finishedAt)))\n\t\t\t\t.run();\n',
-		replace: '\t\t\tvoid inArray, expiredSets;\n',
+		find: '\t\t\ttx.delete(forecastHour)\n\t\t\t\t.where(inArray(forecastHour.scheduledSlot, expiredSlots(tx, finishedAt)))\n\t\t\t\t.run();\n',
+		replace: '\t\t\tvoid inArray, expiredSlots;\n',
 		check: slot,
 		expect: /left the set of .*, expired since/
 	},
@@ -207,8 +208,8 @@ const mutants = [
 	{
 		name: 'a set expires at its fetch + 24 h instead of after it',
 		file: forecastSet,
-		find: 'min(${forecastHour.fetchedAt}) >= ${',
-		replace: 'min(${forecastHour.fetchedAt}) > ${',
+		find: '${fetchedAt} >= ${',
+		replace: '${fetchedAt} > ${',
 		check: data,
 		expect: /AssertionError: .*now/
 	},
@@ -222,26 +223,53 @@ const mutants = [
 	},
 	{
 		name: 'the expiry delete keeps a set up to 999 ms past its expiry',
-		file: runFetch,
-		find: '.having(not(setFetchedSince(forecastCutoff(now))));',
+		file: forecastSet,
+		find: '.having(not(since(slotFetchedAt, forecastCutoff(now))));',
 		replace:
-			'.having(not(setFetchedSince(new Date(Math.floor(forecastCutoff(now).getTime() / 1000) * 1000))));',
+			'.having(not(since(slotFetchedAt, new Date(Math.floor(forecastCutoff(now).getTime() / 1000) * 1000))));',
 		check: slot,
 		expect: /left the set of .*, expired since slot \+ 0 min(?! \d)/
 	},
 	{
 		name: 'a retry makes the set as new as its newest fetch',
 		file: forecastSet,
-		find: 'fetchedAt: min(forecastHour.fetchedAt)',
-		replace: 'fetchedAt: max(forecastHour.fetchedAt)',
-		also: [
-			[
-				"import { desc, min, sql, type SQL } from 'drizzle-orm';",
-				"import { desc, max, min, sql, type SQL } from 'drizzle-orm';"
-			]
-		],
+		find: 'min(${forecastHour.fetchedAt}) filter',
+		replace: 'max(${forecastHour.fetchedAt}) filter',
 		check: data,
 		expect: /completed by a retry 30 min later.*now/
+	},
+	{
+		name: 'the read model shows a slot that holds only khet that are no longer Points',
+		file: forecastSet,
+		find: 'const setFetchedAt: SQL<Date | null> =\n\tsql`min(${forecastHour.fetchedAt}) filter (where ${inArray(forecastHour.pointId, currentPointIds)})`',
+		replace:
+			'const setFetchedAt: SQL<Date | null> =\n\tsql`coalesce(min(${forecastHour.fetchedAt}) filter (where ${inArray(forecastHour.pointId, currentPointIds)}), min(${forecastHour.fetchedAt}))`',
+		check: data,
+		expect: /AssertionError: .*only an old khet.*now/
+	},
+	{
+		name: 'rows of khet that are no longer Points date the set on show',
+		file: forecastSet,
+		find: ' filter (where ${inArray(forecastHour.pointId, currentPointIds)})',
+		replace: '',
+		check: data,
+		expect: /AssertionError: .*complete, now[\s\S]*"fetchedAt"/
+	},
+	{
+		name: 'the expiry delete goes by rows of khet that are no longer Points',
+		file: forecastSet,
+		find: 'coalesce(${setFetchedAt}, min(${forecastHour.fetchedAt}))',
+		replace: 'min(${forecastHour.fetchedAt})',
+		check: slot,
+		expect: /deleted rows of the set of 2026-04-12T22:30:00.000Z, which had not expired/
+	},
+	{
+		name: 'the expiry delete keeps a slot that holds only khet that are no longer Points',
+		file: forecastSet,
+		find: 'coalesce(${setFetchedAt}, min(${forecastHour.fetchedAt}))',
+		replace: '${setFetchedAt}',
+		check: slot,
+		expect: /left the set of 2026-04-12T21:00:00.000Z, expired since/
 	},
 	{
 		name: 'the cache ignores finished Fetch Runs',
@@ -256,7 +284,7 @@ const mutants = [
 		file: dashboard,
 		find: 'cached.lastHistoryRow === probe.lastHistoryRow &&',
 		replace: '',
-		check: 'src/lib/server/fetch/backfill-history.test.ts',
+		check: backfillTest,
 		expect: /FAIL .*fills every trend day on a page that was already cached/
 	},
 	{
@@ -310,9 +338,9 @@ const mutants = [
 	{
 		name: 'a Province without a reading counts as zero in the national means',
 		file: dashboard,
-		find: 'const read = hottest.filter((day): day is PointDay => day !== null);',
+		find: 'const read = days.filter((day): day is PointDay => day !== null);',
 		replace:
-			'const read = hottest.map((day) => day ?? { dailyMaxHeatIndex: 0, maxTempC: 0 });\n\tif (hottest.every((day) => day === null)) return null;',
+			'const read = days.map((day) => day ?? { dailyMaxHeatIndex: 0, maxTempC: 0 });\n\tif (days.every((day) => day === null)) return null;',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
@@ -325,10 +353,35 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"maxTempC"/
 	},
 	{
+		name: 'Bangkok shows a khet that is no longer a Point',
+		file: dashboard,
+		find: 'pointDays.get(point.dist_code) ?? null',
+		replace:
+			"(point.prov_code === '10' ? pointDays.get('1017') : undefined) ?? pointDays.get(point.dist_code) ?? null",
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
+	},
+	{
+		name: 'the set counts rows of khet that are no longer Points',
+		file: runFetch,
+		find: 'inArray(forecastHour.pointId, currentPointIds)',
+		replace: 'undefined',
+		check: runFetchTest,
+		expect: /FAIL .*counts current Points only/
+	},
+	{
+		name: 'complete history counts khet that are no longer Points',
+		file: runFetch,
+		find: 'inArray(historyHour.pointId, currentPointIds)',
+		replace: 'undefined',
+		check: backfillTest,
+		expect: /FAIL .*counts current Points only/
+	},
+	{
 		name: 'a forecast day the set lacks shows today instead of no data',
 		file: dashboard,
-		find: 'reading: nationalReading(hottest)\n',
-		replace: 'reading: nationalReading(hottest) ?? nationalReading(todayHottest)\n',
+		find: 'reading: nationalReading(days)\n',
+		replace: 'reading: nationalReading(days) ?? nationalReading(todayDays)\n',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"reading": null/
 	},
@@ -371,6 +424,13 @@ const mutants = [
 		find: '\t\t\ttx.delete(forecastHour)\n',
 		replace:
 			'\t\t\ttx.delete(historyHour).where(not(gte(historyHour.fetchedAt, forecastCutoff(finishedAt)))).run();\n\t\t\ttx.delete(forecastHour)\n',
+		also: [
+			[', inArray } from', ', inArray, not } from'],
+			[
+				'import { currentPointIds, expiredSlots }',
+				'import { currentPointIds, expiredSlots, forecastCutoff }'
+			]
+		],
 		check: slot,
 		expect: /lost hours|hours of yesterday, not 24/
 	},

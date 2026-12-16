@@ -5,6 +5,7 @@ import { loadDashboard, type Dashboard } from './dashboard.ts';
 import { openDb, type Db } from './db/client.ts';
 import { fetchRun, forecastHour, historyHour } from './db/schema.ts';
 import { healthOf } from './health.ts';
+import { OLD_KHET } from './testing/old-khet.ts';
 import { tempDbPath } from './testing/temp-db.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -84,7 +85,7 @@ const CHIANG_MAI = '5001';
 const NARATHIWAT = '9601';
 const CHONBURI = '2001';
 const NAKHON_RATCHASIMA = '3001';
-const bangkokKhet = points.filter((p) => p.prov_code === '10').map((p) => p.dist_code);
+const PHRA_NAKHON = '1001';
 
 /** One hour at every Point on `day` at one reading, except the Points of the `lacking` Provinces. */
 const countryHistory = (
@@ -118,22 +119,77 @@ describe('loadDashboard', () => {
 		});
 	});
 
-	it('gives Bangkok the highest Daily Max Heat Index of its 50 khet, with that khet’s temperature', () => {
+	it('takes Bangkok from Phra Nakhon khet alone, though hotter rows of another khet remain', () => {
 		const db = openDb(tempDbPath());
+		const tomorrow = '2026-12-14';
+		const yesterday = '2026-12-12';
+		const hour = 14;
 		seed(db, [
-			...bangkokKhet.map((pointId) => ({ pointId, day: today, hour: 13, tempC: 30, humidity: 70 })),
-			{ pointId: bangkokKhet[17], day: today, hour: 14, tempC: 35.8, humidity: 79 },
-			{ pointId: bangkokKhet[30], day: today, hour: 12, tempC: 36.5, humidity: 40 }
+			{ pointId: PHRA_NAKHON, day: today, hour, tempC: 34, humidity: 70 },
+			{ pointId: OLD_KHET, day: today, hour, tempC: 37, humidity: 79 },
+			{ pointId: PHRA_NAKHON, day: tomorrow, hour, tempC: 34, humidity: 70 },
+			{ pointId: OLD_KHET, day: tomorrow, hour, tempC: 37, humidity: 79 }
 		]);
-		expect(
-			province(
-				loadDashboard(db, () => now, FORECAST_DAYS),
-				'10'
-			)?.reading
-		).toEqual({
-			provinceHeatIndex: 59.5,
-			riskLevel: 'extreme-danger',
-			maxTempC: 35.8
+		seedHistory(db, [
+			...countryHistory(yesterday, 34, 70),
+			{ pointId: OLD_KHET, day: yesterday, hour, tempC: 37, humidity: 79 }
+		]);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		const phraNakhon = { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 };
+		expect(province(dashboard, '10')?.reading).toEqual({
+			provinceHeatIndex: 46.8,
+			riskLevel: 'danger',
+			maxTempC: 34
+		});
+		expect(dashboard.forecast[0]).toEqual({ date: tomorrow, reading: phraNakhon });
+		expect(dashboard.trend.at(-1)).toEqual({ date: yesterday, reading: phraNakhon });
+	});
+
+	describe('with rows of a khet that is no longer a Point', () => {
+		const morning = new Date('2026-12-12T23:00:00Z');
+		const morningFetch = new Date('2026-12-12T23:05:00Z');
+		const country = countryHistory(today, 34, 70);
+		const oldKhet: Hour = { pointId: OLD_KHET, day: today, hour: 14, tempC: 37, humidity: 79 };
+
+		it('shows the earlier set when the latest slot holds only that khet', () => {
+			const db = openDb(tempDbPath());
+			seed(db, country, { slot: morning, fetchedAt: morningFetch });
+			seed(db, [oldKhet]);
+			const evening = new Date('2026-12-13T11:30:00Z');
+			const dashboard = loadDashboard(db, () => evening, FORECAST_DAYS);
+			expect(dashboard.fetchedAt).toEqual(morningFetch);
+			expect(dashboard.fetchFailedBanner).toBe(false);
+			expect(dashboard.missingProvinces).toBe(0);
+			expect(province(dashboard, '10')?.reading?.provinceHeatIndex).toBe(46.8);
+			expect(healthOf(dashboard, evening).httpStatus).toBe(200);
+		});
+
+		it('warns that fetching failed when no other set is left', () => {
+			const db = openDb(tempDbPath());
+			seed(db, [oldKhet]);
+			const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+			expect(dashboard.fetchFailedBanner).toBe(true);
+			expect(dashboard.fetchedAt).toBeNull();
+			expect(healthOf(dashboard, now)).toMatchObject({
+				httpStatus: 503,
+				body: { problems: ['no-forecast', 'missing-provinces'], missingProvinces: 77 }
+			});
+		});
+
+		it('dates and expires a set by its Points, though the khet was fetched before them', () => {
+			const db = openDb(tempDbPath());
+			seed(db, [oldKhet], { fetchedAt: slot });
+			seed(db, country);
+			const at = (hours: number, ms = 0) => {
+				const instant = new Date(fetchedAt.getTime() + hours * HOUR + ms);
+				const dashboard = loadDashboard(db, () => instant, FORECAST_DAYS);
+				return { dashboard, health: healthOf(dashboard, instant) };
+			};
+			expect(at(0).dashboard.fetchedAt).toEqual(fetchedAt);
+			expect(at(13).health.body.problems).not.toContain('stale');
+			expect(at(13, 1000).health.body.problems).toContain('stale');
+			expect(at(24).dashboard.fetchFailedBanner).toBe(false);
+			expect(at(24, 1).dashboard.fetchFailedBanner).toBe(true);
 		});
 	});
 
@@ -154,7 +210,7 @@ describe('loadDashboard', () => {
 		const db = openDb(tempDbPath());
 		seed(db, [
 			{ pointId: CHIANG_MAI, day: today, hour: 14, tempC: 37, humidity: 70 },
-			{ pointId: bangkokKhet[3], day: today, hour: 14, tempC: 36, humidity: 75 },
+			{ pointId: PHRA_NAKHON, day: today, hour: 14, tempC: 36, humidity: 75 },
 			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 },
 			{ pointId: NARATHIWAT, day: today, hour: 14, tempC: 35, humidity: 60 },
 			{ pointId: CHONBURI, day: today, hour: 14, tempC: 34, humidity: 70 },
@@ -412,17 +468,11 @@ describe('loadDashboard', () => {
 		const db = openDb(tempDbPath());
 		seed(db, [
 			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 },
-			...bangkokKhet.map((pointId, i) => ({
-				pointId,
-				day: today,
-				hour: 14,
-				tempC: i === 7 ? 33.15 : 25,
-				humidity: i === 7 ? 41 : 50
-			}))
+			{ pointId: PHRA_NAKHON, day: today, hour: 14, tempC: 33.15, humidity: 41 }
 		]);
 		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(dashboard.missingProvinces).toBe(75);
-		// Phitsanulok 46.7802 and Bangkok, one Province at its hottest khet, 34.2449.
+		// Phitsanulok 46.7802 and Bangkok 34.2449.
 		const bangkok = province(dashboard, '10')?.reading;
 		expect(bangkok?.maxTempC).toBe(33.15);
 		expect(dashboard.national.reading).toEqual({
@@ -575,24 +625,6 @@ describe('loadDashboard', () => {
 			'2026-12-12'
 		]);
 		expect(trend.every((day) => day.reading === null)).toBe(true);
-	});
-
-	it('gives Bangkok its hottest khet on a trend day', () => {
-		const db = openDb(tempDbPath());
-		seedHistory(db, [
-			...countryHistory('2026-12-12', 34, 70, ['10']),
-			...bangkokKhet.map((pointId, i) => ({
-				pointId,
-				day: '2026-12-12',
-				hour: 14,
-				tempC: i === 7 ? 34 : 25,
-				humidity: i === 7 ? 70 : 50
-			}))
-		]);
-		expect(loadDashboard(db, () => now, FORECAST_DAYS).trend.at(-1)).toEqual({
-			date: '2026-12-12',
-			reading: { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 }
-		});
 	});
 
 	it('shows the trend when no Forecast Set is left to show', () => {

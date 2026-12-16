@@ -21,7 +21,7 @@ export type ProvinceReading = {
 	provinceHeatIndex: RoundedHeatIndex;
 	/** null below 27.0 °C: the Province is normal. */
 	riskLevel: RiskLevel | null;
-	/** The highest temperature today at the Point that gives the Province Heat Index. */
+	/** The highest temperature today at the Province's Point. */
 	maxTempC: number;
 };
 
@@ -45,7 +45,7 @@ export type NationalReading = {
 	nationalHeatIndex: RoundedHeatIndex;
 	/** null below 27.0 °C. */
 	riskLevel: RiskLevel | null;
-	/** The mean of the Provinces' highest temperatures, each from its Province Heat Index Point. */
+	/** The mean of the Provinces' highest temperatures. */
 	maxTempC: number;
 };
 
@@ -213,13 +213,13 @@ function computeDashboard(
 		: new Map<string, Map<string, PointDay>>();
 	const trendDates = Array.from({ length: TREND_DAYS }, (_, i) => addDays(today, i - TREND_DAYS));
 	const historyDays = historyDailyMax(db, trendDates);
-	const [todayHottest, ...forecastHottest] = dates.map((date) =>
-		hottestPerProvince(pointDays.get(date) ?? new Map<string, PointDay>())
+	const [todayDays, ...forecastProvinceDays] = dates.map((date) =>
+		provinceDays(pointDays.get(date) ?? new Map<string, PointDay>())
 	);
 	const provincesToday = provinces.map((province, index): ProvinceToday => ({
 		provCode: province.prov_code,
 		name: province.prov_th,
-		reading: todayHottest[index] && provinceReading(todayHottest[index])
+		reading: todayDays[index] && provinceReading(todayDays[index])
 	}));
 	return {
 		today,
@@ -228,14 +228,14 @@ function computeDashboard(
 		latestFinishedRunId: latestFinishedRunId(db),
 		provinces: provincesToday,
 		dangerousProvinces: dangerousProvinces(provincesToday),
-		national: { date: today, reading: nationalReading(todayHottest) },
-		forecast: forecastHottest.map((hottest, index) => ({
+		national: { date: today, reading: nationalReading(todayDays) },
+		forecast: forecastProvinceDays.map((days, index) => ({
 			date: dates[index + 1],
-			reading: nationalReading(hottest)
+			reading: nationalReading(days)
 		})),
 		trend: trendDates.map((date) => ({
 			date,
-			reading: trendReading(hottestPerProvince(historyDays.get(date) ?? new Map()))
+			reading: trendReading(provinceDays(historyDays.get(date) ?? new Map()))
 		})),
 		missingProvinces: provincesToday.filter((province) => province.reading === null).length,
 		fetchFailedBanner: forecastSet === null
@@ -259,28 +259,17 @@ function dangerousProvinces(
 	>;
 }
 
-/**
- * Each Province's Point with the highest Daily Max Heat Index (one of 50 for Bangkok), in the order
- * of `provinces`, or null when none of its Points has an hour that day. The temperature shown with
- * a Province comes from that same Point, so Bangkok never pairs one khet's Heat Index with another
- * khet's temperature.
- */
-function hottestPerProvince(pointDays: Map<string, PointDay>): (PointDay | null)[] {
-	return provinces.map((province) => {
-		const days = province.points
-			.map((point) => pointDays.get(point.dist_code))
-			.filter((day): day is PointDay => day !== undefined);
-		if (days.length === 0) return null;
-		return days.reduce((a, b) => (b.dailyMaxHeatIndex > a.dailyMaxHeatIndex ? b : a));
-	});
+/** The day at each Province's Point, in the order of `provinces`, or null when it has no hour. */
+function provinceDays(pointDays: Map<string, PointDay>): (PointDay | null)[] {
+	return provinces.map(({ point }) => pointDays.get(point.dist_code) ?? null);
 }
 
-function provinceReading(hottest: PointDay): ProvinceReading {
-	const provinceHeatIndex = roundHeatIndex(hottest.dailyMaxHeatIndex);
+function provinceReading(day: PointDay): ProvinceReading {
+	const provinceHeatIndex = roundHeatIndex(day.dailyMaxHeatIndex);
 	return {
 		provinceHeatIndex,
 		riskLevel: riskLevel(provinceHeatIndex),
-		maxTempC: hottest.maxTempC
+		maxTempC: day.maxTempC
 	};
 }
 
@@ -289,14 +278,14 @@ function provinceReading(hottest: PointDay): ProvinceReading {
  * when more than MAX_MISSING_PROVINCES lack it, so a day fetched for only part of the country
  * leaves a gap instead of a mean that cannot be compared with the other days.
  */
-function trendReading(hottest: (PointDay | null)[]): NationalReading | null {
-	const missing = hottest.filter((day) => day === null).length;
-	return missing > MAX_MISSING_PROVINCES ? null : nationalReading(hottest);
+function trendReading(days: (PointDay | null)[]): NationalReading | null {
+	const missing = days.filter((day) => day === null).length;
+	return missing > MAX_MISSING_PROVINCES ? null : nationalReading(days);
 }
 
 /** The National Heat Index averages the unrounded Province Heat Indexes, then rounds. */
-function nationalReading(hottest: (PointDay | null)[]): NationalReading | null {
-	const read = hottest.filter((day): day is PointDay => day !== null);
+function nationalReading(days: (PointDay | null)[]): NationalReading | null {
+	const read = days.filter((day): day is PointDay => day !== null);
 	if (read.length === 0) return null;
 	const mean = (value: (day: PointDay) => number) =>
 		read.reduce((sum, day) => sum + value(day), 0) / read.length;

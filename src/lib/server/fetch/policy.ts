@@ -31,7 +31,7 @@ export const ATTEMPT_LEASE_MS = 15 * 60 * 1000;
 export const REQUEST_TIMEOUT_MS = 30 * 1000;
 /**
  * An attempt asks nothing more this long after it started and leaves the rest to the next
- * attempt. A healthy attempt takes about 25 s plus at most 5 min of waits on 429, so this never
+ * attempt. A healthy attempt takes about 15 s plus at most 5 min of waits on 429, so this never
  * cuts one short. With the request under way (REQUEST_TIMEOUT_MS) and one 429 wait
  * (MAX_RETRY_AFTER_MS) after it, an attempt ends within 11.5 min of its start, inside
  * ATTEMPT_LEASE_MS.

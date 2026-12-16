@@ -5,6 +5,7 @@ import type { Db } from '../../db/client.ts';
 import { fetchRun, forecastHour, historyHour, type FetchRunStatus } from '../../db/schema.ts';
 import { runFetchJob, type FetchRunResult } from '../../fetch/run-fetch.ts';
 import type { PointAnswer, WeatherApi } from '../../fetch/weatherapi.ts';
+import { OLD_KHET } from '../old-khet.ts';
 import type { Choose } from './explore.ts';
 
 /**
@@ -71,7 +72,10 @@ export type SimResult = {
 	spans: Span[];
 };
 
-/** A Forecast Set as stored: its slot, its oldest fetch (epoch ms) and its row count. */
+/**
+ * A slot's rows as stored: its slot, its oldest fetch (epoch ms) and its row count. The oldest fetch
+ * is that of its Points, and that of the old khet only when the slot holds nothing else.
+ */
 export type SetCount = { slot: number; oldest: number; rows: number };
 
 type Waiter = { job: string; wakeAt: number; what: string; start?: true; resume: () => void };
@@ -290,8 +294,8 @@ export function sinceSlot(ms: number): string {
 export function setCounts(db: Db): SetCount[] {
 	const rows = db.$client
 		.prepare(
-			'SELECT scheduled_slot AS slot, min(fetched_at) AS oldest, count(*) AS rows FROM forecast_hour GROUP BY scheduled_slot ORDER BY scheduled_slot'
+			'SELECT scheduled_slot AS slot, coalesce(min(CASE WHEN point_id <> ? THEN fetched_at END), min(fetched_at)) AS oldest, count(*) AS rows FROM forecast_hour GROUP BY scheduled_slot ORDER BY scheduled_slot'
 		)
-		.all() as SetCount[];
+		.all(OLD_KHET) as SetCount[];
 	return rows.map((row) => ({ ...row, slot: row.slot * 1000, oldest: row.oldest * 1000 }));
 }

@@ -17,7 +17,7 @@ async function pinFromList(page: Page, provCode: string) {
 
 const states: { name: string; url: string; act?: (page: Page) => Promise<void> }[] = [
 	{ name: 'with one Province at each Risk Level and one without data', url: FETCHED_URL },
-	{ name: 'with all 126 Points and five days of trend', url: FULL_URL },
+	{ name: 'with all 77 Points and five days of trend', url: FULL_URL },
 	{
 		name: 'with a Province pinned from the list by the keyboard',
 		url: FETCHED_URL,

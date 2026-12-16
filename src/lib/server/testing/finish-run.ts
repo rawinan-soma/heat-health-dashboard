@@ -1,7 +1,8 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, eq, inArray } from 'drizzle-orm';
 import { points } from '../../reference/index.ts';
 import type { Db } from '../db/client.ts';
 import { hourlyFetchRun, pointFetch, pointHour } from '../db/schema.ts';
+import { slotStatus } from '../fetch/hourly-policy.ts';
 
 /** One hour of one Point: `hour` on `day`, Asia/Bangkok wall clock. */
 export type Hour = { pointId: string; day: string; hour: number; tempC: number; humidity: number };
@@ -34,26 +35,33 @@ export function finishRun(
 				.onConflictDoUpdate({ target: pointFetch.pointId, set: { scheduledSlot, fetchedAt } })
 				.run();
 		}
-		const slotPoints = tx.$count(
-			pointFetch,
-			and(
-				eq(pointFetch.scheduledSlot, scheduledSlot),
-				inArray(
-					pointFetch.pointId,
-					points.map((point) => point.dist_code)
+		const [{ slotPoints }] = tx
+			.select({ slotPoints: count() })
+			.from(pointFetch)
+			.where(
+				and(
+					eq(pointFetch.scheduledSlot, scheduledSlot),
+					inArray(
+						pointFetch.pointId,
+						points.map((point) => point.dist_code)
+					)
 				)
 			)
-		);
-		const attempts = tx.$count(hourlyFetchRun, eq(hourlyFetchRun.scheduledSlot, scheduledSlot));
+			.all();
+		const [{ attempts }] = tx
+			.select({ attempts: count() })
+			.from(hourlyFetchRun)
+			.where(eq(hourlyFetchRun.scheduledSlot, scheduledSlot))
+			.all();
 		return tx
 			.insert(hourlyFetchRun)
 			.values({
 				scheduledSlot,
-				attempt: sql`${attempts} + 1`,
+				attempt: attempts + 1,
 				startedAt: fetchedAt,
 				finishedAt: fetchedAt,
-				status: sql`iif(${slotPoints} = 0, 'failed', iif(${slotPoints} = ${points.length}, 'ok', 'partial'))`,
-				slotPoints: sql`${slotPoints}`,
+				status: slotStatus(slotPoints, points.length),
+				slotPoints,
 				fetchedPoints: fetched.length
 			})
 			.returning({ id: hourlyFetchRun.id })

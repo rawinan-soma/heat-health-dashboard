@@ -87,6 +87,14 @@ export const FULL_PORT = 4178;
 export const FULL_URL = `http://127.0.0.1:${FULL_PORT}`;
 export const FULL_FETCHES_AT = fetchesDaysBefore([4, 3, 2, 1, 0]);
 
+/**
+ * The global setup fills this database with a fetch at FETCH_AT whose days lack hours
+ * (shortDaysRespond), and its server runs at FETCHED_NOW.
+ */
+export const SHORT_DAYS_DATABASE_PATH = resolve('.e2e/short-days.db');
+export const SHORT_DAYS_PORT = 4182;
+export const SHORT_DAYS_URL = `http://127.0.0.1:${SHORT_DAYS_PORT}`;
+
 /** The port of the servers the render-time gate starts on the full database, one at a time. */
 export const RENDER_TIME_PORT = 4179;
 

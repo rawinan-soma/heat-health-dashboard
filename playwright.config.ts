@@ -19,6 +19,9 @@ import {
 	NEXT_MORNING_NOW,
 	NEXT_MORNING_PORT,
 	NEXT_MORNING_URL,
+	SHORT_DAYS_DATABASE_PATH,
+	SHORT_DAYS_PORT,
+	SHORT_DAYS_URL,
 	SITE_URL,
 	STALE_DATABASE_PATH,
 	STALE_IMAGE_DIR,
@@ -61,7 +64,8 @@ export default defineConfig({
 	// a database fetched on several days, for the trend; the sixth serves the full page the quality
 	// gates measure; the seventh serves the fetched database again the next morning, when yesterday
 	// has no history but the set has not expired; the eighth serves a database fetched again after
-	// its Dashboard Image was made. The first, third and eighth read an image folder too.
+	// its Dashboard Image was made; the ninth serves a set whose days lack hours. The first, third
+	// and eighth read an image folder too.
 	webServer: [
 		{
 			command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
@@ -170,6 +174,19 @@ export default defineConfig({
 				FIXED_NOW: FETCHED_NOW.toISOString(),
 				DASHBOARD_IMAGE_DIR: STALE_IMAGE_DIR,
 				SITE_URL
+			},
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		},
+		{
+			command: 'node build',
+			url: `${SHORT_DAYS_URL}/`,
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(SHORT_DAYS_PORT),
+				DATABASE_PATH: SHORT_DAYS_DATABASE_PATH,
+				FIXED_NOW: FETCHED_NOW.toISOString()
 			},
 			timeout: 60_000,
 			stdout: 'ignore',

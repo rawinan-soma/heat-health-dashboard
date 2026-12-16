@@ -169,7 +169,13 @@ In UptimeRobot (free plan), add a monitor:
 - Type HTTP(s), URL `https://heat.example.org/health`, interval 5 minutes.
 - Alert contact: the operator's email. It is set in UptimeRobot only and never written into this repository.
 
-`/health` answers 503 when the latest Forecast Set is more than 13 hours old, when there is none, or when more than 10 Provinces have no data, and 200 otherwise. A Province also has no data when its day lacks any hour from 10:00 to 18:00, so `missing-provinces` alone can mean the forecasts came back short, not that requests failed. A 503 means the fetch job has not delivered: read its log ([section 3](#3-the-fetch-job)).
+`/health` answers 503 when the latest Forecast Set is more than 13 hours old, when there is none, or when more than 10 Provinces have no data, and 200 otherwise. A Province also has no data when its day lacks any hour from 10:00 to 18:00.
+
+On a 503, read `problems` in the body, then the fetch job's log ([section 3](#3-the-fetch-job)):
+
+- **`no-forecast` or `stale`.** The fetch job has not delivered. The log says why.
+- **`missing-provinces` alone, and the slot's last `fetch: run` line says `partial` or `failed`.** Requests failed. The `fetch: point` lines give the reasons. Within the hour after the slot you can [run a fetch by hand](#running-a-fetch-by-hand); after it, the next slot fills the page.
+- **`missing-provinces` alone, and that line says `ok`.** Every request succeeded, but WeatherAPI sent days that lack hours, and the log does not name them. A fetch by hand does not help, because it does not ask again for a Point the slot already has. Wait for the next slot. If that one is short too, run the smoke fetch ([section 1.8](#18-run-the-smoke-fetch-and-the-first-fetch)): it prints how many hours WeatherAPI sends for one Point, 72 for a full forecast of 3 days.
 
 ## 2. Before the first release
 

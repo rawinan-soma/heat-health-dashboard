@@ -4,18 +4,18 @@
 |---|---|
 | **Document owner** | Unknown (OQ-05) |
 | **Database** | SQLite, one file in a Docker volume, opened in WAL mode with a `busy_timeout`, accessed through `drizzle-orm` on better-sqlite3 (TD-02, TD-03). No schema name: SQLite has one schema per file. |
-| **Version** | 0.4 |
+| **Version** | 0.5 |
 | **Date** | 2026-12-17 |
 | **Status** | Draft |
-| **Derived from** | [SRS](srs.en.md) v0.5 (Draft), [TRD](trd.en.md) v0.4 (Draft). The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Also [`GLOSSARY.md`](../../GLOSSARY.md), [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), the decisions in issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9) and [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) (schema section), and tickets #15, #17, #18 and #20 |
+| **Derived from** | [SRS](srs.en.md) v0.6 (Draft), [TRD](trd.en.md) v0.5 (Draft). The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Also [`GLOSSARY.md`](../../GLOSSARY.md), ADRs [0001](../adr/0001-compute-heat-index-with-nws.md), [0002](../adr/0002-one-attempt-per-slot-by-lease.md) and [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md), and issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9), [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60), [#64](https://github.com/rawinan-soma/heat-health-dashboard/issues/64) and [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68) |
 
 > **This document owns the whole data model:** the ER diagram, tables, columns, relationships, enums, access, retention and migration. Privacy and retention requirements come from SRS §5.3 and §5.4; this document only shows how the data structure meets them.
 
-**What is decided and what is not.** Issues #9 and #14 decide the three tables, their column names, the key of `history_hour`, the values of `fetch_run.status`, the retention of each table, and that no table stores computed values or reference data. They do not decide column types (except `time_epoch` as an integer and `date_bkk` as `YYYY-MM-DD`), nullability, the key of `forecast_hour`, indexes or units of the time columns. Craftman's open pull request [#25](https://github.com/rawinan-soma/heat-health-dashboard/pull/25) (walking skeleton for #15, head dc60591 on 2026-12-14, not merged) contains a drizzle schema and a first migration that fill these gaps. This document shows those values marked **"PR #25 (not merged)"**. They are evidence of intent, not decisions: each one stays open under OQ-40 to OQ-42 until the owner accepts them or PR #25 merges. OQ-40 to OQ-44 were raised by this document; SRS §6.4 is the only open-question register.
+**Where the decisions are.** Issues #60 and #64 decide the three tables, what one row is, how a newer value replaces an older one and that nothing is deleted. ADR 0006 gives the reasons. #9 decides that no table stores computed values or reference data. The columns, types, keys and indexes below are those of `src/lib/server/db/schema.ts`, which is the source of truth. SRS §6.4 is the only open-question register; OQ-40 to OQ-44 were raised by this document and are answered there.
 
 ## 1. ER diagram
 
-The database holds hourly weather for each Point and a log of fetch attempts. `forecast_hour` holds the hours of the current and recent forecast sets; each row belongs to one scheduled slot and expires after 24 hours; the time the age is measured from is open (FR-01, FR-05; OQ-31). `history_hour` holds yesterday's hours once they are complete, one row per Point and hour, kept without limit (FR-03). `fetch_run` holds one row per fetch attempt (FR-06). There are no foreign keys (#9). A forecast row and the attempts of its slot share the value of `scheduled_slot`, and every row names its Point by `point_id`, which equals `dist_code` in the Point reference file in the repository (TD-14). The diagram shows the Point reference data as an external entity, not a table.
+The database holds one hourly weather value for each Point and hour, the last successful fetch of each Point, and a log of fetch attempts. `point_hour` holds the hours: those from today on are the Current Forecast, and those of past days are History, kept without limit (FR-03, FR-04). `point_fetch` holds one row per Point, which dates its forecast (FR-05). `hourly_fetch_run` holds one row per attempt, a Fetch Run (FR-06). There are no foreign keys (#9). Every row of the first two tables names its Point by `point_id`, which equals `dist_code` in the Point reference file in the repository (TD-14). The Points a slot has are the `point_fetch` rows with its `scheduled_slot`. The diagram shows the Point reference data as an external entity, not a table.
 
 ![ER diagram](diagrams/er.png)
 
@@ -23,132 +23,93 @@ The database holds hourly weather for each Point and a log of fetch attempts. `f
 
 ## 2. Naming conventions and standards
 
-- **Table names:** `snake_case`, singular, named for what one row is: `forecast_hour`, `history_hour`, `fetch_run` (#9, #14). Column names are `snake_case` too. Code uses the drizzle camelCase field names for the same columns (PR #25, not merged).
-- **Primary key:** natural composite keys for the hourly tables, an integer row id for `fetch_run`. `history_hour` uses `(point_id, time_epoch)` (#9, #20). `forecast_hour` has no decided key; PR #25 (not merged) uses `(scheduled_slot, point_id, time_epoch)` (OQ-41). `fetch_run.id` is named in #9 and #14; PR #25 (not merged) makes it `INTEGER PRIMARY KEY AUTOINCREMENT`.
-- **Standard columns on every table:** none. No source asks for `created_at`, `updated_at`, `created_by` or soft delete. `fetched_at` on the hourly tables and `started_at` on `fetch_run` record when a row was written (#9).
-- **Time:** an hour is stored as `time_epoch`, an integer instant, together with `date_bkk`, its calendar date in Asia/Bangkok as `YYYY-MM-DD` text. The fetch job works out `date_bkk` from the timezone database when it writes the row. No code may use a fixed +7 offset (#9; NFR-15). The unit of `time_epoch` and the storage of the other time columns (`fetched_at`, `scheduled_slot`, `started_at`, `finished_at`) are not decided: PR #25 (not merged) stores all four as integers through drizzle's `timestamp` mode, which writes Unix seconds (OQ-40).
-- **Reference codes:** Points and Provinces are not in the database. They live in a JSON or TS file in the repository built from `data/thai_mueang_and_bkk_khet_coordinates.csv`, and the database refers to a Point only by `point_id` = `dist_code` (#9, #14; TD-14). The only enumerated column is `fetch_run.status`, stored as text and constrained to its three values (§6).
+- **Table names:** `snake_case`, singular, named for what one row is: `point_hour`, `point_fetch`, `hourly_fetch_run` (#64). Column names are `snake_case` too. Code uses the drizzle camelCase field names for the same columns.
+- **Primary key:** natural keys for the Point tables, `(point_id, time_epoch)` for `point_hour` and `point_id` for `point_fetch`; an integer row id for `hourly_fetch_run`, with a unique index on `(scheduled_slot, attempt)`.
+- **Standard columns on every table:** none. No source asks for `created_at`, `updated_at`, `created_by` or soft delete. `point_fetch.fetched_at` and `hourly_fetch_run.started_at` record when the data came and when an attempt began.
+- **Time:** an hour is stored as `time_epoch`, an integer in Unix seconds, together with `date_bkk`, its calendar date in Asia/Bangkok as `YYYY-MM-DD` text. The fetch job works out `date_bkk` from the timezone database when it writes the row. No code may use a fixed +7 offset (#9; NFR-15). The other time columns (`fetched_at`, `scheduled_slot`, `started_at`, `finished_at`) are integers in Unix milliseconds, so that the rules on 24 hours, five minutes and the lease hold to the instant (#64).
+- **Reference codes:** Points and Provinces are not in the database. They live in `src/lib/reference/` in the repository, built from `data/thai_mueang_and_bkk_khet_coordinates.csv`, and the database refers to a Point only by `point_id` = `dist_code` (#9, #14; TD-14). The only enumerated column is `hourly_fetch_run.status`, stored as text and constrained to its three values (§6).
 - **Computed values:** no column stores a computed Heat Index, Daily Max Heat Index, Province Heat Index, National Heat Index or Risk Level. The web server computes them on read (#9; FR-27; TD-05).
 
 ## 3. Table catalogue
 
-Row counts below are worked out from decided figures, not measured: 77 Points (A6), hourly data, today plus 2 forecast days (FR-25 default; TD-07), two slots a day and up to 4 attempts a slot (FR-01, FR-02). No built system exists to measure.
+Row counts below are worked out, not measured: 77 Points (A6), 24 hours a day, 24 slots a day and at most 3 attempts a slot (FR-01, FR-02).
 
 | Table | Description | Personal data | Approximate rows / growth | Used by FR |
 |---|---|---|---|---|
-| `forecast_hour` | Hourly forecast values of each Point, grouped into one set per scheduled slot. Deleted once older than 24 hours (reference time: OQ-31) | No | About 5,544 rows per complete set (77 Points × 24 hours × 3 days). Only sets under 24 hours old stay, so the table holds a few sets at most. No long-term growth | FR-01, FR-02, FR-04, FR-05, FR-07 to FR-12, FR-14 to FR-16, FR-21, FR-22, FR-24, FR-27 |
-| `history_hour` | Hourly values of complete past days of each Point. Append-only, kept without limit | No | 1,848 rows per complete day (77 Points × 24 hours), about 0.7 million a year. Retention reviewed when the database file exceeds 1 GB (NFR-11) | FR-03, FR-04, FR-17 |
-| `fetch_run` | One row per fetch attempt: slot, attempt number, times, status, Point counts, error | No | 2 to 8 rows a day (2 slots × 1 to 4 attempts), about 730 to 2,920 a year. Kept without limit | FR-02, FR-06, FR-12, FR-21, FR-24, FR-27 |
-| `point_hour` | One hourly TMD value per Point and hour (#64). The hours from today on are the Current Forecast, those of past days History. Nothing is deleted: a past day keeps every hour it has, even with fewer than 24 | No | 1,848 rows a day (77 Points × 24 hours), about 0.7 million a year | FR-08, FR-09, FR-11, FR-12, FR-15 to FR-18 (#65) |
-| `point_fetch` | Each Point's last successful TMD fetch (#64) | No | 77 rows | FR-12, FR-22, FR-24, FR-27 (#65) |
-| `hourly_fetch_run` | One row per attempt of the hourly TMD fetch (#64) | No | 1 to 3 rows per slot run, at most 72 a day | FR-21, FR-24, FR-27 (#65) |
+| `point_hour` | One hourly value per Point and hour. The hours from today on are the Current Forecast, those of past days History. Nothing is deleted: a past day keeps every hour it has, even with fewer than 24 | No | 1,848 rows a day (77 Points × 24 hours), about 0.7 million a year. Retention reviewed when the database file exceeds 1 GB (NFR-11) | FR-01, FR-03, FR-04, FR-07 to FR-12, FR-14 to FR-18, FR-24, FR-27 |
+| `point_fetch` | Each Point's last successful fetch | No | 77 rows | FR-02, FR-05, FR-12, FR-22, FR-24, FR-27 |
+| `hourly_fetch_run` | One row per fetch attempt: slot, attempt number, times, status, Point counts, error | No | 24 to 72 rows a day (24 slots × 1 to 3 attempts), about 8,800 to 26,300 a year. Kept without limit | FR-02, FR-06, FR-21, FR-24, FR-27 |
 
 ## 4. Table details
 
-Types are SQLite storage classes. Every value in the Null and Default columns, every type not named in #9 or #14, and every index other than the key of `history_hour` comes from PR #25 (not merged) and is open under OQ-40 or OQ-41. Sensitivity is "General" for every column: the tables hold public weather data and fetch metadata only (SRS §5.3).
+Types are SQLite storage classes. Sensitivity is "General" for every column: the tables hold public weather data and fetch metadata only (SRS §5.3). One attempt writes the hours, the fetch times and its own result in one transaction (FR-01).
 
-### `forecast_hour`
+### `point_hour`
 
-The hourly forecast values of each Point for today and the configured forecast days, as fetched at one scheduled slot (FR-01, FR-04). Retries within a slot add rows to the same set, because they carry the same `scheduled_slot` (#9; FR-02). The page does not read this table since #65; it reads `point_hour` (FR-12). The fetch job deletes rows older than 24 hours at every run (FR-05).
-
-| Column | Data type | Null | Default | Key / Constraint | Sensitivity | Description |
-|---|---|---|---|---|---|---|
-| point_id | TEXT | No | | PK part (PR #25, not merged; OQ-41) | General | The Point, as its `dist_code` in the reference file (#9; TD-14). Not a foreign key |
-| time_epoch | INTEGER | No | | PK part (PR #25, not merged; OQ-41) | General | The instant of the hour (#9). Unit: OQ-40 |
-| date_bkk | TEXT | No | | `YYYY-MM-DD` | General | Asia/Bangkok calendar date of `time_epoch`, worked out from the timezone database at write time (#9; NFR-15). Days for the Daily Max Heat Index are grouped on it, and a day counts only with every hour from 10:00 to 18:00 (FR-08) |
-| fetched_at | INTEGER (PR #25, not merged) | No | | Indexed (PR #25, not merged) | General | When the row was fetched. PR #25 measures the 24-hour expiry and the current set from it; which time the ages are measured from is OQ-31 |
-| scheduled_slot | INTEGER (PR #25, not merged) | No | | PK part (PR #25, not merged; OQ-41) | General | The slot this row belongs to: 06:00 or 18:00 Asia/Bangkok of one day (#14; TD-08). Groups the rows of one forecast set |
-| temp_c | REAL | No | | | General | Air temperature in °C from the provider (#9). Input to the Heat Index (FR-07) |
-| humidity | REAL (PR #25, not merged) | No | | | General | Relative humidity in % from the provider (#9). Input to the Heat Index (FR-07). The recorded samples hold whole numbers (`docs/research/weatherapi-samples/`) |
-| heatindex_c | REAL | No | | | General | The provider's heat index in °C, kept for manual checks only. Never shown, never used for a Risk Level (ADR 0001; FR-04; X9) |
-
-- **Indexes:** primary key `(scheduled_slot, point_id, time_epoch)` (PR #25, not merged; OQ-41). `forecast_hour_fetched_at` on `fetched_at`, for the expiry delete and the current-set lookup (PR #25, not merged; OQ-40).
-- **Check constraints:** none in PR #25. `date_bkk` format and the 24-hour expiry are enforced by the fetch job, not by the database (FR-05, NFR-15).
-- **Not stored:** `feelslike_c` and `wetbulb_c`, although the provider returns them (#9; FR-04).
-- **Missing values:** whether an hour with no `temp_c` or `humidity` is stored or skipped follows the answer to OQ-26. PR #25 makes both columns NOT NULL, which means such an hour cannot be stored.
-
-### `history_hour`
-
-The hourly values of yesterday for each Point, written only when the provider returned all 24 hours of that day (FR-03). Rows are appended once per Point and hour and are never replaced or deleted (#9, #20). The page does not read this table since #65: the 5-day trend reads the past days of `point_hour` (FR-17).
+The hourly values of each Point (FR-04). A fetch replaces each hour it brings and leaves every other row as it was, so a forecast that starts in the afternoon keeps the morning of today (ADR 0006). The page reads eight dates at a time through the index on `date_bkk`: 7.6 ms on a year of rows, against 61 ms for a scan (#65).
 
 | Column | Data type | Null | Default | Key / Constraint | Sensitivity | Description |
 |---|---|---|---|---|---|---|
-| point_id | TEXT | No | | PK part (#9, #20) | General | The Point, as its `dist_code` (#9; TD-14). Not a foreign key |
-| time_epoch | INTEGER | No | | PK part (#9, #20) | General | The instant of the hour (#9). Unit: OQ-40 |
-| date_bkk | TEXT | No | | `YYYY-MM-DD`; indexed (PR #25, not merged) | General | Asia/Bangkok calendar date of `time_epoch` (#9; NFR-15). The fetch job counts a Point's hours on yesterday's `date_bkk` to decide whether to request history again (FR-03) |
-| fetched_at | INTEGER (PR #25, not merged) | No | | | General | When the row was fetched (#9) |
-| temp_c | REAL | No | | | General | Air temperature in °C (#9) |
-| humidity | REAL (PR #25, not merged) | No | | | General | Relative humidity in % (#9) |
-| heatindex_c | REAL | No | | | General | The provider's heat index in °C, for manual checks only (ADR 0001; X9) |
+| point_id | TEXT | No | | PK part | General | The Point, as its `dist_code` in the reference file (TD-14). Not a foreign key |
+| time_epoch | INTEGER | No | | PK part | General | The instant of the hour, in Unix seconds |
+| date_bkk | TEXT | No | | Indexed (`point_hour_date_bkk`) | General | Asia/Bangkok calendar date of `time_epoch`, as `YYYY-MM-DD`, worked out from the timezone database at write time (NFR-15). Days for the Daily Max Heat Index are grouped on it, and a day counts only with every hour from 10:00 to 18:00 (FR-08) |
+| temp_c | REAL | No | | | General | Air temperature in °C, TMD's `tc`. Input to the Heat Index (FR-07) |
+| humidity | REAL | No | | | General | Relative humidity in %, TMD's `rh`. Input to the Heat Index (FR-07) |
 
-- **Indexes:** primary key `(point_id, time_epoch)` (#9, #20). It also stops a repeated fetch from adding a duplicate hour (TRD §12, "re-run makes no duplicate rows"). `history_hour_date_bkk` on `date_bkk`, for the trend and the completeness check (PR #25, not merged; OQ-40).
-- **Check constraints:** none. The rule "store a day only when all 24 hours arrived" is enforced by the fetch job (FR-03).
-- **Not stored:** `feelslike_c` and `wetbulb_c` (#9).
+- **Check constraints:** none. The TMD client refuses an answer with a wrong shape, an hour it did not ask for or a value out of range before anything is written (#61).
+- **Missing values:** an hour TMD did not send has no row. Both values are NOT NULL, so an hour with only one of them cannot be stored.
+- **Not stored:** any heat index from a provider (ADR 0001), and the value that a newer fetch replaced.
 
-### `fetch_run`
+### `point_fetch`
 
-One row per attempt of the WeatherAPI job, kept without limit (#9; FR-06). The web server does not read it since #65: the page, its cache and `/health` use `hourly_fetch_run` (FR-21, FR-24, FR-27). The operator reads it as the fetch log (NFR-12). Errors for single Points are not stored here: the job prints them to stdout, which the systemd journal collects (#9).
+Each Point's last successful fetch. It dates the Point's forecast (FR-05) and tells a retry which Points the slot lacks (FR-02).
 
 | Column | Data type | Null | Default | Key / Constraint | Sensitivity | Description |
 |---|---|---|---|---|---|---|
-| id | INTEGER | No | Next row id (PR #25, not merged) | PK, `AUTOINCREMENT` (PR #25, not merged) | General | Attempt id (#9). The web cache compares it to detect a new successful run (FR-27) |
-| scheduled_slot | INTEGER (PR #25, not merged) | No | | | General | The slot the attempt belongs to, 06:00 or 18:00 Asia/Bangkok (#9; TD-08). Same value as `forecast_hour.scheduled_slot` of the rows it wrote |
-| attempt | INTEGER | No | | 1 to 4 (#9); no CHECK in PR #25 | General | Attempt number within the slot: 1 is the first try, 2 to 4 are the retries (FR-02) |
-| started_at | INTEGER (PR #25, not merged) | No | | | General | When the attempt started (#9) |
-| finished_at | INTEGER (PR #25, not merged) | Yes (PR #25, not merged) | | | General | When the attempt ended (#9). Empty while the attempt runs, and stays empty if the job stops before the end (TD-19) |
-| status | TEXT | Yes (PR #25, not merged) | | Enum `fetch_run_status` (§6) | General | Outcome of the attempt: `ok`, `partial` or `failed` (#9). Value while the attempt runs: OQ-42. Exact meaning of each value per attempt: OQ-43 |
-| forecast_points | INTEGER | No | 0 (PR #25, not merged) | | General | Number of Points that returned forecast data (#9, #14). Counted per attempt or per slot: OQ-44 |
-| history_points | INTEGER | No | 0 (PR #25, not merged) | | General | Number of Points that returned a complete history day (#9, #14). Counted per attempt or per slot: OQ-44 |
-| error | TEXT | Yes | | | General | The attempt-level error, for example a 403 quota answer that stopped the attempt (#9; FR-01). Must never contain the API key or a request URL that holds it (NFR-05; TRD §8) |
+| point_id | TEXT | No | | PK | General | The Point, as its `dist_code` |
+| scheduled_slot | INTEGER | No | | | General | The slot of that fetch, in Unix milliseconds. The rows of one slot are the Points that slot has |
+| fetched_at | INTEGER | No | | | General | When the Point's last request was answered, in Unix milliseconds. The Point's forecast expires 24 hours later (FR-12) |
 
-- **Indexes:** primary key on `id` only (PR #25, not merged). The table stays small (§3), so no other index is proposed.
-- **Check constraints:** `status` in `ok`, `partial`, `failed` (#9). PR #25 (head dc60591, not merged) adds the CHECK constraint `fetch_run_status`: `status` is NULL or one of the three values; the NULL depends on OQ-42. `attempt` has no CHECK in PR #25. Whether to keep these constraints and add one for `attempt` is part of OQ-40.
-- **No call count.** The table counts Points, not provider calls. NFR-04's Measure sums calls "recorded in the fetch log", which this table cannot give. No column is added without a decision (OQ-39).
+### `hourly_fetch_run`
 
-### `point_hour`, `point_fetch` and `hourly_fetch_run`
+One row per attempt, kept without limit (#9, #64; FR-06). The page takes the Data Time from it, its cache looks up the newest finished row (FR-21, FR-27), and the unfinished row of a slot is the lease that keeps a second attempt out (ADR 0002). The operator reads it as the fetch log (NFR-12). Errors for single Points are not stored here: the job prints them to stdout, which the systemd journal collects (#9).
 
-The hourly TMD fetch (`pnpm fetch:tmd`, #64) writes these three tables beside the ones above, which it never touches. The values, the last fetches and the attempt's result are written in one transaction. `time_epoch` is in Unix seconds, as above. The other times are in Unix milliseconds, so that the rules on 24 hours, five minutes and the lease hold to the instant. Since #65 the page and `/health` read these three tables only, and nothing reads the ones above but the WeatherAPI job, until #68. The page reads `point_hour` for eight dates at a time, through its index on `date_bkk`: 7.6 ms on a year of rows, against 61 ms for a scan (#65).
+| Column | Data type | Null | Default | Key / Constraint | Sensitivity | Description |
+|---|---|---|---|---|---|---|
+| id | INTEGER | No | Next row id | PK, `AUTOINCREMENT` | General | Attempt id |
+| scheduled_slot | INTEGER | No | | Unique with `attempt` | General | The slot: the top of an Asia/Bangkok hour, in Unix milliseconds |
+| attempt | INTEGER | No | | Unique with `scheduled_slot` | General | 1 to 3 within the slot (FR-02) |
+| started_at | INTEGER | No | | | General | When the attempt started, in Unix milliseconds |
+| finished_at | INTEGER | Yes | | | General | When it stored its result. Empty while the attempt runs, and for good when the job stopped before the end (TD-19) |
+| status | TEXT | Yes | | CHECK `hourly_fetch_run_status` (§6) | General | The slot after the attempt: `ok`, `partial` or `failed`. Empty like `finished_at` |
+| slot_points | INTEGER | No | 0 | | General | The Points the slot has after the attempt, over all its attempts. The Data Time is the latest slot with at least 67 (FR-21) |
+| fetched_points | INTEGER | No | 0 | | General | The Points this attempt stored |
+| error | TEXT | Yes | | | General | Why the attempt stopped, or its first failure. Never holds the token (NFR-05; TRD §8) |
 
-| Table | Column | Data type | Null | Key / Constraint | Description |
-|---|---|---|---|---|---|
-| `point_hour` | point_id | TEXT | No | PK part | The Point, as its `dist_code` |
-| | time_epoch | INTEGER | No | PK part | The instant of the hour |
-| | date_bkk | TEXT | No | Indexed | Asia/Bangkok calendar date of `time_epoch` |
-| | temp_c | REAL | No | | Air temperature in °C. A later fetch that has the hour replaces it |
-| | humidity | REAL | No | | Relative humidity in %, replaced with it |
-| `point_fetch` | point_id | TEXT | No | PK | The Point |
-| | scheduled_slot | INTEGER | No | | The slot of the Point's last successful fetch. The rows of one slot are the Points that slot has |
-| | fetched_at | INTEGER | No | | When the Point's last request was answered. The Point's forecast expires 24 hours later |
-| `hourly_fetch_run` | id | INTEGER | No | PK, `AUTOINCREMENT` | Attempt id |
-| | scheduled_slot | INTEGER | No | Unique with `attempt` | The top of an Asia/Bangkok hour |
-| | attempt | INTEGER | No | Unique with `scheduled_slot` | 1 to 3 |
-| | started_at | INTEGER | No | | When the attempt started |
-| | finished_at | INTEGER | Yes | | When it stored its result. Empty while it runs, and for good when it was killed |
-| | status | TEXT | Yes | `ok`, `partial`, `failed` or NULL | The slot after the attempt: every Point, some, or none |
-| | slot_points | INTEGER | No | Default 0 | The Points the slot has after the attempt, over all its attempts |
-| | fetched_points | INTEGER | No | Default 0 | The Points this attempt fetched |
-| | error | TEXT | Yes | | Why the attempt stopped, or its first failure. Never holds the token |
+- **Indexes:** primary key on `id`; `hourly_fetch_run_slot_attempt`, unique on `(scheduled_slot, attempt)`.
+- **Check constraints:** `status` is NULL or one of the three values. The limit of 3 attempts is enforced by the fetch job, not by the database.
+- **No request count.** The table counts Points, not requests to TMD (OQ-39).
 
 ## 5. Relationships
 
-There are no foreign keys. Issue #9 decides "no tables and no foreign keys" for the reference data, and no source links the three tables by key. The links below are logical: the code joins on them, and the database does not enforce them.
+There are no foreign keys. Issue #9 decides "no tables and no foreign keys" for the reference data. The links below are logical: the code joins on them, and the database does not enforce them.
 
 | From table | To table | Type | FK | On delete |
 |---|---|---|---|---|
-| `forecast_hour` | `fetch_run` | N:N on `scheduled_slot` (one slot has 1 to 4 attempts and up to one set of rows) | None. Logical link by equal `scheduled_slot` values (#9, #14) | Not applicable: no FK. The fetch job deletes expired `forecast_hour` rows; `fetch_run` rows stay (FR-05, FR-06) |
-| `forecast_hour` | Point reference file (not a table) | N:1 | None. `point_id` = `dist_code` (#9; TD-14) | Not applicable: the reference data is a file in the repository |
-| `history_hour` | Point reference file (not a table) | N:1 | None. `point_id` = `dist_code` (#9; TD-14) | Not applicable: the reference data is a file in the repository |
+| `point_fetch` | `hourly_fetch_run` | N:N on `scheduled_slot` (one slot has 1 to 3 attempts and up to 77 Points) | None. Logical link by equal `scheduled_slot` values (#64) | Not applicable: nothing is deleted |
+| `point_hour` | `point_fetch` | N:1 on `point_id` | None. The `fetched_at` of the Point decides whether its hours of today and later may be shown (FR-12) | Not applicable: nothing is deleted |
+| `point_hour`, `point_fetch` | Point reference file (not a table) | N:1 and 1:1 | None. `point_id` = `dist_code` (#9; TD-14) | Not applicable: the reference data is a file in the repository |
 
-If a Point is removed from the reference file in a later image, its rows stay in `history_hour` with a `point_id` that the file no longer lists. No source says what the read model does with such rows; nothing in the first version removes a Point.
+If a Point is removed from the reference file in a later image, its rows stay with a `point_id` that the file no longer lists. The read model and the fetch job use only the Points in the file (#62).
 
 ## 6. Enums and lookups
 
 | Name | Allowed values | Meaning |
 |---|---|---|
-| `fetch_run_status` (column `fetch_run.status`) | `ok`, `partial`, `failed` | Outcome of one fetch attempt (#9, #14, #18). `ok`: every Point requested returned data. `partial`: some Points did not; the set still counts as the latest, and the missing Points show as "ไม่มีข้อมูล" (FR-12). `failed`: no usable result, or the attempt stopped, for example on a 403 quota answer (FR-01). The web cache looks for the latest run of status `ok` or `partial` (TD-05). Whether history counts toward `ok`, and how a retry that requests only the failed Points sets its status, is open (OQ-43). Value while running: OQ-42 |
-| `fetch_run.attempt` | `1`, `2`, `3`, `4` | 1 is the first try of a slot; 2 to 4 are the up to 3 retries in the same hour (#9; FR-02) |
-| Scheduled slot | 06:00 and 18:00 Asia/Bangkok of a day | The times stored in `scheduled_slot` (#9; TD-08). Stored as an instant, not as a code |
-| Point (`point_id`) | The 77 `dist_code` values of `src/lib/reference/points.json`, built from `data/thai_mueang_and_bkk_khet_coordinates.csv`. Older rows may hold one of the 49 other Bangkok khet, which were Points before #62: no count, value or set age uses them | Lookup in the repository, not in the database (TD-14). Checked by the reference-data test (NFR-20) |
+| `hourly_fetch_run.status` | `ok`, `partial`, `failed`, or NULL | The slot after the attempt (#64; glossary, Fetch Run). `ok`: it has every Point. `partial`: it has some; a Point it lacks keeps its earlier values until they expire (FR-12). `failed`: it has none. NULL: the attempt runs, or the job stopped before the end (TD-19) |
+| `hourly_fetch_run.attempt` | `1`, `2`, `3` | 1 is the first try of a slot; 2 and 3 are the retries (FR-02) |
+| Scheduled slot | Every hour on the hour, Asia/Bangkok | The times stored in `scheduled_slot` (#67; TD-08). Stored as an instant, not as a code |
+| Point (`point_id`) | The 77 `dist_code` values of `src/lib/reference/points.json`, built from `data/thai_mueang_and_bkk_khet_coordinates.csv` | Lookup in the repository, not in the database (TD-14). Checked by the reference-data test (NFR-20) |
 
 **Values that are computed, never stored.** The App Flow shows these, but no column holds them, so they need no enum here. They are listed so the App Flow can be checked against the same spelling:
 
@@ -164,39 +125,38 @@ SQLite has no users, roles or row-level security. Access is decided by who can o
 
 | Role (SRS §2.3) | Table | Permission (R/W/D) | Row-level condition | Meets |
 |---|---|---|---|---|
-| General public | `point_hour`, `point_fetch`, `hourly_fetch_run` | None directly. Reads computed values through the page (`GET /`) | Not applicable. The page shows only Points that have not expired (FR-12), the trend of past days (FR-17) and the Data Time (FR-21); never `heatindex_c` (X9) or the fetch log | NFR-07 |
+| General public | `point_hour`, `point_fetch`, `hourly_fetch_run` | None directly. Reads computed values through the page (`GET /`) | Not applicable. The page shows only Points that have not expired (FR-12), the trend of past days (FR-17) and the Data Time (FR-21); never the fetch log | NFR-07 |
 | Public health staff | `point_hour`, `point_fetch`, `hourly_fetch_run` | None directly. Same page as the general public (X3) | Not applicable | NFR-07 |
 | System operator | All tables | R, W, D through a shell on the host, outside the application | None | NFR-10, NFR-11, NFR-12 |
 | `web` service (system process, not a user class) | `point_hour`, `point_fetch`, `hourly_fetch_run` | R. Also runs migrations at start (§8) | None | FR-24, FR-27, NFR-19 |
-| `fetch` service (system process, not a user class), the TMD job | `point_hour`, `point_fetch`, `hourly_fetch_run` | R, W (deletes nothing) | None | FR-01, NFR-12 (#64, #67) |
-| The old job, `pnpm fetch`, run by hand until #68 removes it | `forecast_hour` | R, W, D (deletes rows older than 24 hours) | None | FR-01, FR-05 |
-| The old job, `pnpm fetch` | `history_hour` | R, W (append only, never updates or deletes) | None | FR-03, NFR-11 |
-| The old job, `pnpm fetch` | `fetch_run` | R, W (inserts one row per attempt and closes it) | None | FR-06, NFR-12 |
+| `fetch` service (system process, not a user class) | `point_hour`, `point_fetch`, `hourly_fetch_run` | R, W (deletes nothing). Also runs migrations at start (§8) | None | FR-01 to FR-06, NFR-12, NFR-19 (#64, #67) |
 | UptimeRobot (system actor) | All tables | None directly. Reads `/health`, which reads the Data Time's age and the number of Provinces with no data | Not applicable | FR-24, NFR-09 |
 
 | Topic | Implementation in the database | Meets |
 |---|---|---|
 | Personal data | None. No column holds data about a person: the tables hold weather values, Point codes and fetch metadata. There is no login and no user table (X3; SRS §5.3). Visitor analytics, if any, would need a new decision (OQ-23) | SRS §5.3 |
-| Encryption | None at rest: the file holds only public weather data. In transit, no network access to the database exists: both services open the file on a local volume (TD-02). The API key is never written to any column (`fetch_run.error` included) | NFR-05, NFR-07 |
-| Retention | `forecast_hour`: deleted by the fetch job at every run once older than 24 hours (FR-05; C3; reference time OQ-31). `history_hour` and `fetch_run`: kept without limit; review when the database file exceeds 1 GB (NFR-11). No delete path exists for either | FR-05, NFR-11 |
-| Audit | `fetch_run` records every fetch attempt with slot, attempt number, times, status, Point counts and error. Per-Point errors go to the systemd journal, not to a table (#9) | NFR-12 |
-| Backup | The whole file is copied nightly with `sqlite3 .backup` into a backup volume inside the LXC, which vzdump includes (TD-16). Number kept and restore test: OQ-27 | NFR-10 |
-| Concurrent access | WAL mode and a `busy_timeout`, so the `web` reader and the `fetch` writer do not block each other. PR #25 (not merged) sets `busy_timeout = 5000` ms; the value is OQ-35 | NFR-19 |
+| Encryption | None at rest: the file holds only public weather data. In transit, no network access to the database exists: both services open the file on a local volume (TD-02). The TMD token is never written to any column (`hourly_fetch_run.error` included) | NFR-05, NFR-07 |
+| Retention | Nothing deletes a row of any table. The hours of past days and the fetch log are kept without limit; review when the database file exceeds 1 GB (NFR-11). Expiry after 24 hours hides a forecast and does not delete it (FR-05, FR-12) | FR-03, FR-05, NFR-11 |
+| Audit | `hourly_fetch_run` records every fetch attempt with slot, attempt number, times, status, Point counts and error. Per-Point errors go to the systemd journal, not to a table (#9) | NFR-12 |
+| Backup | The whole file is copied nightly at 02:00 with `sqlite3 .backup` into a backup volume inside the LXC, which vzdump includes (TD-16). The volume keeps the newest 7 copies; the runbook has the restore test | NFR-10 |
+| Concurrent access | WAL mode and a `busy_timeout` of 5 seconds, so the `web` reader and the `fetch` writer do not block each other. The page reads its three tables in one read transaction (#65) | NFR-19 |
 
 ## 8. Migration
 
-- **Tool:** drizzle-kit generates SQL migrations from the drizzle schema; `drizzle-orm`'s migrator applies them (TD-03; #14, #15). PR #25 (not merged) keeps the schema in `src/lib/server/db/schema.ts` and the migrations in `drizzle/`.
+- **Tool:** drizzle-kit generates SQL migrations from the drizzle schema in `src/lib/server/db/schema.ts` into `drizzle/` (TD-03; #14, #15). `openDb` applies the pending ones in one transaction that takes the write lock first, so `web` and `fetch` can start together.
 - **Rules:**
   - Both the `web` service and the `fetch` job apply pending migrations when they start (#9, #14; NFR-19).
-  - Migrations only add. A column that the previous image still uses is never dropped or renamed within one deploy, so an old `fetch` run and a new `web` can share the file during a deploy (#9; NFR-19; TD-03). Removing a column takes two deploys.
-  - Migrations are not reversible: no source asks for down migrations, and there is no staging environment (TRD §9). Each migration is reviewed, and a test starts the old and the new image against one database (NFR-19; tool: OQ-34).
-  - Changing a column that holds real history (`history_hour`) needs a human decision first: history cannot be fetched again on the Free plan (C2).
-- **Legacy data migration:** Not applicable: no earlier system or data exists.
+  - A migration only adds: it drops or renames no table or column that the previous image still uses, so an old `fetch` run and a new `web` can share the file during a deploy (#9; NFR-19; TD-03).
+  - The one exception needs the owner's decision in an issue, a backup kept outside the nightly rotation and runbook steps for the way back (NFR-19). `0003_drop_weatherapi` is the only migration that used it. It drops the three tables of the first weather provider, because the owner asked for nothing of it to stay (#60, #68). The way back is that backup with the old image (runbook section 8).
+  - Migrations are not reversible: there are no down migrations and no staging environment (TRD §9). Each migration is reviewed, and a test migrates a database of the version before and compares the rows of the tables that stay (NFR-19).
+  - Changing a column that holds History (`point_hour`) needs a human decision first: TMD gives no past days, so History cannot be fetched again (C2).
+- **Legacy data migration:** none. The values of the first provider were not carried over: they had another source and another error (#60).
 
 ## 9. Schema change history
 
 | Version | Date | Migration | Change | Author |
 |---|---|---|---|---|
+| 0.5 | 2026-12-17 | `0003_drop_weatherapi` | Dropped `forecast_hour`, `history_hour` and `fetch_run`, the tables of the first provider (#68). Rows of the three TMD tables stay as they were. The document describes only these three, and the migration rule of §8 names the exception | Craftman for the repository owner |
 | 0.4 | 2026-12-17 | None (document only) | The page and `/health` read the three TMD tables and no old one (#65) | Craftman for the repository owner |
 | 0.3 | 2026-12-17 | `0002_hourly_forecast` | Added `point_hour`, `point_fetch` and `hourly_fetch_run` for the hourly TMD fetch (#64). No old table or row changes | Craftman for the repository owner |
 | 0.2 | 2026-12-14 | None (document only) | Replaced the provisional open-question IDs with OQ-40 to OQ-44 of SRS §6.4. The 24-hour expiry in §1 and §3 now leaves the reference time open (OQ-31), as §4 and §7 do. PR #25 moved to head dc60591, which adds a CHECK constraint on `status` (§4). | Document-writer (AI agent) for the repository owner |

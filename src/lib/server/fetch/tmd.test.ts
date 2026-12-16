@@ -175,6 +175,14 @@ describe('hourly', () => {
 		['a value that is not a number', { kind: 'non-numeric' }],
 		['a missing value', { kind: 'body', body: oneHour({ tc: 33.1 }) }],
 		[
+			'an hour of a day before the requested one',
+			{ kind: 'body', body: oneHour({ tc: 33.1, rh: 47 }, '2026-12-16T23:00:00+07:00') }
+		],
+		[
+			'an hour of a day after the requested one',
+			{ kind: 'body', body: oneHour({ tc: 33.1, rh: 47 }, '2026-12-18T00:00:00+07:00') }
+		],
+		[
 			'an infinite value',
 			{ kind: 'body', body: JSON.stringify(oneHour({ tc: 33.1, rh: 47 })).replace('33.1', '1e999') }
 		]
@@ -188,9 +196,9 @@ describe('hourly', () => {
 	});
 });
 
-function oneHour(data: Record<string, number>) {
+function oneHour(data: Record<string, number>, time = '2026-12-17T13:00:00+07:00') {
 	return {
-		WeatherForecasts: [{ location: at, forecasts: [{ time: '2026-12-17T13:00:00+07:00', data }] }]
+		WeatherForecasts: [{ location: at, forecasts: [{ time, data }] }]
 	};
 }
 
@@ -244,6 +252,16 @@ describe.each(['availableRange', 'hourly'] as const)('%s when TMD refuses or fai
 			expect(requests).toHaveLength(2);
 		}
 	);
+
+	it('is not sent from the deadline on', async () => {
+		const { api, requests } = await tmd();
+		const answer =
+			endpoint === 'availableRange'
+				? await api.availableRange(noon)
+				: await api.hourly(at, { date: '2026-12-16', days: 2 }, noon);
+		expect(answer).toMatchObject({ kind: 'not-sent' });
+		expect(requests).toEqual([]);
+	});
 
 	it('decides by the status alone, whatever TMD writes', async () => {
 		const message =

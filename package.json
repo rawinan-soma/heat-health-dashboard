@@ -16,6 +16,7 @@
 		"test:gates": "playwright test --project gates --workers 1",
 		"db:generate": "drizzle-kit generate",
 		"fetch": "node src/lib/server/fetch/main.ts",
+		"fetch:tmd": "node src/lib/server/fetch/fetch-tmd.ts",
 		"backfill:history": "node src/lib/server/fetch/backfill-history.ts",
 		"smoke:fetch": "node src/lib/server/fetch/smoke.ts",
 		"smoke:tmd": "node src/lib/server/fetch/smoke-tmd.ts"

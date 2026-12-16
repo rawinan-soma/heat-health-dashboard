@@ -6,7 +6,7 @@
 
 import { addDays, dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
-import { REQUEST_TIMEOUT_MS } from './policy.ts';
+import { REQUEST_TIMEOUT_MS } from './hourly-policy.ts';
 import { networkReason, retryAfterMs, type Coordinates } from './provider.ts';
 import { createRateLimiter } from './rate-limit.ts';
 
@@ -20,6 +20,8 @@ export type TmdProblem =
 	| { kind: 'unauthorized'; message: string }
 	/** HTTP 429. `retryAfterMs` is null when Retry-After is missing or is not whole seconds. */
 	| { kind: 'rate-limited'; retryAfterMs: number | null; message: string }
+	/** Not sent, because it could not start before the caller's deadline. */
+	| { kind: 'not-sent'; message: string }
 	| { kind: 'failed'; message: string };
 
 export type RangeAnswer = { kind: 'range'; range: AvailableRange } | TmdProblem;
@@ -30,9 +32,10 @@ export type HoursAnswer = { kind: 'hours'; hours: TmdHour[] } | TmdProblem;
 /** One or two whole Asia/Bangkok days from 00:00 of `date` (YYYY-MM-DD): TMD allows 48 hours. */
 export type HourlyRequest = { date: string; days: 1 | 2 };
 
+/** A request that could not start before `deadline`, the rate limit's wait included, is not sent. */
 export interface TmdApi {
-	availableRange(): Promise<RangeAnswer>;
-	hourly(at: Coordinates, request: HourlyRequest): Promise<HoursAnswer>;
+	availableRange(deadline?: Date): Promise<RangeAnswer>;
+	hourly(at: Coordinates, request: HourlyRequest, deadline?: Date): Promise<HoursAnswer>;
 }
 
 /**
@@ -51,6 +54,8 @@ export function planRequests(range: AvailableRange, now: Date): HourlyRequest[] 
 	}
 	return requests;
 }
+
+type BodyAnswer = { kind: 'body'; body: unknown } | TmdProblem;
 
 /** TMD's own base URL. Only tmdApiFromEnv uses it, when TMD_BASE_URL is unset. */
 const TMD_BASE_URL = 'https://data.tmd.go.th/nwpapi/v1';
@@ -84,8 +89,15 @@ export function createTmdApi(options: {
 
 	const get = async (
 		path: string,
-		params: Record<string, string> = {}
-	): Promise<{ kind: 'body'; body: unknown } | TmdProblem> => {
+		params: Record<string, string>,
+		deadline: Date | undefined
+	): Promise<BodyAnswer> =>
+		(await limited(() => send(path, params), deadline)) ?? {
+			kind: 'not-sent',
+			message: 'not sent, it could not start before the deadline'
+		};
+
+	const send = async (path: string, params: Record<string, string>): Promise<BodyAnswer> => {
 		const url = new URL(`${baseUrl}${path}`);
 		url.search = new URLSearchParams(params).toString();
 		const signal = AbortSignal.timeout(timeoutMs);
@@ -108,28 +120,30 @@ export function createTmdApi(options: {
 	};
 
 	return {
-		async availableRange() {
-			const answer = await limited(() => get('/forecast/location/hourly'));
+		async availableRange(deadline) {
+			const answer = await get('/forecast/location/hourly', {}, deadline);
 			if (answer.kind !== 'body') return answer;
 			const range = parseRange(answer.body);
 			return range ? { kind: 'range', range } : malformed('no available range');
 		},
-		async hourly(at, { date, days }) {
-			const answer = await limited(() =>
-				get('/forecast/location/hourly/at', {
-					lat: String(at.lat),
-					lon: String(at.lon),
-					fields: 'tc,rh',
-					date,
-					hour: '0',
-					duration: String(24 * days)
-				})
-			);
+		async hourly(at, { date, days }, deadline) {
+			const params = {
+				lat: String(at.lat),
+				lon: String(at.lon),
+				fields: 'tc,rh',
+				date,
+				hour: '0',
+				duration: String(24 * days)
+			};
+			const answer = await get('/forecast/location/hourly/at', params, deadline);
 			if (answer.kind !== 'body') return answer;
 			const hours = parseHours(answer.body);
-			return hours
-				? { kind: 'hours', hours }
-				: malformed('no list of hours with numeric tc and rh');
+			if (!hours) return malformed('no list of hours with numeric tc and rh');
+			const asked = [date, addDays(date, days - 1)];
+			if (!hours.every((hour) => asked.includes(dateBkk(new Date(hour.timeEpoch * 1000))))) {
+				return malformed('an hour outside the requested days');
+			}
+			return { kind: 'hours', hours };
 		}
 	};
 }

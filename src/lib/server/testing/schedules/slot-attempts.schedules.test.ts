@@ -5,7 +5,7 @@ import { nextPointStep } from '../../fetch/policy.ts';
 import type { PointAnswer } from '../../fetch/weatherapi.ts';
 import { explore, type Choose } from './explore.ts';
 import { DAY, HOUR, MINUTE, SECOND } from './units.ts';
-import { writeSets, type SetSeed } from './data-state.ts';
+import { writeSets, type SetSeed } from './forecast-set-rows.ts';
 import {
 	COMPLETE_HISTORY,
 	dayHours,
@@ -79,20 +79,17 @@ type Sim = SimResult & {
 const earlierSets: SetSeed[] = [
 	...[36, 24, 12].map((hoursBefore) => ({
 		slot: slot.getTime() - hoursBefore * HOUR,
-		fetchedAt: () => slot.getTime() - hoursBefore * HOUR + 7 * SECOND,
-		humidity: 50
+		fetchedAt: slot.getTime() - hoursBefore * HOUR + 7 * SECOND
 	})),
-	{ slot: slot.getTime() - 25 * HOUR, fetchedAt: () => slot.getTime() - 24 * HOUR, humidity: 50 },
+	{ slot: slot.getTime() - 25 * HOUR, fetchedAt: slot.getTime() - 24 * HOUR },
 	{
 		slot: slot.getTime() - 24.5 * HOUR,
-		fetchedAt: () => slot.getTime() - 23.75 * HOUR,
-		oldKhetAt: slot.getTime() - 24.5 * HOUR,
-		humidity: 50
+		fetchedAt: slot.getTime() - 23.75 * HOUR,
+		oldKhetAt: slot.getTime() - 24.5 * HOUR
 	},
 	...[26, 10].map((hoursBefore) => ({
 		slot: slot.getTime() - hoursBefore * HOUR,
-		fetchedAt: () => null,
-		humidity: 50
+		fetchedAt: null
 	}))
 ];
 

@@ -20,7 +20,9 @@ const bangkokTime = 'src/lib/server/bangkok-time.ts';
 const health = 'src/lib/server/health.ts';
 const healthRoute = 'src/routes/health/+server.ts';
 const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
+const dashboardTest = 'src/lib/server/dashboard.test.ts';
 const runFetchTest = 'src/lib/server/fetch/run-fetch.test.ts';
+const forecastSetTest = 'src/lib/server/forecast-set.test.ts';
 const backfillTest = 'src/lib/server/fetch/backfill-history.test.ts';
 
 const mutants = [
@@ -208,20 +210,12 @@ const mutants = [
 		expect: /is (ok|partial), not failed/
 	},
 	{
-		name: 'a set expires at its fetch + 24 h instead of after it',
+		name: 'the expiry delete takes a set at its fetch + 24 h instead of after it',
 		file: forecastSet,
 		find: '${fetchedAt} >= ${',
 		replace: '${fetchedAt} > ${',
-		check: data,
-		expect: /AssertionError: .*now/
-	},
-	{
-		name: 'the read model shows a set up to 999 ms past its expiry',
-		file: forecastSet,
-		find: 'Math.ceil(instant.getTime() / 1000)',
-		replace: 'Math.floor(instant.getTime() / 1000)',
-		check: data,
-		expect: /the set shows only up to its expiry/
+		check: forecastSetTest,
+		expect: /FAIL .*exactly 24 hours ago/
 	},
 	{
 		name: 'the expiry delete keeps a set up to 999 ms past its expiry',
@@ -233,29 +227,12 @@ const mutants = [
 		expect: /left the set of .*, expired since slot \+ 0 min(?! \d)/
 	},
 	{
-		name: 'a retry makes the set as new as its newest fetch',
+		name: 'for the expiry delete, a retry makes the set as new as its newest fetch',
 		file: forecastSet,
 		find: 'min(${forecastHour.fetchedAt}) filter',
 		replace: 'max(${forecastHour.fetchedAt}) filter',
-		check: data,
-		expect: /completed by a retry 30 min later.*now/
-	},
-	{
-		name: 'the read model shows a slot that holds only khet that are no longer Points',
-		file: forecastSet,
-		find: 'const setFetchedAt: SQL<Date | null> =\n\tsql`min(${forecastHour.fetchedAt}) filter (where ${inArray(forecastHour.pointId, currentPointIds)})`',
-		replace:
-			'const setFetchedAt: SQL<Date | null> =\n\tsql`coalesce(min(${forecastHour.fetchedAt}) filter (where ${inArray(forecastHour.pointId, currentPointIds)}), min(${forecastHour.fetchedAt}))`',
-		check: data,
-		expect: /AssertionError: .*only an old khet.*now/
-	},
-	{
-		name: 'rows of khet that are no longer Points date the set on show',
-		file: forecastSet,
-		find: ' filter (where ${inArray(forecastHour.pointId, currentPointIds)})',
-		replace: '',
-		check: data,
-		expect: /AssertionError: .*complete, now[\s\S]*"fetchedAt"/
+		check: forecastSetTest,
+		expect: /FAIL .*though a retry is newer/
 	},
 	{
 		name: 'the expiry delete goes by rows of khet that are no longer Points',
@@ -276,26 +253,210 @@ const mutants = [
 	{
 		name: 'the cache ignores finished Fetch Runs',
 		file: dashboard,
-		find: 'cached.finishedRuns === probe.finishedRuns &&',
+		find: 'cached.latestRunId === probe.latestRunId &&',
 		replace: '',
 		check: data,
-		expect: /then (an attempt|a retry)/
+		expect: /then (the slot|a retry)/
 	},
 	{
-		name: 'the cache ignores history added without a Fetch Run',
+		name: 'the cache ignores a Point expiring',
 		file: dashboard,
-		find: 'cached.lastHistoryRow === probe.lastHistoryRow &&',
-		replace: '',
-		check: backfillTest,
-		expect: /FAIL .*fills every trend day on a page that was already cached/
-	},
-	{
-		name: 'the cache ignores the set expiring',
-		file: dashboard,
-		find: '(cached.expiresAt === null || probe.now.getTime() <= cached.expiresAt.getTime())',
+		find: '(cached.holdsUntil === null || now <= cached.holdsUntil)',
 		replace: 'true',
 		check: data,
 		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'the cache holds until the last Point expires',
+		file: dashboard,
+		find: 'holdsUntil: earliest(expiries.values())',
+		replace:
+			'holdsUntil: expiries.size ? new Date(Math.max(...[...expiries.values()].map(Number))) : null',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'the cache ignores a live Point without a value expiring',
+		file: dashboard,
+		find: 'holdsUntil: earliest(expiries.values())',
+		replace: 'holdsUntil: dashboard.firstExpiry',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"fetchFailedBanner"/
+	},
+	{
+		name: 'the cache ends at the instant a Point expires instead of after it',
+		file: dashboard,
+		find: 'now <= cached.holdsUntil',
+		replace: 'now < cached.holdsUntil',
+		check: dashboardTest,
+		expect: /FAIL .*holds until the next Point expires/
+	},
+	{
+		name: 'a page without its first Point is computed on every request',
+		file: dashboard,
+		find: 'holdsUntil: earliest(expiries.values())',
+		replace: 'holdsUntil: expiries.size === 77 ? earliest(expiries.values()) : now',
+		check: dashboardTest,
+		expect: /FAIL .*holds until the next Point expires/
+	},
+	{
+		name: 'a Point expires at its last fetch + 24 h instead of after it',
+		file: dashboard,
+		find: '.filter(([, expiry]) => now <= expiry)',
+		replace: '.filter(([, expiry]) => now < expiry)',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'a Point is shown 1 ms past 24 h',
+		file: dashboard,
+		find: 'POINT_TTL_MS = 24 * 60 * 60 * 1000',
+		replace: 'POINT_TTL_MS = 24 * 60 * 60 * 1000 + 1',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'today keeps the values of an expired Point',
+		file: dashboard,
+		find: 'reading: todayDays[index] && provinceReading(todayDays[index])',
+		replace: 'reading: ((day) => day && provinceReading(day))(historyOn(today)[index])',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'the Outlook keeps the values of an expired Point',
+		file: dashboard,
+		find: '\t\t\treading: nationalReading(days)\n',
+		replace: '\t\t\treading: nationalReading(historyOn(shownDates[index + 1]))\n',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'the trend loses the past days of an expired Point',
+		file: dashboard,
+		find: 'trendReading(historyOn(date))',
+		replace: 'trendReading(forecastOn(date))',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"reading"/
+	},
+	{
+		name: 'a slot with 66 Points sets the Data Time',
+		file: dashboard,
+		find: 'MIN_DATA_TIME_POINTS = 67',
+		replace: 'MIN_DATA_TIME_POINTS = 66',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"dataTime"/
+	},
+	{
+		name: 'a slot with 67 Points does not set the Data Time',
+		file: dashboard,
+		find: 'MIN_DATA_TIME_POINTS = 67',
+		replace: 'MIN_DATA_TIME_POINTS = 68',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"dataTime"/
+	},
+	{
+		name: 'the Data Time counts the Points of one attempt alone',
+		file: dashboard,
+		find: 'gte(hourlyFetchRun.slotPoints,',
+		replace: 'gte(hourlyFetchRun.fetchedPoints,',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"dataTime"/
+	},
+	{
+		name: 'the Data Time goes away when every Point has expired',
+		file: dashboard,
+		find: 'dataTime: latestDataTime(tx)',
+		replace: 'dataTime: expiries.size ? latestDataTime(tx) : null',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"dataTime"/
+	},
+	{
+		name: 'the banner shows as soon as one Point has expired',
+		file: dashboard,
+		find: 'fetchFailedBanner: expiries.size === 0',
+		replace: 'fetchFailedBanner: expiries.size < 77',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"fetchFailedBanner"/
+	},
+	{
+		name: 'the banner shows when live Points have no value',
+		file: dashboard,
+		find: '\t\tcache.set(db, {',
+		replace:
+			'\t\tdashboard.fetchFailedBanner = dashboard.firstExpiry === null;\n\t\tcache.set(db, {',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"fetchFailedBanner"/
+	},
+	{
+		name: 'a live khet that is no longer a Point keeps the banner away',
+		file: dashboard,
+		find: '\t\t.where(\n\t\t\tinArray(\n\t\t\t\tpointFetch.pointId,\n\t\t\t\tpoints.map((point) => point.dist_code)\n\t\t\t)\n\t\t)\n',
+		replace: '',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"fetchFailedBanner"/
+	},
+	{
+		name: 'the first expiry counts a live Point without a value',
+		file: dashboard,
+		find: 'firstExpiry: earliest(withValue.map(({ point }) => expiries.get(point.dist_code)!))',
+		replace: 'firstExpiry: earliest(expiries.values())',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"firstExpiry"/
+	},
+	{
+		name: 'the latest Fetch Run may still be running',
+		file: dashboard,
+		find: '\t\t.where(isNotNull(hourlyFetchRun.status))\n',
+		replace: '',
+		check: dashboardTest,
+		expect: /FAIL .*not one that is still running/
+	},
+	{
+		name: 'the page mixes in the WeatherAPI history',
+		file: dashboard,
+		find: 'const hours = db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all();',
+		replace:
+			'const hours = [\n\t\t...db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all(),\n\t\t...db.select().from(historyHour).where(inArray(historyHour.dateBkk, dates)).all()\n\t];',
+		also: [
+			[
+				"import { hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';",
+				"import { historyHour, hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';"
+			]
+		],
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'the page mixes in the WeatherAPI forecast',
+		file: dashboard,
+		find: 'const hours = db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all();',
+		replace:
+			'const hours = [\n\t\t...db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all(),\n\t\t...db.select().from(forecastHour).where(inArray(forecastHour.dateBkk, dates)).all()\n\t];',
+		also: [
+			[
+				"import { hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';",
+				"import { forecastHour, hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';"
+			]
+		],
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'a Province shows its highest temperature unrounded',
+		file: dashboard,
+		find: 'maxTempC: roundTenth(day.maxTempC)',
+		replace: 'maxTempC: day.maxTempC',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"maxTempC"/
+	},
+	{
+		name: 'a Province takes its Risk Level from the unrounded Heat Index',
+		file: dashboard,
+		find: 'riskLevel: riskLevel(provinceHeatIndex),',
+		replace: 'riskLevel: riskLevel(day.dailyMaxHeatIndex as never),',
+		check: dashboardTest,
+		expect: /FAIL .*takes the Risk Level from the rounded Heat Index/
 	},
 	{
 		name: 'the cache reads its key after the read transaction',
@@ -305,29 +466,21 @@ const mutants = [
 		also: [
 			[
 				'\t\treturn dashboard;\n\t});\n}',
-				'\t\treturn dashboard;\n\t});\n\tcache.get(db)!.finishedRuns = finishedRunCount(db);\n\tcache.get(db)!.lastHistoryRow = lastHistoryRow(db);\n\treturn dashboard;\n}'
+				'\t\treturn dashboard;\n\t});\n\tcache.get(db)!.latestRunId = latestFinishedRun(db)?.id ?? null;\n\treturn dashboard;\n}'
 			]
 		],
 		check: readerWriter,
 		expect:
-			/FAIL .*page reading .*retry completes a partial set[\s\S]*which no committed state gives/
+			/FAIL .*page reading .*retry completes the first slot[\s\S]*which no committed state gives/
 	},
 	{
-		name: 'the cache counts the finished runs before the read transaction',
+		name: 'the cache reads the latest Fetch Run before the read transaction',
 		file: dashboard,
-		find: '\treturn db.transaction((tx) => {\n\t\tconst probe = {\n\t\t\tfinishedRuns: finishedRunCount(tx),',
+		find: '\treturn db.transaction((tx) => {\n\t\tconst now = clock();\n\t\tconst latestRun = latestFinishedRun(tx);',
 		replace:
-			'\tconst finishedRuns = finishedRunCount(db);\n\treturn db.transaction((tx) => {\n\t\tconst probe = {\n\t\t\tfinishedRuns,',
+			'\tconst latestRun = latestFinishedRun(db);\n\treturn db.transaction((tx) => {\n\t\tconst now = clock();',
 		check: readerWriter,
 		expect: /runs statements outside its read transaction/
-	},
-	{
-		name: 'the latest finished Fetch Run goes by id instead of finish time',
-		file: dashboard,
-		find: '.orderBy(desc(fetchRun.finishedAt), desc(fetchRun.id))',
-		replace: '.orderBy(desc(fetchRun.id))',
-		check: data,
-		expect: /AssertionError: .*now[\s\S]*"latestFinishedRunId"/
 	},
 	{
 		name: 'the National Heat Index averages rounded Province Heat Indexes',
@@ -357,18 +510,18 @@ const mutants = [
 	{
 		name: 'Bangkok shows a khet that is no longer a Point',
 		file: dashboard,
-		find: 'pointDays.get(point.dist_code) ?? null',
+		find: 'pointDays.get(date)?.get(point.dist_code) ?? null',
 		replace:
-			"(point.prov_code === '10' ? pointDays.get('1017') : undefined) ?? pointDays.get(point.dist_code) ?? null",
+			"(point.prov_code === '10' ? pointDays.get(date)?.get('1017') : undefined) ?? pointDays.get(date)?.get(point.dist_code) ?? null",
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
 		name: 'a khet that is no longer a Point fills in for a Bangkok day that does not count',
 		file: dashboard,
-		find: 'pointDays.get(point.dist_code) ?? null',
+		find: 'pointDays.get(date)?.get(point.dist_code) ?? null',
 		replace:
-			"pointDays.get(point.dist_code) ?? (point.prov_code === '10' ? pointDays.get('1017') : undefined) ?? null",
+			"pointDays.get(date)?.get(point.dist_code) ?? (point.prov_code === '10' ? pointDays.get(date)?.get('1017') : undefined) ?? null",
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
@@ -389,7 +542,7 @@ const mutants = [
 		expect: /FAIL .*counts current Points only/
 	},
 	{
-		name: 'a forecast day the set lacks shows today instead of no data',
+		name: 'an Outlook day without values shows today instead of no data',
 		file: dashboard,
 		find: 'reading: nationalReading(days)\n',
 		replace: 'reading: nationalReading(days) ?? nationalReading(todayDays)\n',
@@ -512,15 +665,6 @@ const mutants = [
 		expect: /lost hours|hours of yesterday, not 24/
 	},
 	{
-		name: 'history is written in a transaction that finishes no Fetch Run',
-		file: runFetch,
-		find: '\tconst finishedAt = clock.now();\n\tconst outcome = db.transaction(',
-		replace:
-			'\tdb.transaction((tx) => {\n\t\tfor (const { point, hours } of historyFetched) {\n\t\t\ttx.insert(historyHour).values(hours.map((hour) => hourRow(point, run.startedAt, hour))).onConflictDoNothing().run();\n\t\t}\n\t});\n\tconst finishedAt = clock.now();\n\tconst outcome = db.transaction(',
-		check: readerWriter,
-		expect: /writes history_hour without finishing a Fetch Run/
-	},
-	{
 		name: 'the page reads the dashboard in several statements',
 		file: dashboard,
 		find: '\treturn db.transaction((tx) => {',
@@ -530,28 +674,14 @@ const mutants = [
 		expect: /which no committed state gives/
 	},
 	{
-		name: '/health reads the set apart from the dashboard',
+		name: '/health reads the Data Time apart from the rest',
 		file: healthRoute,
 		find: '\t\tloadDashboard(locals.db, locals.now, locals.forecastDays),\n',
 		replace:
-			'\t\t{\n\t\t\tfetchedAt: latestForecastSet(locals.db, locals.now)?.fetchedAt ?? null,\n\t\t\tmissingProvinces: loadDashboard(locals.db, locals.now, locals.forecastDays).missingProvinces\n\t\t},\n',
-		also: [
-			[
-				"import { healthOf } from '../../lib/server/health.ts';",
-				"import { healthOf } from '../../lib/server/health.ts';\nimport { latestForecastSet } from '../../lib/server/forecast-set.ts';"
-			]
-		],
+			'\t\t{\n\t\t\tdataTime: loadDashboard(locals.db, locals.now, locals.forecastDays).dataTime,\n\t\t\tmissingProvinces: loadDashboard(locals.db, locals.now, locals.forecastDays).missingProvinces,\n\t\t\tfetchFailedBanner: false\n\t\t},\n',
 		check: readerWriter,
-		expect: /\/health answers \d+ .*which no committed state gives/
-	},
-	{
-		name: 'the trend comes from the Forecast Set on show when there is one',
-		file: dashboard,
-		find: 'const historyDays = historyDailyMax(db, trendDates);',
-		replace:
-			'const historyDays = forecastSet ? forecastDailyMax(db, forecastSet, trendDates) : historyDailyMax(db, trendDates);',
-		check: data,
-		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
+		expect:
+			/\/health (answers \d+ .*which no committed state gives|reads in more than one transaction)/
 	},
 	{
 		name: 'the trend ends today instead of yesterday',
@@ -562,7 +692,7 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"date"/
 	},
 	{
-		name: 'a trend day with 10 Provinces lacking history has no point',
+		name: 'a trend day with 10 Provinces without a reading has no point',
 		file: dashboard,
 		find: 'missing > MAX_MISSING_PROVINCES ? null',
 		replace: 'missing >= MAX_MISSING_PROVINCES ? null',
@@ -570,7 +700,7 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"reading": null/
 	},
 	{
-		name: 'a trend day with 11 Provinces lacking history keeps its point',
+		name: 'a trend day with 11 Provinces without a reading keeps its point',
 		file: dashboard,
 		find: 'missing > MAX_MISSING_PROVINCES ? null',
 		replace: 'missing > MAX_MISSING_PROVINCES + 1 ? null',
@@ -595,10 +725,10 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*provinceHeatIndex/
 	},
 	{
-		name: '/health calls a set stale at exactly 13 h',
+		name: '/health calls a Data Time of exactly 13 h stale',
 		file: health,
-		find: 'now.getTime() - fetchedAt.getTime() > MAX_SET_AGE_MS',
-		replace: 'now.getTime() - fetchedAt.getTime() >= MAX_SET_AGE_MS',
+		find: 'now.getTime() - dataTime.getTime() > MAX_DATA_AGE_MS',
+		replace: 'now.getTime() - dataTime.getTime() >= MAX_DATA_AGE_MS',
 		check: data,
 		expect: /"stale"/
 	},

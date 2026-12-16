@@ -113,7 +113,8 @@ export function createWeatherApi(options: {
 	};
 }
 
-function networkReason(error: unknown): string {
+/** Why a request got no answer, without its URL or headers. */
+export function networkReason(error: unknown): string {
 	const cause =
 		error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
 	if (typeof cause?.code === 'string') return cause.code;

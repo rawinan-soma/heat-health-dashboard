@@ -14,7 +14,7 @@ test('/health is unavailable while nothing has been fetched', async ({ request }
 	expect(response.status()).toBe(503);
 	expect(await response.json()).toEqual({
 		status: 'unavailable',
-		problems: ['no-forecast', 'missing-provinces'],
+		problems: ['no-forecast', 'no-data-time', 'missing-provinces'],
 		dataTime: null,
 		missingProvinces: 77
 	});

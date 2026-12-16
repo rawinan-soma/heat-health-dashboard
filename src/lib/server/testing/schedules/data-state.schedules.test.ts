@@ -147,8 +147,8 @@ const newestFetch = (state: State) => Math.max(0, ...seeds(state).flatMap(fetchT
 function instants(state: State): number[] {
 	const newest = Math.max(slots[2] - HOUR, newestFetch(state));
 	const edges = seeds(state).flatMap((seed) => [
-		seed.slot + 13 * HOUR,
-		seed.slot + 13 * HOUR + 1,
+		seed.slot + 3 * HOUR,
+		seed.slot + 3 * HOUR + 1,
 		...fetchTimes(seed).flatMap((t) => [t + DAY, t + DAY + 1])
 	]);
 	return [...new Set([...edges, midnight - 1, midnight, newest, newest + 12 * HOUR])]
@@ -192,6 +192,20 @@ const situations: Record<string, (shown: Dashboard, state: State, now: number) =
 		state,
 		now
 	) => fetchFailedBanner && state.some((v, k) => v === oldKhetOnly && slots[k] + DAY > now),
+	...Object.fromEntries(
+		[
+			['stale'],
+			['missing-provinces'],
+			['no-data-time', 'missing-provinces'],
+			['stale', 'missing-provinces'],
+			['no-forecast', 'no-data-time', 'missing-provinces'],
+			['no-forecast', 'stale', 'missing-provinces']
+		].map((causes) => [
+			`/health names ${causes.join(', ')} and no other cause`,
+			(shown: Dashboard, _state: State, now: number) =>
+				isDeepStrictEqual(expectedHealth(shown, now).body.problems, causes)
+		])
+	),
 	...Object.fromEntries(
 		['extreme-danger', 'danger', 'warning', 'watch', null].map((level) => [
 			`a Province is ${level ?? 'normal'}`,
@@ -300,6 +314,6 @@ function* growths(state: State): Generator<{ growth: string; seed: SlotSeed }> {
 /** The instants at which what `seed` brought turns a rule. */
 const afterGrowth = (seed: SlotSeed) => [
 	...fetchTimes(seed).flatMap((t) => [t + DAY, t + DAY + 1]),
-	seed.slot + 13 * HOUR,
-	seed.slot + 13 * HOUR + 1
+	seed.slot + 3 * HOUR,
+	seed.slot + 3 * HOUR + 1
 ];

@@ -304,11 +304,11 @@ describe.each(['page', 'health'] as const)('%s reading while the fetch job write
 		expect(statuses).toEqual([200, 503]);
 	}, 120_000);
 
-	// Half of the Points get new values over those of 12 h before, then the rest: no answer may mix
+	// Half of the Points get new values over those of 2 h before, then the rest: no answer may mix
 	// the readings of one commit with the Data Time or the run of another.
 	it('answers as a committed state while new values replace older ones', async () => {
 		const { runs, statuses } = await exploreStatuses({
-			before: [wholeSlot(slot - 12 * HOUR)],
+			before: [wholeSlot(slot - 2 * HOUR)],
 			attempts: ['half', 'all'],
 			requests: [slot + MINUTE, slot + 20 * MINUTE],
 			via
@@ -319,7 +319,7 @@ describe.each(['page', 'health'] as const)('%s reading while the fetch job write
 	}, 120_000);
 
 	// The Points of the day before expire between the two requests. Before the commit /health answers
-	// 503 (the Data Time is over 13 h old, then no Point has an unexpired forecast), after it 200 with the new values.
+	// 503 (the Data Time is over 3 h old, then no Point has an unexpired forecast), after it 200 with the new values.
 	it('answers as a committed state when the old values expire as an attempt brings new ones', async () => {
 		const { runs, statuses } = await exploreStatuses({
 			before: [wholeSlot(slot - DAY)],

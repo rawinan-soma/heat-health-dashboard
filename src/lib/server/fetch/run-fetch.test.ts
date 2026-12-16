@@ -4,7 +4,6 @@ import { points, type Point } from '../../reference/index.ts';
 import { steppedClock } from '../clock.ts';
 import { openDb, type Db } from '../db/client.ts';
 import { fetchRun, forecastHour, historyHour } from '../db/schema.ts';
-import { latestForecastSet } from '../forecast-set.ts';
 import {
 	FAKE_WEATHERAPI_KEY,
 	QUOTA_EXCEEDED,
@@ -513,10 +512,11 @@ describe('runFetch', () => {
 			return db;
 		};
 
-		it('keeps a set the page still shows, though the khet was fetched over 24 hours ago', async () => {
+		it('keeps a set whose Points have not expired, though the khet was fetched over 24 hours ago', async () => {
 			const fetchedAt = new Date(start.getTime() - 23 * HOUR);
-			const db = await afterFailedAttempt([row(OLD_KHET, overADayOld), row('1001', fetchedAt)]);
-			expect(latestForecastSet(db, () => start)?.fetchedAt).toEqual(fetchedAt);
+			const set = [row(OLD_KHET, overADayOld), row('1001', fetchedAt)];
+			const db = await afterFailedAttempt(set);
+			expect(db.select().from(forecastHour).all()).toEqual(expect.arrayContaining(set));
 		});
 
 		it('deletes a set whose Points expired, though the khet was fetched later', async () => {

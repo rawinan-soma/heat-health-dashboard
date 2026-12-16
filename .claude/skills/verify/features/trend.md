@@ -10,7 +10,7 @@ On a phone after the dangerous-Province lists, and on a wide screen in the right
 - `trend-today` shades today's column (`rect.today[data-date]`) and labels it `วันนี้`.
 - `trend-legend` names the solid line `ข้อมูลย้อนหลัง` and the dashed line `ค่าคาดการณ์` under the chart.
 - `trend-gap` leaves a day without history without a marker and breaks the line there.
-- `trend-partial` keeps the marker of a day that at most 10 Provinces lack history for (averaged over the others), and leaves a day that 11 or more lack without a marker, like a day without history.
+- `trend-partial` keeps the marker of a day that at most 10 Provinces lack history for, or hold it without every hour from 10:00 to 18:00 (averaged over the others), and leaves a day that 11 or more lack without a marker, like a day without history.
 - `trend-labels` names all eight days and shows each value, or `—`, under its day.
 - `trend-table` gives the same values and level names as a table for screen readers.
 - `trend-history-only` takes no value from a forecast, even for a day the Forecast Set holds hours of.

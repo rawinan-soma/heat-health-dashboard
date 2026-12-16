@@ -813,7 +813,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **Which days are shown is not settled**: #5 says "2 วันข้างหน้า (พรุ่งนี้และอีก 2 วัน)" and #1 Notes still say "คาดการณ์ 3 วัน", while #1 Decisions, #7 and the prototype show tomorrow and the day after (OQ-10).
 
-**Source:** US-04, US-19, S6 · #1, #5, #7, #14, #19 · X7, X8
+**Source:** US-04, US-19, S6 · #1, #5, #7, #14, #19, #63 · X7, X8
 
 ### 4.17 FR-17: Show the 5-day trend
 
@@ -845,7 +845,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **The 5 days are the past 5 days; today is not one of them** (#20, "5 วันที่ผ่านมา"; OQ-09). #14 says a day without complete history has no point; the owner set the limit at 10 Provinces on PR #33.
 
-**Source:** US-05, S7 · #1, #9, #14, #20 · X14
+**Source:** US-05, S7 · #1, #9, #14, #20, #63 · X14
 
 ### 4.18 FR-18: Show the list of the most dangerous Provinces and locate them
 
@@ -1403,7 +1403,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | FR-05 | Expire forecast data | S7, S8 | | #2, #9, #62 | TD-02, TD-05, TD-06 | | `forecast_hour` |
 | FR-06 | Record every fetch attempt | US-11, US-18, S12, S13 | | #9 | TD-02, TD-06, TD-09, TD-19 | | `fetch_run` |
 | FR-07 | NWS Heat Index per hour | US-17, S5 | Heat Index | #3, #6 | 0001; TD-04 | |  |
-| FR-08 | Daily Max Heat Index | US-01, US-17, S4, S5 | Daily Max Heat Index | #3, #6 | TD-04 | |  |
+| FR-08 | Daily Max Heat Index | US-01, US-17, S4, S5 | Daily Max Heat Index | #3, #6, #60, #63 | TD-04 | |  |
 | FR-09 | Province Heat Index | US-01, US-02, S3 | Province, Province Heat Index | #1, #62 | TD-10, TD-14 | |  |
 | FR-10 | Classify Risk Level | US-01, US-12, US-17, S4 | Risk Level | #1, #3, #6 | 0001; TD-04 | |  |
 | FR-11 | National Heat Index | US-03, US-04, US-05, S2 | National Heat Index | #1, #6, #19 | |  | |
@@ -1411,8 +1411,8 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | FR-13 | Today's Risk Level map | US-01, US-12, S2, S4, S12 | Risk Level | #1, #7, #9 | TD-11 | SC-01, FL-01 | |
 | FR-14 | Province details on the map | US-02, S11 | | #7 | TD-11 | SC-01, FL-01, FL-05 | |
 | FR-15 | National cards | US-03, S2 | National Heat Index | #1, #7, #14, #19 | | SC-01, FL-02 | |
-| FR-16 | Forecast cards | US-04, US-19, S6 | | #1, #5, #7, #14, #19 | TD-07 | SC-01, FL-02 | `forecast_hour` |
-| FR-17 | 5-day trend | US-05, S7 | | #1, #9, #14, #20 | TD-06, TD-12 | SC-01, FL-02 | `history_hour` |
+| FR-16 | Forecast cards | US-04, US-19, S6 | | #1, #5, #7, #14, #19, #63 | TD-07 | SC-01, FL-02 | `forecast_hour` |
+| FR-17 | 5-day trend | US-05, S7 | | #1, #9, #14, #20, #63 | TD-06, TD-12 | SC-01, FL-02 | `history_hour` |
 | FR-18 | Most dangerous Provinces list | US-06, US-07, S2, S11 | Risk Level | #1, #7, #21 | TD-11 | SC-01, FL-03, FL-05 | |
 | FR-19 | Criteria and advice | US-08, US-09, S2, S4 | Risk Level | #1, #3, #7 | | SC-01, FL-04 | |
 | FR-20 | Emergency number 1669 | US-10, S2 | | #7 | | SC-01, FL-04 | |
@@ -1515,6 +1515,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | #23 | Deploy and operations | NFR-05, NFR-09, NFR-10, NFR-13 |
 | #24 | CI quality gates | NFR-01, NFR-02, NFR-21 |
 | #62 | One Point per Province, at its town | §1.3, P5, A3, FR-01, FR-05, FR-09, FR-12, NFR-04 (OQ-16) |
+| #63 | A day needs every hour from 10:00 to 18:00 | FR-08, FR-16, FR-17 (OQ-25, OQ-26) |
 
 *(No gaps in numbering: FR-01 to FR-27, NFR-01 to NFR-23, OQ-01 to OQ-51.)*
 

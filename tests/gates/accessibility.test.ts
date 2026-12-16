@@ -25,7 +25,7 @@ const states: { name: string; url: string; act?: (page: Page) => Promise<void> }
 	},
 	// '/' is the default server's empty database, as on a first deploy.
 	{ name: 'with the fetch-failed banner on an empty database', url: '/' },
-	{ name: 'with the fetch-failed banner once the only set expired', url: EXPIRED_URL }
+	{ name: 'with the fetch-failed banner once every Point expired', url: EXPIRED_URL }
 ];
 
 for (const viewport of [

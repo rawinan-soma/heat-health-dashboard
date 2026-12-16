@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { FETCH_AT, SHORT_DAYS_URL } from './database.ts';
+import { SHORT_DAYS_URL } from './database.ts';
 import { pointInsideProvince } from './province-point.ts';
 import { expectedShortDays, legendColour } from './scenario.ts';
 
@@ -56,7 +56,7 @@ test('/health counts the Province whose day lacks an hour as missing', async ({ 
 	expect(await response.json()).toEqual({
 		status: 'ok',
 		problems: [],
-		fetchedAt: FETCH_AT.toISOString(),
+		dataTime: '2026-12-12T23:00:00.000Z',
 		missingProvinces: 1
 	});
 });

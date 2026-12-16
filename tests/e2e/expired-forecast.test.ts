@@ -4,18 +4,19 @@ import { expectNoForecastPage } from './no-forecast.ts';
 
 test.use({ baseURL: EXPIRED_URL });
 
-test('a Forecast Set older than 24 hours is not shown: the banner is up and every Province is grey', async ({
+test('no value older than 24 hours is shown: the banner is up, every Province is grey, and the page says when its data was last fetched', async ({
 	page
 }) => {
-	await expectNoForecastPage(page);
+	await expectNoForecastPage(page, 'ข้อมูลล่าสุด: 12 ธ.ค. 2569 06:00 น.');
 });
 
-test('/health is unavailable once the only Forecast Set has expired', async ({ request }) => {
+test('/health is unavailable once every Point has expired', async ({ request }) => {
 	const response = await request.get('/health');
 	expect(response.status()).toBe(503);
-	expect(await response.json()).toMatchObject({
+	expect(await response.json()).toEqual({
 		status: 'unavailable',
 		problems: ['no-forecast', 'missing-provinces'],
-		fetchedAt: null
+		dataTime: '2026-12-11T23:00:00.000Z',
+		missingProvinces: 77
 	});
 });

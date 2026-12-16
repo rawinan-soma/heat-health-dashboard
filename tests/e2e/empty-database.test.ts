@@ -6,16 +6,16 @@ import { expectNoForecastPage } from './no-forecast.ts';
 test('the page warns at the top that fetching failed, and every Province is grey', async ({
 	page
 }) => {
-	await expectNoForecastPage(page);
+	await expectNoForecastPage(page, null);
 });
 
-test('/health is unavailable while there is no forecast set', async ({ request }) => {
+test('/health is unavailable while nothing has been fetched', async ({ request }) => {
 	const response = await request.get('/health');
 	expect(response.status()).toBe(503);
 	expect(await response.json()).toEqual({
 		status: 'unavailable',
 		problems: ['no-forecast', 'missing-provinces'],
-		fetchedAt: null,
+		dataTime: null,
 		missingProvinces: 77
 	});
 });

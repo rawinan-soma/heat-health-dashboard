@@ -43,6 +43,10 @@ Preconditions:
 - **No attempt left.** Run `C fetch --run <id> --at 2026-12-13T00:30:00Z` (07:30, outside the 06:00 slot's hour), or `C fetch --run <baseline>` (its slot already had four attempts). Exit 0, 0 requests, and the one line `fetch: no attempt left for the slot 2026-12-12T23:00:00.000Z at ...: it had 4 attempts` when the slot already had four attempts (the baseline), or `...: outside the hour after the slot` when it had fewer (a `full` run's slot, which has one). `C doctor` shows no new `fetch_run` row.
 - **Proof.** `fetch-<n>.log` per fetch, the `fetch_run` rows with `fetched_points`, `history_points`, `started_at` and `error` and the `history_hour by day` line from `C doctor`, and a `drive map` or `drive trend` after the fetch.
 
+## The hourly TMD fetch (#64)
+
+`pnpm fetch:tmd` (`src/lib/server/fetch/fetch-tmd.ts`) is another job beside this one. It writes `point_hour`, `point_fetch` and `hourly_fetch_run`, which the page and `/health` do not read yet, so `control.ts` does not drive it. `runFetchTmdEntry` in `src/lib/server/testing/fetch-tmd-entry.ts` runs the real entry against the fake TMD, as `fetch-tmd.test.ts` does. Never run `pnpm fetch:tmd` yourself for verification without `TMD_BASE_URL`: it calls the real API.
+
 ## Gotchas
 
 - A fetch at the default clock lands in the same slot as the launch fetch. It asks only for the Points missing from that slot's set and the Points whose yesterday lacks hours, so after an `ok` set with complete history it sends no requests and records another `ok` attempt.

@@ -66,7 +66,7 @@ chmod 600 .env
 Fill in `.env`:
 
 - `WEATHERAPI_KEY`: the WeatherAPI.com key. Type it into the file on the server only. Never paste it in a chat, an issue, a commit or a command line that the shell history keeps.
-- `TMD_NWP_TOKEN`: the access token of the TMD Weather Forecast API, created on `data.tmd.go.th/nwpapi`, which shows it only once. Type it the same way. Only [the TMD smoke test](#the-tmd-smoke-test) reads it: the fetch job still reads WeatherAPI, so you may leave it empty.
+- `TMD_NWP_TOKEN`: the access token of the TMD Weather Forecast API, created on `data.tmd.go.th/nwpapi`, which shows it only once. Type it the same way. Only [the TMD smoke test](#the-tmd-smoke-test) and [the TMD fetch](#fetching-tmd-by-hand) read it: the scheduled fetch job still reads WeatherAPI, so you may leave it empty.
 - `FORECAST_DAYS`: leave `2`. The Free plan allows 2 days after today.
 - `CLOUDFLARE_TUNNEL_TOKEN`: the token from 1.5.
 - `SITE_URL`: the dashboard's public address, `https://heat.example.org`, with no trailing slash. The Dashboard Image prints it. While it is empty, no Dashboard Image is made.
@@ -157,6 +157,26 @@ Otherwise it exits 1 and says why, and never prints the token:
 | `request timed out`, `request failed` or another HTTP status       | The network or TMD has a problem. Run it again later.                               |
 | `malformed response`                                               | TMD changed its answer. The client (`src/lib/server/fetch/tmd.ts`) needs a change.  |
 | `TMD has nothing for today or the next two days`, `TMD sent no hours` | TMD has not published a current forecast. Run it again later.                    |
+
+#### Fetching TMD by hand
+
+**LXC.** This fetches TMD's forecast for all 77 Points, from today to two days ahead, into tables of its own. No timer runs it yet, the page does not show its data, and it changes none of the WeatherAPI data:
+
+```sh
+docker compose run --rm --no-deps fetch node src/lib/server/fetch/fetch-tmd.ts
+```
+
+On a developer machine, `pnpm fetch:tmd` does the same with `TMD_NWP_TOKEN` and `DATABASE_PATH` in the shell. A healthy fetch takes about 2.5 minutes, because TMD allows 60 requests a minute. Do not run the TMD smoke test or a second copy with another database meanwhile: together they can pass that limit.
+
+The job belongs to the slot of the current hour. It makes at most three attempts in it, each five minutes after the last one ended, and asks again only for the Points the slot lacks. It starts none after minute 48, so it always ends before the next hour. Each attempt logs `fetch: run <id> attempt <n> <ok|partial|failed>, <points> of 77 points, <points> fetched`, and each failed Point logs one line with the reason. No line holds the token.
+
+| The output                                                    | What to do                                                                                    |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `HTTP 401: the token is wrong or expired`, exit code 1        | The job stops and keeps what it had. Replace the token, then run it again after five minutes. |
+| `no attempt for the slot ...: it has every point`             | Nothing to do until the next hour.                                                            |
+| `no attempt for the slot ...: attempt <n> has just finished`  | Run it again at the time the line gives, in UTC.                                              |
+| `no attempt for the slot ...: attempt <n>, ... has not finished` | Another job is fetching. If it was killed, the slot is free 12 minutes after its start.    |
+| `no attempt for the slot ...: it had 3 attempts`, or `too late to end before the next slot` | Run it in the next hour.                                        |
 
 ### 1.9 Schedule the nightly snapshot
 

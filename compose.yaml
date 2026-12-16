@@ -73,7 +73,7 @@ services:
     environment:
       # The fetch entry stops with "WEATHERAPI_KEY is not set" while it is empty.
       WEATHERAPI_KEY: ${WEATHERAPI_KEY:-}
-      # Only the TMD smoke test reads it (docs/runbook.md); the fetch job does not.
+      # The TMD smoke test and the TMD fetch by hand read it (docs/runbook.md); this command does not.
       TMD_NWP_TOKEN: ${TMD_NWP_TOKEN:-}
       FORECAST_DAYS: ${FORECAST_DAYS:-2}
     volumes:

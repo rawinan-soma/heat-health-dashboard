@@ -11,7 +11,7 @@ The fetch job runs twice a day for a Scheduled Slot. Each attempt requests the h
 - `fetch-rate-limit` waits for `Retry-After` after HTTP 429 (code 2012) and asks the same Point again. The limit is per account, so an attempt waits at most five times in all, and never longer than a minute. Past that it stops and leaves the rest to the next attempt.
 - `fetch-quota` stops the attempt at the first HTTP 403 code 2007, records it `failed` and retries no more.
 - `fetch-malformed` counts a malformed body as a failed Point.
-- `fetch-expiry` deletes, on every attempt, each Forecast Set whose oldest fetch is more than 24 hours old.
+- `fetch-expiry` deletes, on every attempt, each Forecast Set whose oldest fetch is more than 24 hours old, and each slot that holds only rows of old Bangkok khet (#62) once they are that old.
 - `fetch-history-quota` stops the attempt at the first history 403 code 2007 and retries no more, but records the status of the Forecast Set (`ok` when complete).
 - `fetch-history` asks yesterday's history of the incomplete Points after the forecasts, with the same pacing, 429 budget and quota stop, and appends complete days to `history_hour`.
 - `fetch-history-short` drops a history answer with fewer than 24 hours of the day and logs it; the next attempt or slot asks again.

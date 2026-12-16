@@ -121,7 +121,7 @@ Four properties of that position are load-bearing:
 
 | Function | Requirements |
 |---|---|
-| **Fetch weather data**: forecast at 06:00 and 18:00 Asia/Bangkok, retry failed Points, fill yesterday's history, record each attempt | FR-01, FR-02, FR-03, FR-04, FR-06 |
+| **Fetch weather data**: forecast every hour on the hour, Asia/Bangkok, retry failed Points, fill yesterday's history, record each attempt | FR-01, FR-02, FR-03, FR-04, FR-06 |
 | **Keep within the provider's terms**: expire forecast data within 24 hours | FR-05 |
 | **Compute Heat Index values and Risk Levels**: hourly NWS Heat Index, Daily Max, Province and National Heat Index, Risk Level, current set, per-run cache | FR-07, FR-08, FR-09, FR-10, FR-11, FR-12, FR-27 |
 | **Show today's risk**: map, Province details, national cards, list of the most dangerous Provinces | FR-13, FR-14, FR-15, FR-18, FR-26 |
@@ -189,7 +189,7 @@ The uptime service (UptimeRobot) and the scheduler that starts the fetch job are
 
 - **Heat Index method.** Full NWS algorithm, computed by this system ([ADR 0001](../adr/0001-compute-heat-index-with-nws.md); #6).
 - **Stay on the Free plan and show 2 forecast days**, with the number of days as a setting (#5).
-- **Fetch twice a day, at 06:00 and 18:00 Asia/Bangkok** (#9, replacing once a day in #1).
+- **Fetch every hour on the hour, Asia/Bangkok** (#60 and #67, replacing 06:00 and 18:00 in #9).
 - **No stored computed results.** Heat Index and every aggregate are computed when read and cached per fetch run (#9; FR-27).
 - **Stack, deployment and test tooling** decided in #1, #11 and #13 are owned by the TRD.
 
@@ -270,7 +270,7 @@ It shows the two user classes of §2.3, the two system actors (the scheduler and
 | "ปกติ" | Province Heat Index below 27.0 °C, no Risk Level (glossary; #1) |
 | "ไม่มีข้อมูล" | No data for the Province in the current set (#1, #9) |
 
-**CLI interfaces.** The fetch job is started by the scheduler, not by people (#1). `pnpm smoke:fetch` calls the real API for one Point and is run by hand before a release (#13). `pnpm smoke:tmd` calls the real TMD API for one Point by hand (#61). `pnpm fetch:tmd` fetches TMD for all 77 Points by hand, beside the scheduled fetch job, which still uses WeatherAPI; the page does not show its data yet (#64). All run only on the host or a developer machine, behind shell access.
+**CLI interfaces.** The fetch job is started by the scheduler, not by people (#1). `pnpm fetch:tmd` is that job: it fetches TMD for all 77 Points (#64, #67), and can also be run by hand. `pnpm smoke:tmd` calls the real TMD API for one Point and is run by hand before a release (#13, #61). All run only on the host or a developer machine, behind shell access.
 
 ### 3.2 Hardware interfaces
 
@@ -303,7 +303,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 ### 4.1 FR-01: Fetch the forecast for every Point at each scheduled slot
 
-**Actor:** Fetch job, started by the scheduler at 06:00 and at 18:00 Asia/Bangkok.
+**Actor:** Fetch job, started by the scheduler every hour on the hour, Asia/Bangkok (#67).
 
 **Purpose:** Get the hourly weather that today's Risk Levels and the forecast cards are computed from.
 
@@ -1190,13 +1190,13 @@ Each carries a **Measure** (how you would know it holds) and a **Source**. How t
 
 #### NFR-04: Provider quota and rate
 
-**Requirement.** Normal operation must use about **231 calls a day** (about **7.2%** of the 100,000 monthly calls), and the worst case, where every attempt of every slot retries every Point, must stay at about **29%**. Requests must not exceed **10 a second**.
+**Requirement.** The fetch job must send TMD at most **60 requests in any 60 seconds**, the limit for the whole account, and stay under **100,000 data points an hour**. A healthy round uses 155 requests and at most 11,088 data points (77 Points × 72 hours × 2 values), and a slot's three attempts together at most 33,264 (#60, #64).
 
-**Measure.** Sum the calls recorded per day in the fetch log (FR-06) over a month; a test of the fetch job against a fake server counts calls and their rate.
+**Measure.** A test of the fetch job against a fake server counts the requests and their rate.
 
-> **Bangkok has one Point, not 50 (#62).** That saves about 4.6% of the quota, and a khet hotter than Phra Nakhon is not shown.
+> **Bangkok has one Point, not 50 (#62).** With 50, a round would need 98 more requests, about 1.6 minutes. A khet hotter than Phra Nakhon is not shown.
 
-**Source:** S8 · #2, #9, #10, #62
+**Source:** S8 · #2, #9, #10, #60, #62, #64
 
 Capacity for visitors (expected users, peak load) has no source (OQ-24).
 
@@ -1204,9 +1204,9 @@ Capacity for visitors (expected users, peak load) has no source (OQ-24).
 
 #### NFR-05: The API key stays out of the repository and CI
 
-**Requirement.** The WeatherAPI.com key must be read from the environment only. It must never be written to any file in the repository, to CI, to research samples or to a log. CI holds no key and makes no real API call. No key, email address or token of any kind is in the repository.
+**Requirement.** The TMD token must be read from the environment only, and on the server only the `fetch` service may receive it, not `web` (#67). It must never be written to any file in the repository, to CI, to research samples or to a log. CI holds no token and makes no real API call. No key, email address or token of any kind is in the repository.
 
-**Measure.** A secret scan of the repository finds no key; the CI configuration has no WeatherAPI.com secret; fetch tests use recorded fixtures and a fake server (NFR-18).
+**Measure.** A secret scan of the repository finds no token; the CI configuration has no TMD secret, and CI checks that the image without a token stops with the variable's name (#67); fetch tests use recorded fixtures and a fake server (NFR-18).
 
 **Source:** S8 · #8, #10, #13, #14, #17, #23
 
@@ -1234,9 +1234,9 @@ No source sets a privacy requirement. The system has no login and no user accoun
 
 #### NFR-08: One missed slot does not empty the page
 
-**Requirement.** With fetches at 06:00 and 18:00 and a 24-hour validity, the page must still show current values after one missed slot, and must show the warning bar only after two missed slots in a row.
+**Requirement.** With a fetch every hour and a 24-hour validity, the page must still show current values after a missed slot, and must show the warning bar only when every Point's last successful fetch is more than 24 hours old (#60).
 
-**Measure.** An end-to-end test seeds fetch runs with controlled fetch times (the clock is a dependency) and checks the page after one and after two missed slots.
+**Measure.** A test seeds fetch runs with controlled fetch times (the clock is a dependency) and checks the page before and after 24 hours.
 
 **Source:** US-11, S12 · #9, #13
 
@@ -1276,7 +1276,7 @@ No source sets a privacy requirement. The system has no login and no user accoun
 
 #### NFR-13: Release checks are recorded
 
-**Requirement.** Before each deploy of a version that changes the UI or the fetch job, the runbook checklist (smoke fetch, Lighthouse, manual accessibility check) must be done and its results recorded in that version's GitHub Release.
+**Requirement.** Before each deploy of a version that changes the UI or the fetch job, the runbook checklist (TMD smoke test, Lighthouse, manual accessibility check) must be done and its results recorded in that version's GitHub Release.
 
 **Measure.** Each such GitHub Release has the three results.
 

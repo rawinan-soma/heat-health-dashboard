@@ -62,7 +62,7 @@ The software does not measure or show observed weather, does not replace officia
 
 **Data scope at requirement level.** The system holds, per Point and per hour, only air temperature (`temp_c`), relative humidity (`humidity`) and the provider's heat index (`heatindex_c`), from forecast and from history (#9). There are 77 Points, one per Province: the town of 76 Provinces and the centre of Phra Nakhon khet for Bangkok (glossary; #62).
 
-> ⚠️ **Bangkok has one Point, like every other Province.** Its value is that of Phra Nakhon khet, so another khet may be hotter (#62, replaces #10). The page shows no note about the Point (#60). A database may still hold rows of the 49 other khet from earlier versions: no value or count uses them. A per-khet view is out of scope (X2).
+> ⚠️ **Bangkok has one Point, like every other Province.** Its value is that of Phra Nakhon khet, so another khet may be hotter (#62, replaces #10). The page shows no note about the Point (#60). A database may still hold rows of the 49 other khet from earlier versions: no value, count, choice of set or age of a set uses them. A per-khet view is out of scope (X2).
 
 ### 1.4 Intended audience and reading order
 
@@ -337,7 +337,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **Only the 77 current Points are requested and counted.** Rows of the 49 other Bangkok khet that an earlier version stored in the same slot never complete a set (#62).
 
-**Source:** US-04, US-19, S6, S8 · glossary (Point) · #1, #2, #5, #9, #10, #14, #17, #18
+**Source:** US-04, US-19, S6, S8 · glossary (Point) · #1, #2, #5, #9, #10, #14, #17, #18, #62
 
 ### 4.2 FR-02: Retry failed Points within the same hour
 
@@ -463,11 +463,11 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Workflow:**
 
-1. At each run, delete forecast sets older than 24 hours.
+1. At each run, delete forecast sets older than 24 hours. A set is as old as the page says it is (FR-12); a slot that holds only rows of the 49 other Bangkok khet goes by its oldest row (#62).
 
 > ⚠️ **Old forecasts are never kept to fill trend days. Do not "fix" this.** The terms forbid keeping forecast data for more than 24 hours; the trend uses history only (#9; X14).
 
-**Source:** S7, S8 · #2 (terms), #9 · X14
+**Source:** S7, S8 · #2 (terms), #9, #62 · X14
 
 ### 4.6 FR-06: Record every fetch attempt
 
@@ -665,6 +665,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 **Post-conditions:**
 
 - The current set is the forecast set of the latest scheduled slot that is not older than 24 hours. A partial set still counts as the latest; Points missing from it have no data (#9).
+- Only rows of the 77 current Points make a set and give its age. A slot that holds only rows of the 49 other Bangkok khet has no set, so it never hides an earlier one (#62).
 - If no set is under 24 hours old, there is no current set (FR-22).
 
 **Exception conditions:**
@@ -677,12 +678,12 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Workflow:**
 
-1. Find the latest slot with forecast data under 24 hours old.
+1. Find the latest slot with forecast data of current Points under 24 hours old.
 2. Use only that slot's data.
 
 > ⚠️ **A Point missing from the latest set is not filled from an earlier set. Do not "fix" this.** Mixing runs would show values of different ages as one day (#9).
 
-**Source:** US-11, US-12, S12 · #1, #9
+**Source:** US-11, US-12, S12 · #1, #9, #62
 
 ### 4.13 FR-13: Show today's Risk Level map
 
@@ -1193,7 +1194,7 @@ Each carries a **Measure** (how you would know it holds) and a **Source**. How t
 
 > **Bangkok has one Point, not 50 (#62).** That saves about 4.6% of the quota, and a khet hotter than Phra Nakhon is not shown.
 
-**Source:** S8 · #2, #9, #10
+**Source:** S8 · #2, #9, #10, #62
 
 Capacity for visitors (expected users, peak load) has no source (OQ-24).
 
@@ -1393,18 +1394,18 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 
 | ID | Requirement | PRD (US / S) | `GLOSSARY.md` | Issues | ADRs / TD | Screens / Flows | Tables |
 |---|---|---|---|---|---|---|---|
-| FR-01 | Fetch forecast at each slot | US-04, US-19, S6, S8 | Point | #1, #2, #5, #9, #10, #14, #17, #18 | TD-07, TD-08, TD-09, TD-10, TD-14 | | `forecast_hour`, `fetch_run` |
+| FR-01 | Fetch forecast at each slot | US-04, US-19, S6, S8 | Point | #1, #2, #5, #9, #10, #14, #17, #18, #62 | TD-07, TD-08, TD-09, TD-10, TD-14 | | `forecast_hour`, `fetch_run` |
 | FR-02 | Retry failed Points | US-18, S12 | | #1, #9, #14, #18 | TD-09 | | `fetch_run` |
 | FR-03 | Fill yesterday's history | US-05, S7 | | #2, #8, #9, #20 | TD-06, TD-08 | | `history_hour` |
 | FR-04 | Store three hourly values | US-17, S5 | | #6, #9 | 0001; TD-02, TD-03, TD-04, TD-06 | | `forecast_hour`, `history_hour` |
-| FR-05 | Expire forecast data | S7, S8 | | #2, #9 | TD-02, TD-05, TD-06 | | `forecast_hour` |
+| FR-05 | Expire forecast data | S7, S8 | | #2, #9, #62 | TD-02, TD-05, TD-06 | | `forecast_hour` |
 | FR-06 | Record every fetch attempt | US-11, US-18, S12, S13 | | #9 | TD-02, TD-06, TD-09, TD-19 | | `fetch_run` |
 | FR-07 | NWS Heat Index per hour | US-17, S5 | Heat Index | #3, #6 | 0001; TD-04 | |  |
 | FR-08 | Daily Max Heat Index | US-01, US-17, S4, S5 | Daily Max Heat Index | #3, #6 | TD-04 | |  |
-| FR-09 | Province Heat Index | US-01, US-02, S3 | Province, Province Heat Index | #1, #10 | TD-10, TD-14 | |  |
+| FR-09 | Province Heat Index | US-01, US-02, S3 | Province, Province Heat Index | #1, #62 | TD-10, TD-14 | |  |
 | FR-10 | Classify Risk Level | US-01, US-12, US-17, S4 | Risk Level | #1, #3, #6 | 0001; TD-04 | |  |
 | FR-11 | National Heat Index | US-03, US-04, US-05, S2 | National Heat Index | #1, #6, #19 | |  | |
-| FR-12 | Choose current forecast set | US-11, US-12, S12 | | #1, #9 | TD-03, TD-06, TD-19 | SC-01, FL-01, FL-02 | `forecast_hour`, `fetch_run` |
+| FR-12 | Choose current forecast set | US-11, US-12, S12 | | #1, #9, #62 | TD-03, TD-06, TD-19 | SC-01, FL-01, FL-02 | `forecast_hour`, `fetch_run` |
 | FR-13 | Today's Risk Level map | US-01, US-12, S2, S4, S12 | Risk Level | #1, #7, #9 | TD-11 | SC-01, FL-01 | |
 | FR-14 | Province details on the map | US-02, S11 | | #7 | TD-11 | SC-01, FL-01, FL-05 | |
 | FR-15 | National cards | US-03, S2 | National Heat Index | #1, #7, #14, #19 | | SC-01, FL-02 | |
@@ -1428,7 +1429,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | NFR-01 | Page weight | US-13, S9, S14 | | #13, #24 | TD-11, TD-12, TD-13 | TRD §5 |
 | NFR-02 | Server render time | US-13 | | #13, #24 | TD-01, TD-05 | TRD §5 |
 | NFR-03 | LCP | US-13 | | #13 | | TRD §5 |
-| NFR-04 | Provider quota and rate | S8 | | #2, #9, #10 | TD-07, TD-08, TD-09, TD-10 | TRD §5 |
+| NFR-04 | Provider quota and rate | S8 | | #2, #9, #10, #62 | TD-07, TD-08, TD-09, TD-10 | TRD §5 |
 | NFR-05 | API key out of repo and CI | S8 | | #8, #10, #13, #14, #17, #23 | | TRD §5 |
 | NFR-06 | Alert recipient out of repo | US-18 | | #13 | | TRD §5 |
 | NFR-07 | Public access only through tunnel | S1 | | #1 | TD-15 | TRD §5 |
@@ -1496,7 +1497,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | #7 | Layout and interaction | FR-13, FR-14, FR-15, FR-16, FR-18, FR-19, FR-20, FR-21, FR-22, NFR-22 |
 | #8 (open) | History at 06:00, Free limits after trial | A1, A2, FR-03 (OQ-14) |
 | #9 | Schema and retention | FR-01 to FR-06, FR-09, FR-12, FR-17, FR-22, FR-24, FR-27, NFR-08, NFR-11, NFR-12, NFR-15, NFR-19, NFR-20 |
-| #10 | Bangkok Points and weather cells | §1.3, C9, FR-01, NFR-04 |
+| #10 (replaced by #62) | Bangkok Points and weather cells | §1.3, C9, FR-01, NFR-04 |
 | #11 | Chart, SQLite, design system | §3.1, NFR-23; stack in TRD (OQ-12) |
 | #12 | Attribution and disclaimer | §3.1, FR-23 |
 | #13 | Tests and quality targets | FR-24, FR-26, NFR-01 to NFR-03, NFR-05, NFR-06, NFR-08, NFR-09, NFR-13, NFR-15 to NFR-18, NFR-21 to NFR-23 |
@@ -1511,6 +1512,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | #22 | Design system, layout, advice table, footer | §3.1, FR-19, FR-20, FR-23 (OQ-12) |
 | #23 | Deploy and operations | NFR-05, NFR-09, NFR-10, NFR-13 |
 | #24 | CI quality gates | NFR-01, NFR-02, NFR-21 |
+| #62 | One Point per Province, at its town | §1.3, P5, A3, FR-01, FR-05, FR-09, FR-12, NFR-04 (OQ-16) |
 
 *(No gaps in numbering: FR-01 to FR-27, NFR-01 to NFR-23, OQ-01 to OQ-51.)*
 

@@ -42,7 +42,7 @@ During hot weather, people and public health staff have no single place to see, 
 Operators keep it running.
 
 1. Twice a day, at 06:00 and 18:00 Thai time, the system collects the hourly weather forecast for 77 places, one in each Province: the main town, or for Bangkok the centre of Phra Nakhon district.
-2. It works out each Province's highest heat index of the day and gives it one of four levels: watch, warning, danger and extreme danger. Below the lowest level, the Province shows as normal. Bangkok takes its hottest district.
+2. It works out each Province's highest heat index of the day and gives it one of four levels: watch, warning, danger and extreme danger. Below the lowest level, the Province shows as normal. Bangkok takes the value of Phra Nakhon district.
 3. The page colours the map by level and shows the national average for today and the next 2 days. It also shows a 5-day trend from recorded weather, not forecasts.
 4. It lists the Provinces at danger and extreme danger, and shows the advice for each level and the number 1669.
 5. A Province with no data shows as "no data", never as safe. If no recent forecast is left, a banner at the top says so.
@@ -53,7 +53,7 @@ Operators keep it running.
 |---|---|---|
 | Quantitative | The page loads quickly on a phone. | Measured at about 235 KB compressed. Every release is blocked if it grows past set limits. |
 | Quantitative | The level shown always matches the number shown. | Checked against published reference values and the official heat index chart. |
-| Qualitative | Staff can explain every level when asked. | Each rule is fixed in writing: the formula, the daily highest value, and Bangkok's hottest district. |
+| Qualitative | Staff can explain every level when asked. | Each rule is fixed in writing: the formula, the daily highest value, and one place in each Province, Phra Nakhon district for Bangkok. |
 | Qualitative | People who use a screen reader or a keyboard get the same information. | Checked automatically to the international accessibility standard before every release. |
 | Usage and health impact | Not yet known. | Baseline not yet measured. |
 

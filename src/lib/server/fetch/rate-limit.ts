@@ -1,7 +1,7 @@
 import type { Clock } from '../clock.ts';
 
 /** TMD allows each account 60 requests a minute, range checks included. */
-export const MAX_REQUESTS_PER_MINUTE = 60;
+const MAX_REQUESTS_PER_MINUTE = 60;
 /** The minute, plus 1 s in case TMD's counter keeps whole seconds or its clock runs slower than ours. */
 const WINDOW_MS = 61 * 1000;
 

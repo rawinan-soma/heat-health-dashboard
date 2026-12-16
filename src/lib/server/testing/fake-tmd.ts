@@ -24,7 +24,7 @@ type SampleHour = { time: string; data: { tc: number; rh: number } };
 
 /** What the fake answers for one request. */
 export type FakeTmdAnswer =
-	| { kind: 'sample'; tempOffsetC?: number; humidity?: number }
+	| { kind: 'sample'; tempOffsetC?: number }
 	/** HTTP 200 with the requested hours, the last of which has "-" for tc. */
 	| { kind: 'non-numeric' }
 	/** HTTP 200 with this body, as it is when it is a string. */
@@ -133,10 +133,7 @@ export async function startFakeTmd(
 				if (answer.kind === 'non-numeric') {
 					return { time, data: { rh, tc: i === times.length - 1 ? '-' : tc } };
 				}
-				return {
-					time,
-					data: { rh: answer.humidity ?? rh, tc: tc + (answer.tempOffsetC ?? 0) }
-				};
+				return { time, data: { rh, tc: tc + (answer.tempOffsetC ?? 0) } };
 			});
 		send(200, { WeatherForecasts: [{ location: at, forecasts }] });
 	});

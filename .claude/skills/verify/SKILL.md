@@ -7,16 +7,14 @@ description: Drive the heat-health-dashboard web app the way a user does and cap
 
 The user surface is one public Thai web page (`/`) and the `/health` endpoint. Behind them, the hourly fetch job (`src/lib/server/fetch/fetch-tmd.ts`) fills SQLite from TMD. This skill runs both for real, except that TMD is the local fake in `src/lib/server/testing/fake-tmd.ts`.
 
-The twice-a-day WeatherAPI job (`src/lib/server/fetch/main.ts`) still exists until #68 removes it. The page and `/health` read nothing it writes. Its scenarios and journeys are marked "old job, until #68".
-
 Everything goes through one helper, `.claude/skills/verify/scripts/control.ts`. Run it from the repository root. Run it with no arguments to print its usage and the scenarios.
 
 ## Secrets: never a real API
 
-- The helper fetches only through `runFetchTmdEntry` (`src/lib/server/testing/fetch-tmd-entry.ts`), which starts the fake TMD on a random local port and passes `TMD_BASE_URL` and a made-up token, and for the old job through `runFetchEntry` (`fetch-entry.ts`), which does the same with the fake WeatherAPI.
-- The web server starts with a clean environment (`PATH`, `HOST`, `PORT`, `DATABASE_PATH`, `FORECAST_DAYS`, `FIXED_NOW`). It never sees a token or key, even if your shell or `.env` has one.
-- Never run `pnpm fetch:tmd` or `pnpm fetch` yourself for verification. Without `TMD_BASE_URL` or `WEATHERAPI_BASE_URL` they call the real API.
-- Never print, log or commit a TMD token or a WeatherAPI key. The evidence files hold only fake-API traffic.
+- The helper fetches only through `runFetchTmdEntry` (`src/lib/server/testing/fetch-tmd-entry.ts`), which starts the fake TMD on a random local port and passes `TMD_BASE_URL` and a made-up token.
+- The web server starts with a clean environment (`PATH`, `HOST`, `PORT`, `DATABASE_PATH`, `FORECAST_DAYS`, `FIXED_NOW`). It never sees a token, even if your shell or `.env` has one.
+- Never run `pnpm fetch:tmd` yourself for verification. Without `TMD_BASE_URL` it calls the real API.
+- Never print, log or commit a TMD token. The evidence files hold only fake-API traffic.
 
 ## Launch
 
@@ -36,8 +34,8 @@ Launch prints the run as JSON: `url`, `pid`, the clock, the scenario, the fetch 
 
 Options:
 
-- `--scenario <name>` chooses which job runs and what its fake API answers. `e2e` is the default. It is the pinned scenario of `tests/e2e/scenario.ts`: one Province per Risk Level and Narathiwat (`96`) failing with HTTP 500, so each attempt is `partial` with 76 Points. `full` gives every Point the recorded hours, so the run is `ok` with all 77 Points and every Province is `warning`, which leaves both dangerous-Province lists empty. `all-fail` makes every Point fail on every attempt. `expired` fetches 26 hours before the server's clock, so every Point has expired. `malformed` gives two Provinces a temperature that is not a number. `ten-missing` and `many-missing` fail 10 and 11 Provinces, so the slot has 67 or 66 Points: one sets the Data Time, the other does not. `chiang-mai-fails` and `evening` are later runs over `e2e` that must leave values alone (see `features/fetch-job.md`). `short-days` and `short-today` lack hours (see `features/national-cards.md`). `trend` and `trend-few` fetch on five days, so the trend has a gap (see `features/trend.md`). `empty` runs no fetch, as on a first deploy. The old job's are `old-job`, `retry`, `rate-limit`, `rate-limit-stop`, `quota`, `history-short` and `history-quota`.
-- A scenario is an entry of `scenarios` in `control.ts`: `fetch` (`tmd`, the fake TMD's answer per request for an Asia/Bangkok day, or `weatherApi` for the old job, or null for no fetch), `expectFailure` (the fetch is meant to exit 1), `fetchesAt` (the instants launch fetches at, when `--fetch-at` is not given) and `pinned` (levels, tooltip texts, national cards and trend the recipes check). The recipes check the pins of the latest fetch's scenario.
+- `--scenario <name>` chooses what the fake TMD answers. `e2e` is the default. It is the pinned scenario of `tests/e2e/scenario.ts`: one Province per Risk Level and Narathiwat (`96`) failing with HTTP 500, so each attempt is `partial` with 76 Points. `full` gives every Point the recorded hours, so the run is `ok` with all 77 Points and every Province is `warning`, which leaves both dangerous-Province lists empty. `all-fail` makes every Point fail on every attempt. `expired` fetches 26 hours before the server's clock, so every Point has expired. `malformed` gives two Provinces a temperature that is not a number. `ten-missing` and `many-missing` fail 10 and 11 Provinces, so the slot has 67 or 66 Points: one sets the Data Time, the other does not. `chiang-mai-fails` and `evening` are later runs over `e2e` that must leave values alone (see `features/fetch-job.md`). `short-days` and `short-today` lack hours (see `features/national-cards.md`). `trend` and `trend-few` fetch on five days, so the trend has a gap (see `features/trend.md`). `empty` runs no fetch, as on a first deploy.
+- A scenario is an entry of `scenarios` in `control.ts`: `fetch` (the fake TMD's answer per request for an Asia/Bangkok day, or null for no fetch), `expectFailure` (the fetch is meant to exit 1), `fetchesAt` (the instants launch fetches at, when `--fetch-at` is not given) and `pinned` (levels, tooltip texts, national cards and trend the recipes check). The recipes check the pins of the latest fetch's scenario.
 - A slot is one hour and has at most three attempts. The fetch runs on a stopped clock that its waits move forward, so attempts minutes apart take seconds.
 - `--forecast-days <n>` sets the server's `FORECAST_DAYS`, the days after today the page shows: 0, 1 or 2 (default 2, as in production). The fetch does not read it: TMD always gives its whole range.
 - `--now <iso>` stops the server's clock (`FIXED_NOW`, read by `clockFromEnv` in `src/lib/server/clock.ts`). The default is `FETCHED_NOW` from `tests/e2e/database.ts`, 2026-12-13 08:00 Asia/Bangkok. `--live-clock` runs the server on the real clock instead.
@@ -63,9 +61,9 @@ Several runs can live side by side. Each has its own port, build copy, database 
 
 ## The production Compose project
 
-`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the app image and the `dashboard-image` job's image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake TMD on the Docker bridge's gateway. It has no old job: run the old-job scenarios on a node run. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume. `image --run <id>` runs `docker compose run --rm dashboard-image`, the command the systemd unit runs after each fetch job. `stop` takes the project down with its volumes and removes both images. See `features/deploy.md`.
+`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the app image and the `dashboard-image` job's image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake TMD on the Docker bridge's gateway. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume, and checks that a copy from before the switch to TMD is refused. `image --run <id>` runs `docker compose run --rm dashboard-image`, the command the systemd unit runs after each fetch job. `stop` takes the project down with its volumes and removes both images. See `features/deploy.md`.
 
-The Compose calls get an environment built from nothing and the run's own `compose.env`, which holds only made-up values, so a real `.env`, `TMD_NWP_TOKEN` or `WEATHERAPI_KEY` in your shell never reaches a container.
+The Compose calls get an environment built from nothing and the run's own `compose.env`, which holds only made-up values, so a real `.env`, or a `TMD_NWP_TOKEN` in your shell, never reaches a container.
 
 ## Doctor
 
@@ -73,7 +71,7 @@ The Compose calls get an environment built from nothing and the run's own `compo
 ./.claude/skills/verify/scripts/control.ts doctor --run demo
 ```
 
-Read-only. It checks that the recorded pid is alive and is `node .verify/<run>/build` (so the port is ours), that `GET /` answers 200 with the right `<title>`, prints `/health` with its status, problems, Data Time and missing Provinces, compares the commit the run was built from with the worktree's commit, and prints the `hourly_fetch_run` rows with the Points of the slot and of the attempt, its start time and its error, the `point_hour` Points and hours per day, and the last fetches in `point_fetch`. Until #68 it also prints the old job's `fetch_run` rows and `history_hour` days. It exits 1 when the instance is not worth driving. A `warn` on the build line means the code changed since launch. Launch a new run to verify the change.
+Read-only. It checks that the recorded pid is alive and is `node .verify/<run>/build` (so the port is ours), that `GET /` answers 200 with the right `<title>`, prints `/health` with its status, problems, Data Time and missing Provinces, compares the commit the run was built from with the worktree's commit, and prints the `hourly_fetch_run` rows with the Points of the slot and of the attempt, its start time and its error, the `point_hour` Points and hours per day, and the last fetches in `point_fetch`. It exits 1 when the instance is not worth driving. A `warn` on the build line means the code changed since launch. Launch a new run to verify the change.
 
 ## Drive
 
@@ -111,7 +109,7 @@ Proof standards:
 - Drive the real user path: a page load, a mouse click on the map. Never call `loadDashboard` or query the database in place of looking at the page.
 - Capture the action and the state it produced: the tooltip screenshot after the click, the `fetch-<n>.log` with the `hourly_fetch_run` row that `doctor` prints.
 - Check the side effect next to what is visible. A fetch writes `hourly_fetch_run`, `point_hour` and `point_fetch` rows. `doctor` shows the runs and the hours per day.
-- The only mock is the fake API, at the production HTTP boundary. Nothing inside the app is replaced.
+- The only mock is the fake TMD, at the production HTTP boundary. Nothing inside the app is replaced.
 - Report the run id, recipe, browser and viewport with every artifact.
 
 ## Cleanup

@@ -8,7 +8,6 @@ When no Point has an unexpired forecast, so every last fetch is more than 24 hou
 - `banner-failed-fetch` shows the banner when every attempt of the only slot failed.
 - `banner-expired` shows the banner, with the Data Time, when every Point's last fetch is more than 24 hours old.
 - `banner-hidden` shows no banner while any Point has an unexpired forecast.
-- `banner-old-job` ignores what the WeatherAPI job stored (until #68).
 
 ## How to get to it (user POV)
 
@@ -24,7 +23,6 @@ Preconditions:
 - **Failed fetch.** Run `C launch --run all-fail --scenario all-fail`. The launch JSON shows the fetch exit 1. `C drive page` shows the banner, and `C drive map` tallies 77 `no-data`.
 - **Expired.** Run `C launch --run expired --scenario expired`, whose fetch runs at 06:01 the day before, 26 hours before the server's clock. The fetch succeeds, but `C drive page --run expired` shows the banner, `C drive map --run expired` tallies 77 `no-data`, and `C drive cards --run expired` has `pinned: true` and still `shown.stamp` `ข้อมูลล่าสุด: 12 ธ.ค. 2569 06:00 น.`.
 - **Hidden.** On the baseline, `C drive page --run <id>` shows `alerts: []`, with Narathiwat grey.
-- **Old job's values ignored (until #68).** Run `C launch --run old-job --scenario old-job`. The WeatherAPI job stores 77 Points, and `C doctor` shows them, but `C drive page` shows the banner, `C drive cards` has no stamp and `C drive map` tallies 77 `no-data`.
 - **Proof.** `page.png` and `page.aria.yml` in `evidence/page-<browser>-<viewport>/`. The ARIA snapshot lists the alert before the heading. `map.png` shows the grey map.
 
 ## Gotchas

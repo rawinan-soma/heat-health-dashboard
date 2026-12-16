@@ -14,7 +14,6 @@ On a phone after the dangerous-Province lists, and on a wide screen in the right
 - `trend-labels` names all eight days and shows each value, or `—`, under its day.
 - `trend-table` gives the same values and level names as a table for screen readers.
 - `trend-first-day` leaves the five past days empty on the day of the first fetch, and gains one marker a day after it.
-- `trend-tmd-only` takes no value from the WeatherAPI job's tables (until #68).
 
 ## How to get to it (user POV)
 

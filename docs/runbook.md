@@ -2,7 +2,7 @@
 
 This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, the Dashboard Image job that follows each fetch job, deploys and upgrades, the nightly backup, restoring a backup, the release checklist and the weekly check. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
 
-The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The WeatherAPI key, the tunnel token and the alert email never go into the repository, CI or a log.
+The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The WeatherAPI key, the TMD token, the tunnel token and the alert email never go into the repository, CI or a log.
 
 > ⚠️ **Not run on the real server yet.** The Compose project, the fetch job, the backup and the restore have run only on the developer's machine, against a fake WeatherAPI (the verify skill, `.claude/skills/verify/features/deploy.md`). The first install below is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
 
@@ -66,12 +66,13 @@ chmod 600 .env
 Fill in `.env`:
 
 - `WEATHERAPI_KEY`: the WeatherAPI.com key. Type it into the file on the server only. Never paste it in a chat, an issue, a commit or a command line that the shell history keeps.
+- `TMD_NWP_TOKEN`: the access token of the TMD Weather Forecast API, created on `data.tmd.go.th/nwpapi`, which shows it only once. Type it the same way. Only [the TMD smoke test](#the-tmd-smoke-test) reads it: the fetch job still reads WeatherAPI, so you may leave it empty.
 - `FORECAST_DAYS`: leave `2`. The Free plan allows 2 days after today.
 - `CLOUDFLARE_TUNNEL_TOKEN`: the token from 1.5.
 - `SITE_URL`: the dashboard's public address, `https://heat.example.org`, with no trailing slash. The Dashboard Image prints it. While it is empty, no Dashboard Image is made.
 - `DATABASE_PATH` is for development only. `compose.yaml` ignores it.
 
-`.env` holds the key and the token, so it stays mode 600. Check with `stat -c '%a %U' .env`, which must print `600 root`.
+`.env` holds the key and the tokens, so it stays mode 600. Check with `stat -c '%a %U' .env`, which must print `600 root`.
 
 Never paste the output of `docker compose config`: it prints the values from `.env`. To check the files, run `docker compose config --quiet`, which prints nothing when they are valid.
 
@@ -130,6 +131,32 @@ docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke.ts
 It prints one line for the forecast, one for the history and `smoke: ok`, and exits 0. Any other answer (`smoke: FAILED` with an HTTP error, or `WEATHERAPI_KEY is not set`) means the key or the plan is wrong. Fix it before you go on.
 
 The first real fetch comes from the timer at the next 06:00 or 18:00. A fetch started by hand outside the hour after a slot makes no attempt (see [section 3](#3-the-fetch-job)), so wait for the timer. Then check that `/health` answers 200, and that the Dashboard Image followed the fetch, as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says.
+
+#### The TMD smoke test
+
+**LXC.** With `TMD_NWP_TOKEN` in `.env`, this asks the real TMD for the hours it has and for one Point's forecast. It writes nothing and does not change where the page's data comes from:
+
+```sh
+docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke-tmd.ts
+```
+
+On a developer machine, `pnpm smoke:tmd` with `TMD_NWP_TOKEN` in the shell does the same; never run it in CI. It sends three requests at most. TMD allows 60 a minute for the whole account. It prints:
+
+- the first and last hour TMD has;
+- how many hours each request got. Today can have fewer than 24, because TMD's forecast starts part-way through the day;
+- for each day, the hour with the highest Heat Index, with its temperature and humidity;
+- `smoke: ok`, and it exits 0.
+
+Otherwise it exits 1 and says why, and never prints the token:
+
+| The output                                                         | What to do                                                                          |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `TMD_NWP_TOKEN is not set`                                         | Put the token in `.env`.                                                            |
+| `HTTP 401: the token is wrong or expired`                          | Create a new token on the TMD site and replace the old one.                         |
+| `HTTP 429: over the rate limit`                                    | Something else used the account's 60 requests. Wait a minute and run it again.      |
+| `request timed out`, `request failed` or another HTTP status       | The network or TMD has a problem. Run it again later.                               |
+| `malformed response`                                               | TMD changed its answer. The client (`src/lib/server/fetch/tmd.ts`) needs a change.  |
+| `TMD has nothing for today or the next two days`, `TMD sent no hours` | TMD has not published a current forecast. Run it again later.                    |
 
 ### 1.9 Schedule the nightly snapshot
 
@@ -295,7 +322,7 @@ systemctl start heat-health-fetch.timer heat-health-backup.timer
 
 The restore test proves that a nightly snapshot, and the backup inside it, bring the dashboard back. Run it before the first release and again after each major change. It uses a temporary LXC with a new ID, `292`, restored from the newest snapshot of `220`.
 
-The restored LXC is a copy of production, with the production tunnel token and WeatherAPI key, and its timers enabled. Start it with its network down, and turn those off before the network comes up.
+The restored LXC is a copy of production, with the production tunnel token, WeatherAPI key and TMD token, and its timers enabled. Start it with its network down, and turn those off before the network comes up.
 
 1. **host.** Restore the newest snapshot as LXC `292` with a new MAC address and its network down:
 
@@ -315,7 +342,7 @@ The restored LXC is a copy of production, with the production tunnel token and W
    docker compose down
    ```
 
-   In `.env`, empty `WEATHERAPI_KEY` and `CLOUDFLARE_TUNNEL_TOKEN`.
+   In `.env`, empty `WEATHERAPI_KEY`, `TMD_NWP_TOKEN` and `CLOUDFLARE_TUNNEL_TOKEN`.
 
 3. **LXC 292.** Restore the newest nightly backup into an empty `data` volume, as above:
 

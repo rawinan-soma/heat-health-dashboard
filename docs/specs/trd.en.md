@@ -179,7 +179,7 @@ The contract for each interface is in SRS §3.3. This section covers implementat
 |---|---|---|
 | Authentication | None in the application: the page and `/health` are public and there is no login (X3). The operator works on the host by shell, outside the application (SRS §2.3) | NFR-07 |
 | Authorization | None: no user writes anything through the application. The only inputs are the scheduled fetch and the operator's configuration | NFR-07 |
-| Secret management | The WeatherAPI key lives only in the environment of the `fetch` container on the host and in the developer's own environment for `pnpm smoke:fetch`; it is never written to the repository, CI, research samples or logs, and the client never prints request URLs that contain it (#14, #23). CI holds no key. The alert recipient lives only in UptimeRobot. How the environment file is placed on the host: the runbook (#23) | NFR-05, NFR-06 |
+| Secret management | The WeatherAPI key lives only in the environment of the `fetch` container on the host and in the developer's own environment for `pnpm smoke:fetch`; it is never written to the repository, CI, research samples or logs, and the client never prints request URLs that contain it (#14, #23). The TMD token (`TMD_NWP_TOKEN`) follows the same rule: only `pnpm smoke:tmd` reads it, and it travels only in the Authorization header (#61). CI holds no key. The alert recipient lives only in UptimeRobot. How the environment file is placed on the host: the runbook (#23) | NFR-05, NFR-06 |
 | Encryption | In transit: HTTPS between visitors and Cloudflare, the Cloudflare Tunnel to the LXC, HTTPS to WeatherAPI.com (CI2). At rest: none; the database holds only public weather data and no personal data (FR-04; SRS §5.3) | NFR-07 |
 | Exposure | Design of this document: the `web` port is not published on the LXC's public address; the tunnel is the only way in (TD-15; OQ-36) | NFR-07 |
 
@@ -237,6 +237,7 @@ NFR-16 sets no coverage percentage and leaves to the TRD the behaviours that mus
 | Security | No key in the repository or CI (NFR-05); no recipient address in the repository (NFR-06); no open port from outside (NFR-07) | Secret scan (tool: OQ-34); external port scan by hand | Per the Measures of NFR-05 to NFR-07 |
 | Operations | `docker compose config` passes; `docker compose run --rm fetch` against the fake server writes data `web` can read; the timer units name Asia/Bangkok; the backup opens with `sqlite3` while `web` writes (#23); old and new image on one database (NFR-19) | Developer machine, by hand (#23) | All pass before the first deploy |
 | Smoke | `pnpm smoke:fetch` calls the real API for one Point (#13, #14) | By hand before each release | The response has the expected shape; result in the GitHub Release |
+| TMD smoke | `pnpm smoke:tmd` calls the real TMD API for one Point (#61) | By hand | It prints the available range, sample values and Heat Index, and ends with `smoke: ok` |
 
 ## 13. Change history
 

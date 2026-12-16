@@ -1,6 +1,7 @@
 # The production Compose project, after rawinan-soma/as-dashboard. On the LXC: copy .env.example to
-# .env, fill in its production section, `chmod 600 .env` (it holds the WeatherAPI key and the tunnel
-# token), set IMAGE_TAG in it, then run `docker compose pull && docker compose up -d`.
+# .env, fill in its production section, `chmod 600 .env` (it holds the WeatherAPI key, the TMD
+# token and the tunnel token), set IMAGE_TAG in it, then run
+# `docker compose pull && docker compose up -d`.
 # Nothing is built on the server. Every step, with backup, restore and upgrade: docs/runbook.md.
 #
 # The app image serves three services:
@@ -16,8 +17,8 @@
 # nightly backups in the `backups` volume, both inside the LXC, so the vzdump snapshot holds them.
 # The Dashboard Image lives in the `images` volume, which web only reads.
 #
-# Never paste the output of `docker compose config` anywhere: it prints the WeatherAPI key and the
-# tunnel token from .env. Check the file with `docker compose config --quiet`.
+# Never paste the output of `docker compose config` anywhere: it prints the WeatherAPI key, the
+# TMD token and the tunnel token from .env. Check the file with `docker compose config --quiet`.
 name: heat-health-dashboard
 
 x-logging: &logging
@@ -72,6 +73,8 @@ services:
     environment:
       # The fetch entry stops with "WEATHERAPI_KEY is not set" while it is empty.
       WEATHERAPI_KEY: ${WEATHERAPI_KEY:-}
+      # Only the TMD smoke test reads it (docs/runbook.md); the fetch job does not.
+      TMD_NWP_TOKEN: ${TMD_NWP_TOKEN:-}
       FORECAST_DAYS: ${FORECAST_DAYS:-2}
     volumes:
       - data:/data

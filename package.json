@@ -17,7 +17,8 @@
 		"db:generate": "drizzle-kit generate",
 		"fetch": "node src/lib/server/fetch/main.ts",
 		"backfill:history": "node src/lib/server/fetch/backfill-history.ts",
-		"smoke:fetch": "node src/lib/server/fetch/smoke.ts"
+		"smoke:fetch": "node src/lib/server/fetch/smoke.ts",
+		"smoke:tmd": "node src/lib/server/fetch/smoke-tmd.ts"
 	},
 	"packageManager": "pnpm@12.8.1",
 	"engines": {

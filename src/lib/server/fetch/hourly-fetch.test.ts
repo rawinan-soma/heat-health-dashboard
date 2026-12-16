@@ -16,7 +16,7 @@ import {
 } from '../testing/fake-tmd.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
 import { jobFailed, runHourlyFetchJob, type HourlyFetchJob } from './hourly-fetch.ts';
-import { holdsLease, REQUEST_TIMEOUT_MS } from './hourly-policy.ts';
+import { holdsLease, inAttemptOrder, REQUEST_TIMEOUT_MS } from './hourly-policy.ts';
 import { createTmdApi } from './tmd.ts';
 
 const SECOND = 1000;
@@ -27,7 +27,8 @@ const bkk = (time: string, dayOffset = 0) =>
 	new Date(Date.parse(`2026-12-16T${time}+07:00`) + dayOffset * 24 * 60 * MINUTE);
 const after = (instant: Date, ms: number) => new Date(instant.getTime() + ms);
 
-const [first, second, third] = points;
+/** The Points that the first attempt of the 10:00 slot asks for first. */
+const [first, second, third] = inAttemptOrder(points, bkk('10:00:00'), 1);
 const isFor = (request: FakeTmdRequest, point: (typeof points)[number]) =>
 	request.endpoint === 'hourly' && request.at.lat === point.lat && request.at.lon === point.lon;
 const error500: FakeTmdAnswer = { kind: 'error', status: 500, message: 'boom' };
@@ -562,7 +563,12 @@ describe('a refused token', () => {
 		expect(failed).toBe(true);
 		expect(requests).toHaveLength(nth);
 		expect(attempts).toEqual([expect.objectContaining({ status, stoppedBy: 'unauthorized' })]);
-		expect([...fetches().keys()].sort()).toEqual(points.slice(0, stored).map((p) => p.dist_code));
+		expect([...fetches().keys()].sort()).toEqual(
+			[first, second]
+				.slice(0, stored)
+				.map((p) => p.dist_code)
+				.sort()
+		);
 		expect(temps(third).size).toBe(0);
 		expect(runs()).toEqual([
 			expect.objectContaining({

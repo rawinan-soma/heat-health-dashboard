@@ -7,6 +7,7 @@ import { hourlyFetchRun, pointFetch, pointHour, type FetchRunStatus } from '../d
 import {
 	ATTEMPT_DEADLINE_MS,
 	holdsLease,
+	inAttemptOrder,
 	MAX_ATTEMPTS,
 	nextAttempt,
 	retryAt,
@@ -114,7 +115,7 @@ async function runAttempt(deps: HourlyFetchDeps): Promise<AttemptResult | Refuse
 	const run = startRun(db, clock, slot);
 	if ('refused' in run) return run;
 	const has = pointsOf(db, slot);
-	const missing = points.filter((point) => !has.has(point.dist_code));
+	const missing = inAttemptOrder(points, slot, run.attempt).filter((p) => !has.has(p.dist_code));
 	const deadline = new Date(run.startedAt.getTime() + ATTEMPT_DEADLINE_MS);
 	const harvest = await fetchPoints(deps, missing, deadline);
 	const slotPoints = points.length - missing.length + harvest.fetched.length;

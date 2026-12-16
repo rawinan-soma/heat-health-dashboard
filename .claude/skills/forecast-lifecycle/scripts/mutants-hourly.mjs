@@ -1,6 +1,7 @@
 // The mutants of the hourly fetch job (#64), run by mutants.mjs. `test` names the one test that must
 // fail, so a run does not repeat the whole check.
 const check = 'src/lib/server/testing/schedules/hourly-attempts.schedules.test.ts';
+const orderCheck = 'src/lib/server/testing/schedules/hourly-order.schedules.test.ts';
 const jobTest = 'src/lib/server/fetch/hourly-fetch.test.ts';
 const limiterTest = 'src/lib/server/fetch/rate-limit.test.ts';
 const policy = 'src/lib/server/fetch/hourly-policy.ts';
@@ -200,6 +201,33 @@ export const hourlyMutants = [
 		expect: /sends a request 10 min .* after its start|under 61 s before the next slot/
 	},
 	{
+		name: 'hourly: every attempt starts with the first Point',
+		file: job,
+		find: 'inAttemptOrder(points, slot, run.attempt)',
+		replace: 'points',
+		check: orderCheck,
+		test: 'every Point that answers is fetched in any two slots',
+		expect: /AssertionError: with the 20 Points from number \d+ hanging/
+	},
+	{
+		name: 'hourly: the attempts of a slot start with the same Point',
+		file: job,
+		find: 'inAttemptOrder(points, slot, run.attempt)',
+		replace: 'inAttemptOrder(points, slot, 1)',
+		check: orderCheck,
+		test: 'when each request takes 12 s',
+		expect: /AssertionError: from slot number \d+/
+	},
+	{
+		name: 'hourly: each slot starts one Point after the slot before',
+		file: policy,
+		find: 'SLOT_STEP = 10',
+		replace: 'SLOT_STEP = 1',
+		check: orderCheck,
+		test: 'when each request takes 29 s',
+		expect: /AssertionError: from slot number \d+/
+	},
+	{
 		name: 'hourly: the rate limit is waited out past the deadline',
 		file: limiter,
 		find: 'if (freeAt >= lastStart) return null;',
@@ -211,8 +239,8 @@ export const hourlyMutants = [
 	{
 		name: 'hourly: a retry asks for every Point again',
 		file: job,
-		find: 'points.filter((point) => !has.has(point.dist_code))',
-		replace: 'points.filter(() => has.size >= 0)',
+		find: '.filter((p) => !has.has(p.dist_code))',
+		replace: '.filter(() => has.size >= 0)',
 		check,
 		test: everyStart,
 		expect: /asks again for \d+, which the slot has/

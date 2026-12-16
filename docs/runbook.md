@@ -168,7 +168,7 @@ docker compose run --rm --no-deps fetch node src/lib/server/fetch/fetch-tmd.ts
 
 On a developer machine, `pnpm fetch:tmd` does the same with `TMD_NWP_TOKEN` and `DATABASE_PATH` in the shell. A healthy fetch takes about 2.5 minutes, because TMD allows 60 requests a minute. Do not run the TMD smoke test or a second copy with another database meanwhile: together they can pass that limit.
 
-The job belongs to the slot of the current hour. It makes at most three attempts in it, each five minutes after the last one ended, and asks again only for the Points the slot lacks. It starts none after minute 48, so it always ends before the next hour. Each attempt logs `fetch: run <id> attempt <n> <ok|partial|failed>, <points> of 77 points, <points> fetched`, and each failed Point logs one line with the reason. No line holds the token.
+The job belongs to the slot of the current hour. It makes at most three attempts in it, each five minutes after the last one ended, and asks again only for the Points the slot lacks. It starts none after minute 48, so it always ends before the next hour. Each attempt starts with another Point, so when TMD is too slow for all 77, the ones left over change from hour to hour. Each attempt logs `fetch: run <id> attempt <n> <ok|partial|failed>, <points> of 77 points, <points> fetched`, and each failed Point logs one line with the reason. No line holds the token.
 
 | The output                                                    | What to do                                                                                    |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |

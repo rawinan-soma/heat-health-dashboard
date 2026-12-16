@@ -3,8 +3,8 @@ import type { TmdProblem } from './tmd.ts';
 
 /**
  * The hourly fetch job's decisions, as pure functions: what follows a request TMD did not answer,
- * whether a Scheduled Slot lets an attempt start, and when the next one comes. hourly-fetch.ts does
- * the I/O around them.
+ * whether a Scheduled Slot lets an attempt start, in which order it asks for the Points, and when
+ * the next one comes. hourly-fetch.ts does the I/O around them.
  *
  * Times from the start of an attempt, at the slowest:
  *
@@ -40,6 +40,12 @@ export const ATTEMPT_LEASE_MS = 12 * 60 * 1000;
 export const MAX_RATE_LIMIT_WAITS = 5;
 /** The wait after a 429 whose Retry-After is missing or an HTTP-date: TMD's limit counts a minute. */
 export const DEFAULT_RETRY_AFTER_MS = 60 * 1000;
+
+/**
+ * Each slot starts this many Points after the slot before, and the attempts of a slot a third of the
+ * list apart. The slowest attempt gets 10 Points, so three slots close the gaps between its attempts.
+ */
+const SLOT_STEP = 10;
 
 /** Why an attempt stopped before it had asked for every missing Point. */
 export type AttemptStop = 'unauthorized' | 'rate-limit' | 'deadline';
@@ -127,6 +133,22 @@ function isInWindow(slot: Date, at: Date): boolean {
 export function holdsLease(startedAt: Date, at: Date): boolean {
 	return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;
 }
+
+/**
+ * The order in which an attempt goes through the Points: the list from a start that moves with the
+ * slot and the attempt. An attempt that meets 20 Points that hang, or a TMD that takes 12 s for each
+ * request, reaches its deadline with Points left, and from one fixed start those would be the same
+ * ones every hour until they expire. Starting with the oldest fetch would not help: Points that
+ * always hang would stay first. hourly-order.schedules.test.ts shows how long a Point can wait.
+ */
+export function inAttemptOrder<T>(points: readonly T[], slot: Date, attempt: number): T[] {
+	const start =
+		(hoursSinceEpoch(slot) * SLOT_STEP + (attempt - 1) * Math.round(points.length / MAX_ATTEMPTS)) %
+		points.length;
+	return [...points.slice(start), ...points.slice(0, start)];
+}
+
+const hoursSinceEpoch = (slot: Date) => Math.floor(slot.getTime() / (60 * 60 * 1000));
 
 /**
  * When the job that ran `last` tries again, or null when it is done. The slot still decides at that

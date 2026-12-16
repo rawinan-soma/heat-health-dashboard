@@ -19,6 +19,7 @@ const health = 'src/lib/server/health.ts';
 const healthRoute = 'src/routes/health/+server.ts';
 const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
 const runFetchTest = 'src/lib/server/fetch/run-fetch.test.ts';
+const backfillTest = 'src/lib/server/fetch/backfill-history.test.ts';
 
 const mutants = [
 	{
@@ -256,7 +257,7 @@ const mutants = [
 		file: dashboard,
 		find: 'cached.lastHistoryRow === probe.lastHistoryRow &&',
 		replace: '',
-		check: 'src/lib/server/fetch/backfill-history.test.ts',
+		check: backfillTest,
 		expect: /FAIL .*fills every trend day on a page that was already cached/
 	},
 	{
@@ -310,9 +311,9 @@ const mutants = [
 	{
 		name: 'a Province without a reading counts as zero in the national means',
 		file: dashboard,
-		find: 'const read = hottest.filter((day): day is PointDay => day !== null);',
+		find: 'const read = days.filter((day): day is PointDay => day !== null);',
 		replace:
-			'const read = hottest.map((day) => day ?? { dailyMaxHeatIndex: 0, maxTempC: 0 });\n\tif (hottest.every((day) => day === null)) return null;',
+			'const read = days.map((day) => day ?? { dailyMaxHeatIndex: 0, maxTempC: 0 });\n\tif (days.every((day) => day === null)) return null;',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
@@ -325,10 +326,35 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"maxTempC"/
 	},
 	{
+		name: 'Bangkok shows a khet that is no longer a Point',
+		file: dashboard,
+		find: 'pointDays.get(point.dist_code) ?? null',
+		replace:
+			"(point.prov_code === '10' ? pointDays.get('1017') : undefined) ?? pointDays.get(point.dist_code) ?? null",
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"provinceHeatIndex"/
+	},
+	{
+		name: 'the set counts rows of khet that are no longer Points',
+		file: runFetch,
+		find: 'inArray(forecastHour.pointId, currentPointIds)',
+		replace: 'undefined',
+		check: runFetchTest,
+		expect: /FAIL .*counts current Points only/
+	},
+	{
+		name: 'complete history counts khet that are no longer Points',
+		file: runFetch,
+		find: 'inArray(historyHour.pointId, currentPointIds)',
+		replace: 'undefined',
+		check: backfillTest,
+		expect: /FAIL .*counts current Points only/
+	},
+	{
 		name: 'a forecast day the set lacks shows today instead of no data',
 		file: dashboard,
-		find: 'reading: nationalReading(hottest)\n',
-		replace: 'reading: nationalReading(hottest) ?? nationalReading(todayHottest)\n',
+		find: 'reading: nationalReading(days)\n',
+		replace: 'reading: nationalReading(days) ?? nationalReading(todayDays)\n',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"reading": null/
 	},

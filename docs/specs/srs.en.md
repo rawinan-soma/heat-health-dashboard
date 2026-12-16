@@ -639,7 +639,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **One or more Provinces have no Province Heat Index for the day** → they are left out of the mean, which is taken over the Provinces that have a value (#19). The glossary says "the mean of all 77"; #19 refines it for missing data (OQ-15).
+- **One or more Provinces have no Province Heat Index for the day** → they are left out of the mean, which is taken over the Provinces that have a value (#19). The glossary says the same (OQ-15).
 
 **Alternate conditions:**
 
@@ -1550,7 +1550,7 @@ As of 2026-12-14. **OQ-07 blocks the advice content; the others can be decided w
 | **OQ-12** | What are the actual colour values of the Risk Levels, grey and the navy primary colour, and who writes `DESIGN.md`? | SRS §3.1, §2.7 | unnamed | Needed for the UI and the contrast check (NFR-23). **Narrowed 2026-12-13, not closed:** #14 and ticket #22 make `DESIGN.md` with the actual colour values a deliverable of the build. | #11, #14, #22 |
 | **OQ-13** | Where is the 126-Point file (columns `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon`), and what is its source? It is not in the repository. | SRS §3.3, A6, NFR-20 | unnamed | Blocks the reference data (P7) and NFR-20. **Answered 2026-12-13: the file is on `main` at 471251c as `data/thai_mueang_and_bkk_khet_coordinates.csv` (#16; A6). The owner closes it.** | #1, #9, #10, #16 |
 | **OQ-14** | Issue #8 is still open: does `history.json` return all of yesterday at 06:00 Asia/Bangkok, and once the trial ends does the key behave as the Free plan documents (3 forecast days; what `days` > 3 returns; past-day history; errors when asking beyond the plan)? | SRS A1, A2, §3.3, FR-25 | repository owner (#8) | FR-03 works either way (#9). The answer decides whether history is usually filled at 06:00 or 18:00, and how FR-25 handles a value above the plan. **Narrowed 2026-12-13 by #9, not closed.** | #2, #8, #9 |
-| **OQ-15** | When some Provinces have no Province Heat Index for a day, is the National Heat Index the mean of the available Provinces, or is there no value? The glossary says "the mean of all 77". This affects the card, the forecast and the trend. | SRS FR-11, FR-15, FR-16, FR-17 | unnamed | Without an answer a partial set (allowed by #9) has no defined national value. **Answered 2026-12-13 by #19: Provinces with no data are not counted in the mean. Still open: whether the glossary entry is updated, and how many missing Provinces leave a trend day with no point. The owner closes or narrows it.** | glossary; #9, #19 |
+| **OQ-15** | When some Provinces have no Province Heat Index for a day, is the National Heat Index the mean of the available Provinces, or is there no value? The first glossary said "the mean of all 77". This affects the card, the forecast and the trend. | SRS FR-11, FR-15, FR-16, FR-17 | unnamed | Without an answer a partial set (allowed by #9) has no defined national value. **Answered 2026-12-13 by #19: Provinces with no data are not counted in the mean. Answered 2026-12-14 by the owner on PR #33: a trend day has a point only when at most 10 Provinces lack a value for it. The glossary (National Heat Index, Trend) states both. Nothing is still open; the owner closes it.** | glossary; #9, #19, PR #33 |
 | **OQ-16** | When some but not all of Bangkok's 50 Points have no data, is Bangkok's Province Heat Index the highest of the available Points, or "ไม่มีข้อมูล"? | SRS FR-09 | unnamed | Using available Points can understate Bangkok (#10: the highest cell changes hourly); "no data" can grey Bangkok for one failed khet. **Answered 2026-12-16 by #62: Bangkok has one Point, so this case no longer exists.** | glossary; #9, #10 |
 | **OQ-17** | What is the Thai wording of the warning bar (and of any note on Provinces with no data)? The prototype's text is not a decision. | SRS FR-22, §3.1 | unnamed | Copy only. | #9; prototype |
 | **OQ-18** | Which time is shown as "last updated" (scheduled slot, start or end of the successful attempt), and how are dates and times shown (Buddhist or Gregorian era, format) on the update line, the forecast cards and the trend axis? | SRS FR-21, §1.2 | unnamed | Copy and formatting; affects tests. | #7, #9; prototype |
@@ -1596,7 +1596,8 @@ As of 2026-12-14. **OQ-07 blocks the advice content; the others can be decided w
 - [ ] Put the mockup image or its exact advice wording in the repository (OQ-07).
 - [x] ~~Put the 126-Point file in the repository~~ **on `main` 2026-12-13** at 471251c (OQ-13, awaiting close).
 - [ ] Set the colour values and write `DESIGN.md` (OQ-12).
-- [ ] Update the glossary for OQ-15 and OQ-20.
+- [x] ~~Update the glossary for OQ-15~~ **done 2026-12-14**: National Heat Index in PR #32, Trend in PR #33 (OQ-15, awaiting close).
+- [ ] Update the glossary for OQ-20.
 - [ ] Decide the forecast days (OQ-10).
 - [ ] Measure the Bangkok weather cells again in March–May (#10; A3).
 - [x] ~~Decide the provider plan~~ **closed 2026-12-13**: Free plan, 2 forecast days, configurable (#5).

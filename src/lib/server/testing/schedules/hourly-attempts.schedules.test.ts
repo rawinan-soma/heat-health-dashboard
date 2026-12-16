@@ -1,0 +1,554 @@
+import { describe, expect, it, vi } from 'vitest';
+import { points } from '../../../reference/index.ts';
+import { openDb } from '../../db/client.ts';
+import { stepAfterProblem } from '../../fetch/hourly-policy.ts';
+import { explore, type Choose } from './explore.ts';
+import {
+	clockTime,
+	midnight,
+	minutes,
+	simulateHourly,
+	type Answer,
+	type JobSpec,
+	type Request,
+	type Run,
+	type Sim
+} from './hourly-sim.ts';
+import { HOUR, MINUTE, SECOND } from './units.ts';
+
+// Two Points keep every path short. The job treats the list as data, so its decisions do not
+// depend on how long the list is.
+vi.mock('../../../reference/index.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('../../../reference/index.ts')>();
+	return { ...real, points: real.points.slice(0, 2) };
+});
+
+/** 10:00 Asia/Bangkok on 2026-12-16. */
+const slot = Date.parse('2026-12-16T03:00:00Z');
+const ids = points.map((p) => p.dist_code);
+
+const OK: Answer = { label: 'ok', kind: 'ok' };
+const FAILED: Answer = { label: 'HTTP 500', kind: 'status', status: 500 };
+const REFUSED: Answer = { label: 'HTTP 401', kind: 'status', status: 401 };
+const HANGS: Answer = { label: 'a hang of 30 s', kind: 'timeout', takesMs: 30 * SECOND };
+const KILLED: Answer = { label: 'the job is killed', kind: 'killed' };
+const limited = (retryAfter?: string): Answer => ({
+	label: `HTTP 429 with Retry-After ${retryAfter ?? 'missing'}`,
+	kind: 'status',
+	status: 429,
+	retryAfter
+});
+
+type Scenario = Omit<Parameters<typeof simulateHourly>[0], 'db' | 'choose'>;
+
+// One database, emptied for each path: opening and migrating one takes longer than most paths.
+const db = openDb(':memory:');
+const empty = ['point_hour', 'point_fetch', 'hourly_fetch_run', 'sqlite_sequence'].map((table) =>
+	db.$client.prepare(`DELETE FROM ${table}`)
+);
+
+async function run(choose: Choose, scenario: Scenario): Promise<Sim> {
+	for (const statement of empty) statement.run();
+	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+	try {
+		const sim = await simulateHourly({ ...scenario, db, choose });
+		checkRules(sim, scenario);
+		return sim;
+	} finally {
+		log.mockRestore();
+	}
+}
+
+const ms = (instant: Date) => instant.getTime();
+const is = (status: number) => (request: Request) =>
+	request.answer.kind === 'status' && request.answer.status === status;
+
+/** The requests an attempt made: its job's, from its start to the job's next attempt. */
+function requestsOf(sim: Sim, run: Run): Request[] {
+	const next = sim.runs.find((other) => other.job === run.job && other.id > run.id);
+	return sim.requests.filter(
+		(r) =>
+			r.job === run.job && r.sentAt >= ms(run.startedAt) && (!next || r.sentAt < ms(next.startedAt))
+	);
+}
+
+/** The Points whose every request got hours, with those hours and when the last one came. */
+function wholePoints(requests: Request[]) {
+	const whole = new Map<string, { temps: Map<number, number>; at: number }>();
+	for (const id of ids) {
+		const asked = requests.filter((r) => r.asks?.pointId === id && !is(429)(r));
+		const days = asked.reduce((sum, r) => sum + r.asks!.hours / 24, 0);
+		const temps = new Map(asked.flatMap((r) => [...r.sent]));
+		if (days === 3 && asked.every((r) => r.answer.kind === 'ok') && temps.size > 0) {
+			whole.set(id, { temps, at: asked.at(-1)!.endedAt! });
+		}
+	}
+	return whole;
+}
+
+/** Every rule on attempts and on what they store, whatever jobs ran in whatever slots. */
+function checkRules(sim: Sim, { jobs }: Scenario) {
+	const { runs, requests } = sim;
+	const slots = new Map<number, Run[]>();
+	for (const run of runs) {
+		const key = ms(run.scheduledSlot);
+		slots.set(key, [...(slots.get(key) ?? []), run]);
+	}
+
+	const stored = new Map<string, number>();
+	const fetches = new Map<string, { slot: number; at: number }>();
+	const slotPoints = new Map<number, Set<string>>();
+	for (const run of [...runs].sort(
+		(a, b) => ms(a.finishedAt ?? a.startedAt) - ms(b.finishedAt ?? b.startedAt)
+	)) {
+		const key = ms(run.scheduledSlot);
+		const had = slotPoints.get(key) ?? new Set<string>();
+		const asked = requestsOf(sim, run);
+		const name = `attempt ${run.attempt} of the slot of ${clockTime(key)}`;
+		for (const { asks } of asked) {
+			assert(
+				!asks || !had.has(asks.pointId),
+				`${name} asks again for ${asks?.pointId}, which the slot has`
+			);
+		}
+		const killed = asked.some((r) => r.answer.kind === 'killed');
+		assert(killed === (run.status === null), `${name} has the status ${run.status}`);
+		if (killed) continue;
+
+		const whole = wholePoints(asked);
+		for (const [id, { temps, at }] of whole) {
+			had.add(id);
+			fetches.set(id, { slot: key, at });
+			for (const [seconds, temp] of temps) stored.set(`${id} ${seconds}`, temp);
+		}
+		slotPoints.set(key, new Set(had));
+		const after = sim.stored.find((s) => s.run === run.id)!.temps;
+		assert(
+			sameMap(after, stored),
+			`${name} leaves other values than the latest fetch of each hour`
+		);
+		const status = had.size === ids.length ? 'ok' : had.size === 0 ? 'failed' : 'partial';
+		assert(run.status === status, `${name} is ${run.status} with ${had.size} of 2 Points`);
+		assert(
+			run.slotPoints === had.size,
+			`${name} records ${run.slotPoints} Points, not ${had.size}`
+		);
+		assert(
+			run.fetchedPoints === whole.size,
+			`${name} records ${run.fetchedPoints} fetched, not ${whole.size}`
+		);
+		checkAnswers(sim, run, asked, had, name);
+	}
+	for (const id of ids) {
+		const row = sim.fetches.get(id);
+		const expected = fetches.get(id);
+		assert(
+			(row && ms(row.fetchedAt)) === expected?.at &&
+				(row && ms(row.scheduledSlot)) === expected?.slot,
+			`${id} was last fetched at ${row && clockTime(ms(row.fetchedAt))}, not ${expected && clockTime(expected.at)}`
+		);
+	}
+
+	for (const [key, attempts] of slots) checkSlot(key, attempts);
+	for (const job of jobs) checkJob(sim, job);
+	for (const a of requests) {
+		for (const b of requests) {
+			if (a.job === b.job || a.sentAt > b.sentAt) continue;
+			const gap = b.sentAt - (a.endedAt ?? a.sentAt);
+			assert(gap >= 61 * SECOND, `${a.job} and ${b.job} send requests ${gap} ms apart, under 61 s`);
+		}
+	}
+}
+
+/** What an attempt does with TMD's answers: 401 and 429 stop it, 500 fails one Point. */
+function checkAnswers(sim: Sim, run: Run, asked: Request[], had: Set<string>, name: string) {
+	const deadline = ms(run.startedAt) + 10 * MINUTE;
+	assert(asked.length > 0, `${name} asks nothing`);
+	for (const { sentAt } of asked) {
+		assert(
+			sentAt < deadline,
+			`${name} sends a request ${minutes(sentAt - ms(run.startedAt))} after its start`
+		);
+	}
+	const refused = asked.some(is(401));
+
+	let waits = 0;
+	let gaveUp = false;
+	asked.forEach((request, i) => {
+		if (!is(429)(request) || request.answer.kind !== 'status') return;
+		const { retryAfter } = request.answer;
+		const wait = retryAfter === undefined ? MINUTE : Number(retryAfter) * SECOND;
+		const next = asked[i + 1];
+		if (next) {
+			waits++;
+			assert(
+				next.sentAt - request.endedAt! === wait,
+				`${name} asks again ${next.sentAt - request.endedAt!} ms after a 429 that means ${wait} ms`
+			);
+			assert(
+				next.asks?.pointId === request.asks?.pointId && next.asks?.date === request.asks?.date,
+				`${name} moves on after a 429 instead of asking again`
+			);
+		} else {
+			gaveUp = true;
+			assert(
+				waits === 5 || request.endedAt! + wait >= deadline,
+				`${name} gives up on a 429 after ${waits} waits, though it may wait ${wait} ms`
+			);
+		}
+	});
+	assert(waits <= 5, `${name} waits on 429 ${waits} times, more than 5`);
+
+	const range = asked.filter((r) => r.asks === null).at(-1);
+	const overtime = ms(run.finishedAt!) >= deadline;
+	if (!refused && !gaveUp && !overtime && range?.answer.kind === 'ok') {
+		const skipped = ids.filter((id) => !had.has(id) && !asked.some((r) => r.asks?.pointId === id));
+		assert(skipped.length === 0, `${name} never asks for ${skipped}`);
+	}
+	const { error } = run;
+	assert(
+		!refused || (error?.includes('HTTP 401') ?? false),
+		`${name} does not record its HTTP 401 but ${error}`
+	);
+	assert(
+		(error === null) === (had.size === ids.length),
+		`${name} with ${had.size} of 2 Points records the error ${error}`
+	);
+}
+
+/** The slot's own rules: how many attempts, when each starts, and when the slowest ends. */
+function checkSlot(slot: number, attempts: Run[]) {
+	const name = (run: Run) => `attempt ${run.attempt} of the slot of ${clockTime(slot)}`;
+	assert(
+		attempts.length <= 3,
+		`the slot of ${clockTime(slot)} has ${attempts.length} attempts, more than 3`
+	);
+	attempts.forEach((run, i) => {
+		assert(run.attempt === i + 1, `attempt ${i + 1} is recorded as attempt ${run.attempt}`);
+		const since = ms(run.startedAt) - slot;
+		assert(
+			since >= 0 && since <= 48 * MINUTE,
+			`${name(run)} starts ${minutes(since)} after its slot`
+		);
+		const end = run.finishedAt && ms(run.finishedAt);
+		assert(
+			end === null || end <= slot + HOUR - 61 * SECOND,
+			`${name(run)} ends at ${end && clockTime(end)}, under 61 s before the next slot`
+		);
+		for (const earlier of attempts.slice(0, i)) {
+			assert(earlier.status !== 'ok', `${name(run)} starts though the slot has every Point`);
+			const gap = ms(run.startedAt) - ms(earlier.finishedAt ?? earlier.startedAt);
+			if (earlier.finishedAt) {
+				assert(
+					gap >= 5 * MINUTE,
+					`${name(run)} starts ${minutes(gap)} after attempt ${earlier.attempt} ended`
+				);
+			} else {
+				assert(
+					gap >= 12 * MINUTE,
+					`${name(run)} starts ${minutes(gap)} after attempt ${earlier.attempt}, which holds the slot`
+				);
+			}
+		}
+	});
+}
+
+/** Why a job ends or makes no attempt, and its exit code. */
+function checkJob(sim: Sim, { name, startsAt }: JobSpec) {
+	const result = sim.results.get(name);
+	const own = sim.runs.filter((run) => run.job === name);
+	if (!result) {
+		assert(own.at(-1)?.status === null, `${name} never returned`);
+		return;
+	}
+	const at = own.at(-1)?.finishedAt ? ms(own.at(-1)!.finishedAt!) + 5 * MINUTE : startsAt;
+	const jobSlot = startsAt - (startsAt % HOUR);
+	const before = sim.runs.filter(
+		(run) =>
+			ms(run.scheduledSlot) === jobSlot &&
+			ms(run.startedAt) <= at &&
+			!(own.length === 0 && run.job === name)
+	);
+	const asked = sim.requests.filter((r) => r.job === name);
+	const refusal = asked.findIndex(is(401));
+	const unauthorized = refusal !== -1;
+	assert(!unauthorized || refusal === asked.length - 1, `${name} asks again after HTTP 401`);
+	const reason =
+		unauthorized ||
+		before.some((run) => run.status === 'ok') ||
+		before.length >= 3 ||
+		at - jobSlot > 48 * MINUTE ||
+		before.some(
+			(run) =>
+				run.job !== name &&
+				(run.finishedAt
+					? at - ms(run.finishedAt) < 5 * MINUTE
+					: at - ms(run.startedAt) < 12 * MINUTE)
+		);
+	assert(reason, `${name} stops at ${clockTime(at)} though its slot could have another attempt`);
+	const failed = unauthorized || (own.at(-1)?.status === 'failed' && result.refused === null);
+	assert(
+		result.failed === failed,
+		`${name} exits ${Number(result.failed)} after ${own.at(-1)?.status ?? 'no attempt'}`
+	);
+}
+
+function assert(ok: boolean, message: string): asserts ok {
+	if (!ok) throw new Error(message);
+}
+
+const sameMap = <K, V>(a: Map<K, V>, b: Map<K, V>) =>
+	a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
+
+const pick = <T>(choose: Choose, options: readonly T[], label: (option: T) => string): T =>
+	options[choose(options.map(label))];
+
+describe('the hourly attempts of one job', () => {
+	it('keep every rule at every start, whatever each request answers', async () => {
+		// From minute 38 the third attempt falls on minute 48 exactly; 1 ms later it is too late.
+		const offsets = [0, 38 * MINUTE, 38 * MINUTE + 1, 48 * MINUTE, 48 * MINUTE + 1, HOUR - 1];
+		const attempts = new Set<string>();
+		const { runs } = await explore(async (choose) => {
+			const offset = pick(choose, offsets, (o) => `the job starts ${minutes(o)} after the slot`);
+			const sim = await run(choose, {
+				jobs: [{ name: 'job', startsAt: slot + offset }],
+				answers: () => [OK, FAILED]
+			});
+			attempts.add(`${minutes(offset)}: ${sim.runs.length}`);
+		});
+		console.info(`hourly, one job: ${runs} paths`);
+		expect([...attempts].sort()).toEqual(
+			[
+				'0 min 0 s: 1',
+				'0 min 0 s: 2',
+				'0 min 0 s: 3',
+				'38 min 0 s: 1',
+				'38 min 0 s: 2',
+				'38 min 0 s: 3',
+				'38 min 0.001 s: 1',
+				'38 min 0.001 s: 2',
+				'48 min 0 s: 1',
+				'48 min 0.001 s: 0',
+				'59 min 59.999 s: 0'
+			].sort()
+		);
+	}, 120_000);
+
+	it('keep every rule for every kind of answer in the first attempt', async () => {
+		const { runs } = await explore(async (choose) => {
+			await run(choose, {
+				jobs: [{ name: 'job', startsAt: slot }],
+				answers: ({ sentAt }, before) => {
+					if (before.some((r) => r.sentAt >= slot && sentAt - r.endedAt! >= 5 * MINUTE)) {
+						return [OK, FAILED];
+					}
+					const waited = before.some(is(429));
+					return [OK, FAILED, REFUSED, ...(waited ? [] : [limited(), limited('600')])];
+				}
+			});
+		});
+		console.info(`hourly, every kind of answer: ${runs} paths`);
+		expect(runs).toBeGreaterThan(1000);
+	}, 120_000);
+
+	it('end 61 s before the next slot from minute 48, however slow TMD is', async () => {
+		let slowest = 0;
+		const { runs } = await explore(async (choose) => {
+			const sim = await run(choose, {
+				jobs: [
+					{ name: 'late job', startsAt: slot + 48 * MINUTE },
+					{ name: 'next timer job', startsAt: slot + HOUR }
+				],
+				answers: ({ job, sentAt }) => {
+					if (job === 'next timer job') return [OK];
+					const left = slot + 58 * MINUTE - sentAt;
+					// The longest wait it may still take, which puts its next request 1 ms before the deadline.
+					const longest = String(Math.ceil(left / SECOND) - 1);
+					return [OK, HANGS, limited(longest)];
+				}
+			});
+			const [late, next] = sim.runs;
+			slowest = Math.max(slowest, ms(late.finishedAt!));
+			assert(next.status === 'ok', `the next slot ends ${next.status}`);
+		});
+		console.info(
+			`hourly, slow from minute 48: ${runs} paths, the slowest ends ${clockTime(slowest)}`
+		);
+		expect(runs).toBeGreaterThan(100);
+		expect(slowest).toBeGreaterThanOrEqual(slot + 58 * MINUTE + 29 * SECOND);
+	}, 120_000);
+});
+
+/** What a whole attempt gets: one choice at its range check, for scenarios with more than one job. */
+const PLANS = ['every Point', 'one Point', 'nothing'] as const;
+function planned(choose: Choose, takesMs: number) {
+	const plans = new Map<string, (typeof PLANS)[number]>();
+	return ({ job, asks, sentAt }: Pick<Request, 'job' | 'asks' | 'sentAt'>): Answer[] => {
+		if (asks === null) {
+			plans.set(
+				job,
+				pick(choose, PLANS, (p) => `${job} at ${clockTime(sentAt)} gets ${p}`)
+			);
+		}
+		const plan = plans.get(job)!;
+		const fails = plan === 'nothing' || (plan === 'one Point' && asks?.pointId === ids[1]);
+		return [{ ...(fails ? FAILED : OK), takesMs }];
+	};
+}
+
+describe('several hourly jobs', () => {
+	// A whole attempt takes 50 s here, so the timer's first retry comes due 5 min 50 s after the slot.
+	const offsets = [
+		0,
+		25 * SECOND,
+		50 * SECOND,
+		5 * MINUTE + 50 * SECOND - 1,
+		5 * MINUTE + 50 * SECOND,
+		6 * MINUTE,
+		12 * MINUTE,
+		47 * MINUTE
+	];
+
+	it('keep every rule when a manual run meets the timer job and the next slot follows', async () => {
+		const refusals = new Set<string>();
+		const { runs } = await explore(async (choose) => {
+			const offset = pick(
+				choose,
+				offsets,
+				(o) => `a manual job starts ${minutes(o)} after the slot`
+			);
+			const plan = planned(choose, 10 * SECOND);
+			const sim = await run(choose, {
+				jobs: [
+					{ name: 'timer job', startsAt: slot },
+					{ name: 'manual job', startsAt: slot + offset },
+					{ name: 'next timer job', startsAt: slot + HOUR }
+				],
+				answers: (request) => (request.job === 'next timer job' ? [OK] : plan(request))
+			});
+			for (const { refused } of sim.results.values()) if (refused) refusals.add(refused.refused);
+			assert(sim.runs.at(-1)?.job === 'next timer job', 'the next slot has no attempt');
+		});
+		console.info(`hourly, a manual run meets the timer job: ${runs} paths`);
+		expect(runs).toBeGreaterThan(100);
+		expect([...refusals].sort()).toEqual(['busy', 'complete', 'no-attempt-left', 'too-soon']);
+	}, 120_000);
+
+	it('keep every rule when a job is killed in any request, and the next slot is free', async () => {
+		const retries = [12 * MINUTE - 1, 12 * MINUTE, 20 * MINUTE];
+		let turnedAway = 0;
+		const { runs } = await explore(async (choose) => {
+			const startsAt =
+				slot + pick(choose, [0, 36, 48], (m) => `the job starts at minute ${m}`) * MINUTE;
+			const later = pick(choose, retries, (o) => `a manual job starts ${minutes(o)} later`);
+			const deadly = pick(choose, [1, 2, 3, 4, 5], (n) => `request ${n} of the job is its last`);
+			const plan = planned(choose, 10 * SECOND);
+			const sim = await run(choose, {
+				jobs: [
+					{ name: 'job', startsAt },
+					{ name: 'manual job', startsAt: startsAt + later },
+					{ name: 'next timer job', startsAt: slot + HOUR }
+				],
+				answers: (request, before) => {
+					if (request.job === 'next timer job') return [OK];
+					if (request.job === 'manual job') return plan(request);
+					return before.filter((r) => r.job === 'job').length + 1 === deadly ? [KILLED] : [OK];
+				}
+			});
+			const refused = sim.results.get('manual job')?.refused?.refused;
+			if (startsAt + later < slot + 48 * MINUTE) {
+				assert(
+					(refused === 'busy') === later < 12 * MINUTE,
+					`the manual job is refused: ${refused}`
+				);
+				if (refused === 'busy') turnedAway++;
+			}
+			const next = sim.runs.find((r) => ms(r.scheduledSlot) === slot + HOUR);
+			assert(
+				next !== undefined && ms(next.startedAt) === slot + HOUR && next.status !== null,
+				'the next slot does not start on time'
+			);
+		});
+		console.info(`hourly, a killed job: ${runs} paths, ${turnedAway} with a job turned away`);
+		expect(turnedAway).toBeGreaterThan(0);
+	}, 120_000);
+});
+
+describe('the Current Forecast over several slots', () => {
+	// 12:00 and 19:00 of one day, 00:00 and 13:00 of the next. checkRules compares what is stored
+	// after each attempt with the latest whole fetch of each Point and hour.
+	const starts = [2 * HOUR, 9 * HOUR, 14 * HOUR, 27 * HOUR].map((offset) => slot + offset);
+
+	it('holds the latest fetch of each hour, and past days stay as they were', async () => {
+		const OUTCOMES = ['is fetched', 'fails its first request', 'fails its second request'] as const;
+		let pastDayKept = 0;
+		const { runs } = await explore(async (choose) => {
+			const ranges = new Map<number, number>();
+			const outcomes = new Map<number, (typeof OUTCOMES)[number]>();
+			const slotOf = (at: number) => at - (at % HOUR);
+			const sim = await run(choose, {
+				jobs: starts.map((startsAt) => ({ name: `job of ${clockTime(startsAt)}`, startsAt })),
+				rangeStart: (at) => ranges.get(slotOf(at))!,
+				answers: ({ asks, sentAt }) => {
+					const key = slotOf(sentAt);
+					if (asks === null && !ranges.has(key)) {
+						const from = pick(
+							choose,
+							[midnight(key) + 8 * HOUR, key],
+							(first) => `TMD starts at ${clockTime(first)} in the slot of ${clockTime(key)}`
+						);
+						ranges.set(key, from);
+						outcomes.set(
+							key,
+							pick(choose, OUTCOMES, (o) => `${ids[0]} ${o}`)
+						);
+					}
+					if (asks?.pointId !== ids[0]) return [OK];
+					const failing = asks.hours === 48 ? OUTCOMES[1] : OUTCOMES[2];
+					return [outcomes.get(key) === failing ? FAILED : OK];
+				}
+			});
+			const firstDay = (temps: Map<string, number>) =>
+				new Map(
+					[...temps].filter(([key]) => Number(key.split(' ')[1]) * SECOND < midnight(starts[2]))
+				);
+			const lastOfDay = sim.stored.findLast(
+				(s) => ms(sim.runs[s.run - 1].startedAt) < midnight(starts[2])
+			)!;
+			const past = firstDay(lastOfDay.temps);
+			assert(
+				sameMap(firstDay(sim.stored.at(-1)!.temps), past),
+				'a later day changed the History of the first'
+			);
+			if (past.size > 0) pastDayKept++;
+		});
+		console.info(`hourly, four slots: ${runs} paths, ${pastDayKept} with a past day`);
+		expect(runs).toBe(6 ** 4);
+		expect(pastDayKept).toBeGreaterThan(0);
+	}, 120_000);
+});
+
+describe('the step after an HTTP 429', () => {
+	it('waits or stops by the rule at every bound', () => {
+		const deadline = slot + 10 * MINUTE;
+		let checked = 0;
+		for (const retryAfterMs of [null, 0, 1000, 60_000, 599_000, 600_000]) {
+			for (const left of [0, 1, 1001, 59_999, 60_000, 60_001, 600_000]) {
+				for (let waits = 0; waits <= 7; waits++) {
+					const wait = retryAfterMs ?? MINUTE;
+					const step = stepAfterProblem(
+						{ kind: 'rate-limited', retryAfterMs, message: '' },
+						{ waits, at: new Date(deadline - left), deadline: new Date(deadline) }
+					);
+					expect(step, `Retry-After ${retryAfterMs}, ${left} ms left, ${waits} waits`).toEqual(
+						waits < 5 && wait < left
+							? { kind: 'wait-and-ask-again', ms: wait }
+							: { kind: 'give-up', stop: 'rate-limit' }
+					);
+					checked++;
+				}
+			}
+		}
+		expect(checked).toBe(6 * 7 * 8);
+	});
+});

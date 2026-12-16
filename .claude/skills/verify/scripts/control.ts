@@ -1372,7 +1372,9 @@ console.log(rows);`;
  * 6 s, and the backup runs 1.5 s into it. The copy must pass integrity_check and hold some of the
  * rows but not all. Then restore must refuse while web runs, while a fetch runs (one whose fake TMD
  * never answers, as a timer job mid-attempt) and while the data volume holds a database, and
- * restore into an emptied volume, after which web serves the restored Fetch Runs.
+ * restore into an emptied volume, after which web serves the restored Fetch Runs. Before that, the
+ * emptied volume gets a database as the version before the switch to TMD made it: backup must copy
+ * it, and restore must refuse that copy and leave the volume empty.
  */
 async function backup(args: string[]) {
 	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
@@ -1458,6 +1460,19 @@ async function backup(args: string[]) {
 	const volume = `${run.compose.project}_data`;
 	const removed = spawnSync('docker', ['volume', 'rm', volume], { encoding: 'utf8' });
 	if (removed.status !== 0) fail(`docker volume rm ${volume} failed: ${removed.stderr}`);
+	// The migrations of the version before the switch, from the image itself.
+	const inBackup = (shell: string) =>
+		composeOrFail(run, ['run', '--rm', '--no-deps', '-T', 'backup', 'sh', '-euc', shell]);
+	inBackup(
+		'cat drizzle/0000_init.sql drizzle/0001_fetch_run_fetched_points.sql | sqlite3 "$DATABASE_PATH"'
+	);
+	const madeBeforeSwitch = script('backup.sh');
+	const beforeSwitch = /^backup: (\S+)$/m.exec(madeBeforeSwitch.output)?.[1];
+	if (!beforeSwitch) fail(`ops/backup.sh named no file:\n${madeBeforeSwitch.output}`);
+	inBackup('rm "$DATABASE_PATH"');
+	const fromBeforeSwitch = script('restore.sh', beforeSwitch);
+	const leftEmpty = inBackup('ls -A /data') === '';
+
 	const restored = script('restore.sh', name);
 	composeOrFail(run, ['up', '-d', '--wait', 'web']);
 	const health = await fetch(`${run.url}/health`);
@@ -1481,7 +1496,15 @@ async function backup(args: string[]) {
 		'restore refuses while a fetch runs, with exit 3':
 			whileFetching.exit === 3 && whileFetching.output.includes('a fetch is running'),
 		'restore refuses over a database, with exit 3': overData.exit === 3,
+		'backup.sh copies a database from before the switch':
+			madeBeforeSwitch.exit === 0 && madeBeforeSwitch.output.includes('from before the switch'),
+		'restore refuses that copy, with exit 3':
+			fromBeforeSwitch.exit === 3 && fromBeforeSwitch.output.includes('from before the switch'),
+		'the refused restore leaves the volume empty': leftEmpty,
 		'restore into an empty volume exits 0': restored.exit === 0,
+		'restore counts every Fetch Run': restored.output.includes(
+			`restored: ${fetchRuns} fetch runs, `
+		),
 		'web serves the restored Fetch Runs': after.fetchRuns === fetchRuns,
 		'web reads the copy as it was': after.rowsWritten === copy.rowsWritten,
 		'web turns WAL back on': after.journalMode === 'wal'
@@ -1492,10 +1515,10 @@ async function backup(args: string[]) {
 		run: run.id,
 		ok,
 		checks,
-		backup: { name, output: made.output },
+		backup: { name, output: made.output, beforeSwitch: madeBeforeSwitch.output },
 		rowsWritten,
 		copy,
-		restore: { whileRunning, whileFetching, overData, restored },
+		restore: { whileRunning, whileFetching, overData, fromBeforeSwitch, restored },
 		after,
 		out
 	};

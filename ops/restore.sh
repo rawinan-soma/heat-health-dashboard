@@ -4,7 +4,9 @@
 # heat-health-20261214T190000Z.db), into this folder's Compose project. The `data` volume must hold
 # no database: stop the timers and remove the volume first (docs/runbook.md, Restore). It refuses,
 # with exit code 3, while web or a fetch runs, and when the volume already holds a database, so it
-# cannot overwrite live data or race a fetch that would create one.
+# cannot overwrite live data or race a fetch that would create one. It also refuses a copy made
+# before the switch to TMD: it holds nothing this version can show, and web would delete what it
+# holds. The old version's own ops/restore.sh restores it (docs/runbook.md, section 8.3).
 # It checks the copy with `PRAGMA integrity_check` before it writes anything, then stops there;
 # start web with `docker compose up -d`. web finds every migration of the copy already applied and
 # applies any newer one.
@@ -32,8 +34,12 @@ docker compose run --rm --no-deps -T backup sh -eu -c '
 	fi
 	check=$(sqlite3 -readonly "$from" "PRAGMA integrity_check")
 	[ "$check" = ok ] || { echo "integrity_check of $from: $check" >&2; exit 1; }
+	if [ "$(sqlite3 -readonly "$from" "SELECT count(*) FROM sqlite_master WHERE name = '\''hourly_fetch_run'\''")" = 0 ]; then
+		echo "refused: $1 is from before the switch to TMD, and this version would delete all it holds; to go back to the old version, see docs/runbook.md, section 8.3" >&2
+		exit 3
+	fi
 	cp "$from" "$to.partial"
 	mv "$to.partial" "$to"
-	sqlite3 -readonly "$to" "SELECT '\''restored: '\'' || (SELECT count(*) FROM fetch_run) || '\'' fetch runs, '\'' || (SELECT count(*) FROM history_hour) || '\'' history hours'\''"
+	sqlite3 -readonly "$to" "SELECT '\''restored: '\'' || (SELECT count(*) FROM hourly_fetch_run) || '\'' fetch runs, '\'' || (SELECT count(*) FROM point_hour) || '\'' point hours'\''"
 ' sh "$name"
 echo "now start web: docker compose up -d"

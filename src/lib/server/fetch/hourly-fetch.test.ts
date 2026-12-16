@@ -180,15 +180,24 @@ describe('the Current Forecast', () => {
 		expect(temps().get('2026-12-16 14')).toBeCloseTo(before.get('2026-12-16 14')! + offset, 5);
 	});
 
-	it('keeps every hour of a past day for good, as History', async () => {
-		await fetchAt(bkk('10:00:00'));
-		const day = [...temps()].filter(([hour]) => hour.startsWith('2026-12-16'));
-		expect(day).toHaveLength(16);
-		for (const dayOffset of [1, 2, 40]) {
-			await fetchAt(bkk('00:00:00', dayOffset), { respond: warmer(5) });
-			expect([...temps()].filter(([hour]) => hour.startsWith('2026-12-16'))).toEqual(day);
+	it.each([
+		['08', 16],
+		['21', 3]
+	])(
+		'keeps every hour of a past day for good, as History: from %s:00 it has only %i of 24',
+		async (hour, count) => {
+			const pastDay = () =>
+				points.map((point) => [...temps(point)].filter(([key]) => key.startsWith('2026-12-16')));
+			await fetchAt(bkk(`${hour}:00:00`), { range: from(hour) });
+			await fetchAt(bkk('22:00:00'), { range: from('22'), respond: warmer(1) });
+			const day = pastDay();
+			expect(day.map((hours) => hours.length)).toEqual(points.map(() => count));
+			for (const dayOffset of [1, 2, 40]) {
+				await fetchAt(bkk('00:00:00', dayOffset), { respond: warmer(5) });
+				expect(pastDay()).toEqual(day);
+			}
 		}
-	});
+	);
 
 	it('rejects an answer with an hour of a day it did not ask for, such as a past day', async () => {
 		await fetchAt(bkk('10:00:00'));

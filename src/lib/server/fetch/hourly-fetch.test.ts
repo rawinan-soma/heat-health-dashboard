@@ -573,6 +573,31 @@ describe('a refused token', () => {
 		]);
 	});
 
+	it('in a retry keeps the Points of both attempts, records why and makes no third', async () => {
+		const failing = [first, third];
+		let retried = 0;
+		const { failed, requests, attempts } = await fetchAt(bkk('10:00:00'), {
+			respond: (request) => {
+				if (request.receivedAt < bkk('10:05:00')) {
+					return failing.some((point) => isFor(request, point)) ? error500 : sample;
+				}
+				return ++retried > 3 ? { kind: 'error', status: 401, message: 'no' } : sample;
+			}
+		});
+		expect(failed).toBe(true);
+		expect(attempts).toEqual([
+			expect.objectContaining({ attempt: 1, status: 'partial', fetchedPoints: 75 }),
+			expect.objectContaining({ attempt: 2, fetchedPoints: 1, stoppedBy: 'unauthorized' })
+		]);
+		expect(requests.filter((r) => r.receivedAt >= bkk('10:05:00'))).toHaveLength(1 + 2 + 1);
+		expect(fetches().size).toBe(76);
+		expect(temps(second).size).toBe(16 + 24 + 24);
+		expect(failing.map((point) => temps(point).size).sort()).toEqual([0, 16 + 24 + 24]);
+		expect(runs()).toHaveLength(2);
+		expect(runs()[1]).toMatchObject({ status: 'partial', slotPoints: 76 });
+		expect(runs()[1].error).toMatch(/^stopped by unauthorized; .*HTTP 401/);
+	});
+
 	it('leaves the other attempts to a manual run with a new token', async () => {
 		await fetchAt(bkk('10:00:00'), { token: 'expired' });
 		const { failed } = await fetchAt(bkk('10:20:00'));

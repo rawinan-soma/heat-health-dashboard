@@ -349,13 +349,13 @@ describe('the hourly attempts of one job', () => {
 		);
 	}, 120_000);
 
-	it('keep every rule for every kind of answer in the first attempt', async () => {
+	it('keep every rule for every kind of answer in the first attempt, and for HTTP 401 in a retry', async () => {
 		const { runs } = await explore(async (choose) => {
 			await run(choose, {
 				jobs: [{ name: 'job', startsAt: slot }],
 				answers: ({ sentAt }, before) => {
 					if (before.some((r) => r.sentAt >= slot && sentAt - r.endedAt! >= 5 * MINUTE)) {
-						return [OK, FAILED];
+						return [OK, FAILED, REFUSED];
 					}
 					const waited = before.some(is(429));
 					return [OK, FAILED, REFUSED, ...(waited ? [] : [limited(), limited('600')])];

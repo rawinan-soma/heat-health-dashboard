@@ -152,7 +152,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Coverage record
 
-Last confirmed against the code at commit `ef5fd040e8b4543c104400a2e24db7004c1a1902` (#62 and #63 together: current Points alone choose and date a set, and a Point's day counts only with every hour from 10:00 to 18:00, all 68 mutants killed in one run). The hourly TMD fetch (#64) was last confirmed at `c5a807620e6e319a4fdcb9a1130a82f0523c37ea`, before #63 was merged in. When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+Last confirmed against the code at commit `f2d379ccec2fd8b2e30eb78a83d247742c7c17b2` (#62, #63 and the hourly TMD fetch of #64 together, all 109 mutants killed in one run). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
 
 | Code                                           | Functions                                                                                                                                                                                                                                                   | Checks                                   |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |

@@ -123,7 +123,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 | **User class** | System operator |
 | **References** | US-19 · FR-01, FR-16, FR-25 |
 | **Starting point** | The operator can change the application's configuration on the host (FR-25). How the setting is stored and named: OQ-30. |
-| **Result on success** | The next slot fetches the new number of days and SC-01 shows one forecast card per day. |
+| **Result on success** | After a restart, SC-01 shows one forecast card per day, 0 to 2. A number above 2 stops the web server at start (#65). |
 
 ![FL-07 flow](diagrams/flow-set-forecast-days.png)
 
@@ -153,6 +153,8 @@ The display category of a Province on the map (one of the four Risk Levels, "ป
 ![State: forecast set](diagrams/state-forecast-set.png)
 
 *Source: [`diagrams/state-forecast-set.drawio`](diagrams/state-forecast-set.drawio). From which time the 24 hours are measured: OQ-31.*
+
+Since #65 the page has no forecast set. Each Point is live until 24 hours after its last successful fetch and expired after that (FR-12), so the diagram describes the WeatherAPI job only, until #68 removes it.
 
 ### 5.3 Fetch run record
 
@@ -184,10 +186,10 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 ## 7. Empty states, loading and notifications
 
-- **Empty state, no current set** (no forecast set under 24 hours old, including before the first fetch, #15): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the national cards show no value (FR-15); the most-dangerous list has no Province (its text: OQ-21); what the forecast cards show is open (OQ-50) and so is what the data-time line shows (OQ-45). The trend still shows the history it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
-- **Partial set:** no warning bar; only the missing Provinces, and those whose day lacks any hour from 10:00 to 18:00 (FR-08), are grey "ไม่มีข้อมูล" (FR-12, FR-22); the National Heat Index is the mean of the Provinces with data (FR-11, #19).
-- **One forecast day missing or covered only in part** (every night from 00:00 to the 06:00 run): its card shows "—" and "ไม่มีข้อมูล" until a set covers the day from 10:00 to 18:00 (FR-08, FR-16).
-- **Trend with no history** (the first days after launch): the chart has no points (FR-17); whether it shows a message is open (OQ-46).
+- **Empty state, no Point may be shown** (every Point's last successful fetch is more than 24 hours old, or there was none, #15, #65): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the national cards show no value (FR-15); the most-dangerous list has no Province (its text: OQ-21); the forecast cards show "—" and "ไม่มีข้อมูล"; the "ข้อมูลล่าสุด" line still shows the Data Time when there was one (FR-21). The trend still shows the history it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
+- **Some Points failed:** no warning bar; a Province whose Point failed keeps its values for 24 hours. Only Provinces whose Point has expired or was never fetched, and those whose day lacks any hour from 10:00 to 18:00 (FR-08), are grey "ไม่มีข้อมูล" (FR-12, FR-22; #65); the National Heat Index is the mean of the Provinces with data (FR-11, #19).
+- **One forecast day missing or covered only in part** (for example after midnight, until the next fetch): its card shows "—" and "ไม่มีข้อมูล" until a fetch covers the day from 10:00 to 18:00 (FR-08, FR-16).
+- **Trend with no history** (the day of the first TMD fetch): the five past days are empty and only today and the forecast days have values (FR-17, #65); whether it shows a message is open (OQ-46).
 - **"ปกติ" versus "ไม่มีข้อมูล":** both grey, never the same label (SRS §3.1).
 - **Loading:** the page arrives rendered from the server (TRD §6, TD-01); no source sets a spinner, skeleton or maximum wait. If the map is drawn in the browser (OQ-33), the map area renders after its script loads. Whether an open page refreshes its data at a new fetch slot or at midnight, or only on reload, is open (OQ-51).
 - **Notifications:** the public gets no notification of any kind; the system sends no mail (SRS §2.4). The system operator gets email from UptimeRobot when SC-02 answers 503 (FR-24, CI4, FL-06).
@@ -196,5 +198,6 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 | Version | Date | Author | Change |
 |---|---|---|---|
+| 0.3 | 2026-12-17 | Craftman for the repository owner | The page reads TMD data only (#65): FL-07, §5.2 and the empty and partial states of §7. The diagrams are not redrawn yet. |
 | 0.2 | 2026-12-14 | Document-writer (AI agent), for the same command | Replaced the provisional open-question IDs with OQ-43 and OQ-45 to OQ-51 of SRS §6.4 and removed the provisional list. Added public health staff to FL-03, as §6 allows, and the new PRD story US-20 to FL-01 and FL-02. Checked the state values against Backend Schema v0.2 §6; the label of the first transition in state-fetch-run now shows that the stored value is open (OQ-42). |
 | 0.1 | 2026-12-14 | Document-writer (AI agent), for the repository owner's command `complete-document heat-health-dashboard` | First draft: SC-01 and SC-02, FL-01 to FL-07, four state diagrams, sitemap; seven provisional open questions and one shared with the Backend Schema. |

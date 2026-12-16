@@ -39,9 +39,9 @@ Row counts below are worked out from decided figures, not measured: 77 Points (A
 | `forecast_hour` | Hourly forecast values of each Point, grouped into one set per scheduled slot. Deleted once older than 24 hours (reference time: OQ-31) | No | About 5,544 rows per complete set (77 Points × 24 hours × 3 days). Only sets under 24 hours old stay, so the table holds a few sets at most. No long-term growth | FR-01, FR-02, FR-04, FR-05, FR-07 to FR-12, FR-14 to FR-16, FR-21, FR-22, FR-24, FR-27 |
 | `history_hour` | Hourly values of complete past days of each Point. Append-only, kept without limit | No | 1,848 rows per complete day (77 Points × 24 hours), about 0.7 million a year. Retention reviewed when the database file exceeds 1 GB (NFR-11) | FR-03, FR-04, FR-17 |
 | `fetch_run` | One row per fetch attempt: slot, attempt number, times, status, Point counts, error | No | 2 to 8 rows a day (2 slots × 1 to 4 attempts), about 730 to 2,920 a year. Kept without limit | FR-02, FR-06, FR-12, FR-21, FR-24, FR-27 |
-| `point_hour` | One hourly TMD value per Point and hour (#64). The hours from today on are the Current Forecast, those of past days History. Nothing is deleted: a past day keeps every hour it has, even with fewer than 24 | No | 1,848 rows a day (77 Points × 24 hours), about 0.7 million a year | None yet: the page reads it from #65 on |
-| `point_fetch` | Each Point's last successful TMD fetch (#64) | No | 77 rows | None yet (#65) |
-| `hourly_fetch_run` | One row per attempt of the hourly TMD fetch (#64) | No | 1 to 3 rows per slot run, at most 72 a day | None yet (#65) |
+| `point_hour` | One hourly TMD value per Point and hour (#64). The hours from today on are the Current Forecast, those of past days History. Nothing is deleted: a past day keeps every hour it has, even with fewer than 24 | No | 1,848 rows a day (77 Points × 24 hours), about 0.7 million a year | FR-08, FR-09, FR-11, FR-12, FR-15 to FR-18 (#65) |
+| `point_fetch` | Each Point's last successful TMD fetch (#64) | No | 77 rows | FR-12, FR-22, FR-24, FR-27 (#65) |
+| `hourly_fetch_run` | One row per attempt of the hourly TMD fetch (#64) | No | 1 to 3 rows per slot run, at most 72 a day | FR-21, FR-24, FR-27 (#65) |
 
 ## 4. Table details
 
@@ -107,7 +107,7 @@ One row per fetch attempt, kept without limit (#9; FR-06). The web server finds 
 
 ### `point_hour`, `point_fetch` and `hourly_fetch_run`
 
-The hourly TMD fetch (`pnpm fetch:tmd`, #64) writes these three tables beside the ones above, which it never touches. The values, the last fetches and the attempt's result are written in one transaction. `time_epoch` is in Unix seconds, as above. The other times are in Unix milliseconds, so that the rules on 24 hours, five minutes and the lease hold to the instant.
+The hourly TMD fetch (`pnpm fetch:tmd`, #64) writes these three tables beside the ones above, which it never touches. The values, the last fetches and the attempt's result are written in one transaction. `time_epoch` is in Unix seconds, as above. The other times are in Unix milliseconds, so that the rules on 24 hours, five minutes and the lease hold to the instant. Since #65 the page and `/health` read these three tables only, and nothing reads the ones above but the WeatherAPI job, until #68. The page reads `point_hour` for eight dates at a time, through its index on `date_bkk`: 7.6 ms on a year of rows, against 61 ms for a scan (#65).
 
 | Table | Column | Data type | Null | Key / Constraint | Description |
 |---|---|---|---|---|---|
@@ -164,10 +164,10 @@ SQLite has no users, roles or row-level security. Access is decided by who can o
 
 | Role (SRS §2.3) | Table | Permission (R/W/D) | Row-level condition | Meets |
 |---|---|---|---|---|
-| General public | `forecast_hour`, `history_hour`, `fetch_run` | None directly. Reads computed values through the page (`GET /`) | Not applicable. The page shows only the current set (FR-12), the trend from history (FR-17) and the data time (FR-21); never `heatindex_c` (X9) or the fetch log | NFR-07 |
-| Public health staff | `forecast_hour`, `history_hour`, `fetch_run` | None directly. Same page as the general public (X3) | Not applicable | NFR-07 |
+| General public | `point_hour`, `point_fetch`, `hourly_fetch_run` | None directly. Reads computed values through the page (`GET /`) | Not applicable. The page shows only Points that have not expired (FR-12), the trend of past days (FR-17) and the Data Time (FR-21); never `heatindex_c` (X9) or the fetch log | NFR-07 |
+| Public health staff | `point_hour`, `point_fetch`, `hourly_fetch_run` | None directly. Same page as the general public (X3) | Not applicable | NFR-07 |
 | System operator | All tables | R, W, D through a shell on the host, outside the application | None | NFR-10, NFR-11, NFR-12 |
-| `web` service (system process, not a user class) | `forecast_hour`, `history_hour`, `fetch_run` | R. Also runs migrations at start (§8) | None | FR-24, FR-27, NFR-19 |
+| `web` service (system process, not a user class) | `point_hour`, `point_fetch`, `hourly_fetch_run` | R. Also runs migrations at start (§8) | None | FR-24, FR-27, NFR-19 |
 | `fetch` service (system process, not a user class) | `forecast_hour` | R, W, D (deletes rows older than 24 hours) | None | FR-01, FR-05 |
 | `fetch` service | `history_hour` | R, W (append only, never updates or deletes) | None | FR-03, NFR-11 |
 | `fetch` service | `fetch_run` | R, W (inserts one row per attempt and closes it) | None | FR-06, NFR-12 |
@@ -196,6 +196,7 @@ SQLite has no users, roles or row-level security. Access is decided by who can o
 
 | Version | Date | Migration | Change | Author |
 |---|---|---|---|---|
+| 0.4 | 2026-12-17 | None (document only) | The page and `/health` read the three TMD tables and no old one (#65) | Craftman for the repository owner |
 | 0.3 | 2026-12-17 | `0002_hourly_forecast` | Added `point_hour`, `point_fetch` and `hourly_fetch_run` for the hourly TMD fetch (#64). No old table or row changes | Craftman for the repository owner |
 | 0.2 | 2026-12-14 | None (document only) | Replaced the provisional open-question IDs with OQ-40 to OQ-44 of SRS §6.4. The 24-hour expiry in §1 and §3 now leaves the reference time open (OQ-31), as §4 and §7 do. PR #25 moved to head dc60591, which adds a CHECK constraint on `status` (§4). | Document-writer (AI agent) for the repository owner |
 | 0.1 | 2026-12-13 | `0000_init` in PR #25 (not merged, head 4ca9a5a) | Initial tables `forecast_hour`, `history_hour` and `fetch_run`, as decided in #9 and #14 | Document-writer (AI agent) for the repository owner; migration by Craftman in PR #25 |

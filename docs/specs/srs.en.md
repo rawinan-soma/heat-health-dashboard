@@ -21,7 +21,7 @@
 
 PRD §2 item 1 states the problem, taken from the spec #14: during hot weather, the public and public health staff have no single place to see each Province's heat-health Risk Level by the Department of Health criteria; the common "feels like" numbers use a different formula, so they do not match the advice; and no source lists the dangerous Provinces with the advice on one page (#14, Problem Statement). Evidence, impact, why now and success metrics are still missing (OQ-01, OQ-02). What they do record is a measurement problem: the weather provider's own heat index uses an undocumented formula and cannot be matched to the Department of Health criteria, which rest on the NOAA/NWS Heat Index used by the Thai Meteorological Department (กรมอุตุนิยมวิทยา) (PRD §2 item 2; #3, #6). They also record a source problem: the original mockup names the Thai Meteorological Department as the data source, which is not true (PRD §2 item 3; #12).
 
-**The purpose of this software is to show the general public, each day, the Risk Level of every Province of Thailand by the Department of Health criteria, computed from WeatherAPI.com forecasts with the same Heat Index method the Thai Meteorological Department uses**, in which:
+**The purpose of this software is to show the general public, each day, the Risk Level of every Province of Thailand by the Department of Health criteria, computed from the forecasts of the Thai Meteorological Department (TMD) with the same Heat Index method TMD uses**, in which:
 
 - **every Risk Level comes from a Heat Index this system computes itself with the NWS algorithm**, never from the provider's value (ADR 0001);
 - **data that comes from a forecast never lives longer than 24 hours**, and the trend uses archived history only (#9);
@@ -111,10 +111,10 @@ Four properties of that position are load-bearing:
 |---|---|
 | P1 | **The Heat Index is computed by this system with the full NWS algorithm** from hourly `temp_c` and `humidity`. The provider's `heatindex_c` is stored for checking only: never shown, never classified, never alerted on (ADR 0001; #6). |
 | P2 | **A Risk Level is the category of a Province Heat Index rounded half-up to one decimal place**, and the rounded number is the one shown (glossary; ADR 0001; #6). |
-| P3 | **Every value derived from a forecast expires within 24 hours**: raw hours, computed Heat Index and every aggregate (#9; WeatherAPI.com terms, #2). |
-| P4 | **The trend uses history only.** A day with no history has no point; old forecasts never fill it (#9; X14). |
+| P3 | **Every value shown for today and the forecast days expires 24 hours after its Point's last successful fetch**: raw hours, computed Heat Index and every aggregate (#9, #60, #65). |
+| P4 | **The trend uses History only**: the last TMD forecast kept for each hour of a past day. A day with no stored hours has no point (#60, #65). |
 | P5 | **Bangkok is one Province with one Point: the centre of Phra Nakhon khet** (glossary; #62; X2). |
-| P6 | **Missing data is shown as missing.** A Point missing from the latest set is "ไม่มีข้อมูล"; values from an earlier run are never used instead (#9). |
+| P6 | **Missing data is shown as missing.** A Point that failed keeps its last values for 24 hours, and is then "ไม่มีข้อมูล" (#60, #65, replaces #9). |
 | P7 | **Points and Provinces are reference data in the code, not database rows.** The database stores a Point's `dist_code` as its identifier (#9). |
 
 ### 2.2 Product functions
@@ -166,7 +166,7 @@ The uptime service (UptimeRobot) and the scheduler that starts the fetch job are
 | C1 | **Forecast covers 3 days counting today: today plus 2** (#2; Ref-5) | The forecast section shows at most 2 days ahead (S6; X7). Showing 3 needs the Starter plan and a configuration change only (FR-25). |
 | C2 | **History covers the past day only, one date per call** (#2) | A day whose history was not fetched in time cannot be backfilled later; the trend has a gap for it (FR-03, FR-17). |
 | C3 | **Forecast data may be cached for at most 24 hours; history without limit** (terms, #2) | Forecast data and everything computed from it expires within 24 hours (FR-05; P3). The trend uses history only (P4). |
-| C4 | **Free-plan users must credit WeatherAPI.com by name or logo** (terms, #2, #12) | The footer names WeatherAPI.com (FR-23). |
+| C4 | **Free-plan users must credit WeatherAPI.com by name or logo** (terms, #2, #12) | No page shows WeatherAPI.com data since #65, so the footer names the Thai Meteorological Department instead (FR-23). |
 | C5 | **Anyone who shows the data to end users must show a disclaimer**: general information, probabilistic, not the sole basis for safety decisions, consult official meteorological services. Without it the publisher must indemnify WeatherAPI.com (terms, #2, #12) | The footer carries the disclaimer of #12 (FR-23). |
 | C6 | **100,000 calls a month and 10 requests a second per account.** Over quota: HTTP 403, code 2007, until the 1st of the next month (UTC). Over rate: HTTP 429, code 2012, not counted (#2; Ref-5) | Normal use is about 231 calls a day, about 7.2% of the quota; the worst case with every attempt retrying every Point is about 29% (#9; NFR-04). |
 | C7 | **One API key or subscription serves one application** (terms; Ref-5) | The key is not shared with as-dashboard or any other service. ⚠️ Read from the terms in Ref-5; not stated in an issue. |
@@ -263,7 +263,7 @@ It shows the two user classes of §2.3, the two system actors (the scheduler and
 |---|---|
 | Producer line: "จัดทำโดย กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม กรมควบคุมโรค" | Who publishes the page (#12) |
 | Criteria line: "เกณฑ์และคำแนะนำ: กรมอนามัย" | Source of the criteria and advice (#12) |
-| Weather line: "ข้อมูลพยากรณ์อากาศ: WeatherAPI.com" | The credit the Free plan requires (C4; #12) |
+| Weather line: "ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา" | The source of every value on the page (#65) |
 | Boundary line: "ขอบเขตจังหวัด: กรมแผนที่ทหาร/OCHA (CC BY-IGO)" | The attribution CC BY-IGO requires (C10; #12) |
 | Disclaimer: "ข้อมูลนี้เป็นค่าคาดการณ์เพื่อเป็นข้อมูลทั่วไป อาจคลาดเคลื่อนจากสภาพจริง ไม่ควรใช้เป็นเกณฑ์เดียวในการตัดสินใจเรื่องความปลอดภัย โปรดติดตามประกาศของกรมอุตุนิยมวิทยา" | The disclaimer the WeatherAPI.com terms require (C5; #12) |
 | Emergency line: "กรณีฉุกเฉิน โทร 1669" | Emergency number, text only (#7) |
@@ -654,11 +654,11 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Source:** US-03, US-04, US-05, S2 · glossary (National Heat Index) · #1, #6, #19
 
-### 4.12 FR-12: Choose the current forecast set
+### 4.12 FR-12: Choose the values that may be shown
 
 **Actor:** Web server.
 
-**Purpose:** Show the newest data the terms allow, and show missing Points as missing.
+**Purpose:** Show each Point's newest values, and never a forecast that is too old.
 
 **Pre-conditions:**
 
@@ -666,9 +666,11 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- The current set is the forecast set of the latest scheduled slot that is not older than 24 hours. A partial set still counts as the latest; Points missing from it have no data (#9).
-- Only rows of the 77 current Points make a set and give its age. A slot that holds only rows of the 49 other Bangkok khet has no set, so it never hides an earlier one (#62).
-- If no set is under 24 hours old, there is no current set (FR-22).
+- Each Point's Current Forecast may be shown up to and including 24 hours after the Point's last successful fetch, and not after. This holds for today and the forecast days. Past days stay (FR-17) (#60, #65).
+- A Point that a slot failed to fetch keeps the values it had until then. Points of different ages are shown together (#60, replaces #9).
+- A newer fetch replaces only the hours it brings, so a fetch in the evening does not lower today's highest values (#60, #65).
+- Every value comes from TMD. Nothing the WeatherAPI job stored is shown (#65).
+- Only the 77 current Points count (#62).
 
 **Exception conditions:**
 
@@ -676,16 +678,14 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Alternate conditions:**
 
-- **The latest slot's attempts all failed** → the previous slot's set is current while it is under 24 hours old (#1, #9).
+- **No Point was fetched in the last 24 hours** → no forecast value is shown (FR-22).
 
 **Workflow:**
 
-1. Find the latest slot with forecast data of current Points under 24 hours old.
-2. Use only that slot's data.
+1. Find each Point's last successful fetch.
+2. Use the stored hours of the Points whose fetch is at most 24 hours old.
 
-> ⚠️ **A Point missing from the latest set is not filled from an earlier set. Do not "fix" this.** Mixing runs would show values of different ages as one day (#9).
-
-**Source:** US-11, US-12, S12 · #1, #9, #62
+**Source:** US-11, US-12, S12 · #1, #60, #62, #65
 
 ### 4.13 FR-13: Show today's Risk Level map
 
@@ -767,7 +767,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **No current set** → the cards show no value (FR-22).
+- **No Province has a value today** → the cards show "—" and "ไม่มีข้อมูล" (FR-22).
 
 **Alternate conditions:**
 
@@ -800,20 +800,20 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **No Province has a Province Heat Index for a forecast day in the current set** → the card shows "—" and "ไม่มีข้อมูล", and shows a value again once a set covers that day from 10:00 to 18:00 (#63). This happens every night between 00:00 and the 06:00 run: the 18:00 set holds only the day it was fetched plus 2, so the last card's day is not in it.
+- **No Province has a Province Heat Index for a forecast day** → the card shows "—" and "ไม่มีข้อมูล", and shows a value again once a fetch covers that day from 10:00 to 18:00 (#63).
 
 **Alternate conditions:**
 
-- **The forecast days are set to 3 after an upgrade** → three cards (FR-25; X7).
+- **The forecast days are set to 0 or 1** → no card or one card (FR-25).
 
 **Workflow:**
 
-1. For each forecast day, compute the National Heat Index from the current set.
+1. For each forecast day, compute the National Heat Index from the Points that may be shown (FR-12).
 2. Show one card per day.
 
 > ⚠️ **Which days are shown is not settled**: #5 says "2 วันข้างหน้า (พรุ่งนี้และอีก 2 วัน)" and #1 Notes still say "คาดการณ์ 3 วัน", while #1 Decisions, #7 and the prototype show tomorrow and the day after (OQ-10).
 
-**Source:** US-04, US-19, S6 · #1, #5, #7, #14, #19, #63 · X7, X8
+**Source:** US-04, US-19, S6 · #1, #5, #7, #14, #19, #63, #65 · X7, X8
 
 ### 4.17 FR-17: Show the 5-day trend
 
@@ -827,12 +827,12 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- A line chart shows the National Heat Index of each of the past 5 days, computed from history only (#1, #9, #20).
+- A line chart shows the National Heat Index of each of the past 5 days, computed from the TMD hours kept of those days, whatever the age of their Points (#1, #20, #65).
 - A day has a point only when at most 10 Provinces lack a Province Heat Index for it (FR-08, FR-09; PR #33; #63). A day with no history therefore has none (#9).
 
 **Exception conditions:**
 
-- **No history exists yet** (first days after launch) → the chart has no points.
+- **No past day is stored yet** (the day of the first TMD fetch) → the past days are empty and only today and the forecast days have values. The chart then gains one day a day (#65).
 
 **Alternate conditions:**
 
@@ -845,7 +845,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **The 5 days are the past 5 days; today is not one of them** (#20, "5 วันที่ผ่านมา"; OQ-09). #14 says a day without complete history has no point; the owner set the limit at 10 Provinces on PR #33.
 
-**Source:** US-05, S7 · #1, #9, #14, #20, #63 · X14
+**Source:** US-05, S7 · #1, #9, #14, #20, #63, #65 · X14
 
 ### 4.18 FR-18: Show the list of the most dangerous Provinces and locate them
 
@@ -951,23 +951,21 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- The page shows the time of the current set's data near its title (#7).
+- The page shows "ข้อมูลล่าสุด" with the Data Time near its title: the latest slot that fetched at least 67 of the 77 Points, over all its attempts (#7, #60, #65).
 
 **Exception conditions:**
 
-- **No current set** → the warning bar shows (FR-22).
+- **No slot ever fetched 67 Points** → the page shows no "ข้อมูลล่าสุด" (#65).
 
 **Alternate conditions:**
 
-- None.
+- **The warning bar shows** (FR-22) → "ข้อมูลล่าสุด" still shows, so readers see how old the last data is (#65).
 
 **Workflow:**
 
-1. Show the time of the current set.
+1. Find the latest slot with at least 67 Points and show its time, as "13 ธ.ค. 2569 06:00 น.".
 
-> ⚠️ **Not decided:** which time is shown (slot, start or end of the successful attempt) and its format and era (OQ-18).
-
-**Source:** US-11 · #7, #9, #19
+**Source:** US-11 · #7, #19, #60, #65
 
 ### 4.22 FR-22: Warn when no current forecast is left
 
@@ -977,12 +975,12 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Pre-conditions:**
 
-- There is no forecast set under 24 hours old (FR-12).
+- No Point may be shown: every Point's last successful fetch is more than 24 hours old, or there was none (FR-12).
 
 **Post-conditions:**
 
 - A full-width warning bar at the top of the page explains that the system could not fetch data (#7, #9).
-- Every Province is grey "ไม่มีข้อมูล" (#9).
+- Every Province is grey "ไม่มีข้อมูล" (#9). The past days of the trend and "ข้อมูลล่าสุด" stay (#65).
 
 **Exception conditions:**
 
@@ -990,17 +988,17 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Alternate conditions:**
 
-- **A current set exists, even a partial one** → no warning bar; missing Provinces are "ไม่มีข้อมูล" (#9).
+- **At least one Point may be shown** → no warning bar; Provinces without a value are "ไม่มีข้อมูล", even when all 77 are, because their days lack hours (#65).
 
 **Workflow:**
 
-1. When no current set exists, show the bar and grey every Province.
+1. When no Point may be shown, show the bar and grey every Province.
 
 > ⚠️ **The bar does not appear just because the latest slot failed or the morning run has not finished. Do not "fix" this.** #13's first rules (24 hours, then "after 08:00 with no data for today") were replaced in #9 by "no unexpired forecast left".
 
 > ⚠️ **The bar's Thai wording is not decided** (OQ-17).
 
-**Source:** US-11, US-12, S12 · #9 (replaces #13) · #7
+**Source:** US-11, US-12, S12 · #9 (replaces #13) · #7, #60, #65
 
 ### 4.23 FR-23: Show the footer with producer, sources and disclaimer
 
@@ -1022,15 +1020,15 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Alternate conditions:**
 
-- **The wording is changed later** → the new wording must still credit WeatherAPI.com by name or logo, carry a disclaimer that the data is general and uncertain, not the sole basis for safety decisions, and that readers are to follow the official meteorological service, and credit the CC BY-IGO boundaries (#12).
+- **The wording is changed later** → the new wording must still name the Thai Meteorological Department as the source of the weather data, carry a disclaimer that the data is general and uncertain, not the sole basis for safety decisions, and that readers are to follow the official meteorological service, and credit the CC BY-IGO boundaries (#12).
 
 **Workflow:**
 
 1. Show the footer on every page view.
 
-> ⚠️ **The mockup line "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา" is removed on purpose. Do not "fix" this.** The data does not come from the Thai Meteorological Department, and the line could suggest that it vouches for the numbers (#12; X11). **There is no calculation section and no "ค่าคาดการณ์" label on the cards or the map** (#12; X10).
+> ⚠️ **The weather line is "ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา", not the mockup line "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา".** The data comes from TMD since #65, but the Risk Levels are the project's own calculation (#12; X11). **There is no calculation section and no "ค่าคาดการณ์" label on the cards or the map** (#12; X10).
 
-**Source:** US-15, US-16, S10 · #2, #4, #12 · X10, X11
+**Source:** US-15, US-16, S10 · #4, #12, #65 · X10, X11
 
 ### 4.24 FR-24: Report health at `/health`
 
@@ -1044,12 +1042,12 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions (unhealthy):**
 
-- The endpoint answers HTTP 503 when the latest forecast set is older than 13 hours (one slot missed) or more than 10 Provinces have no data (#9).
+- The endpoint answers HTTP 503 when no Point may be shown (FR-12), when the Data Time (FR-21) is more than 13 hours old or there is none, or when more than 10 Provinces have no data (#9, #65).
 
 **Post-conditions (healthy):**
 
-- Otherwise it answers HTTP 200 with a JSON body that holds at least the time of the latest set and the number of Provinces with no data (#9, #13, #14, #18).
-- Before any forecast set exists, it answers HTTP 503 (#15).
+- Otherwise it answers HTTP 200 with a JSON body that holds the Data Time (`dataTime`) and the number of Provinces with no data (#9, #13, #14, #18).
+- Before the first successful fetch, it answers HTTP 503 (#15).
 
 **Exception conditions:**
 
@@ -1061,18 +1059,18 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Workflow:**
 
-1. Read the latest forecast set's age and the number of Provinces without data.
+1. Read the Data Time and the number of Provinces without data.
 2. Answer 503 or 200.
 
-> ⚠️ **The 13-hour limit replaces the rules in #13** (#9, and #13's own later comment).
+> ⚠️ **The 13-hour limit replaces the rules in #13** (#9, and #13's own later comment). #66 changes it to 3 hours for hourly fetches.
 
-**Source:** US-18, S13 · #9, #13, #14, #15, #18
+**Source:** US-18, S13 · #9, #13, #14, #15, #18, #65
 
 ### 4.25 FR-25: Set the number of forecast days without changing code
 
 **Actor:** System operator.
 
-**Purpose:** Allow more forecast days after an upgrade to a paid plan, with no code change.
+**Purpose:** Set how many forecast days the page shows, with no code change.
 
 **Pre-conditions:**
 
@@ -1080,11 +1078,11 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- The fetch job requests, and the page shows, the configured number of days after today (FR-01, FR-16). The default is 2 (#5).
+- The page shows the configured number of days after today, 0, 1 or 2 (FR-16). The default is 2 (#5).
 
 **Exception conditions:**
 
-- **A number above what the plan allows** → Unknown what the provider returns (OQ-14); Unknown whether the system rejects it.
+- **A number above 2, or not a whole number** → the web server does not start, and its message names `FORECAST_DAYS`. TMD is fetched for today and 2 days (#65).
 
 **Alternate conditions:**
 
@@ -1094,7 +1092,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 1. The operator changes the setting and restarts or redeploys as the runbook says.
 
-**Source:** US-19, S6 · #5 · X7
+**Source:** US-19, S6 · #5, #65 · X7
 
 ### 4.26 FR-26: Give the map's information in text
 
@@ -1141,7 +1139,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 **Post-conditions:**
 
 - Heat Index, Daily Max, Province and National Heat Index and Risk Levels are computed from stored hourly data and held in the process's memory; no table stores them (#9).
-- The cache is discarded and recomputed when the latest successful fetch run changes or when the cached set is older than 24 hours (#9).
+- The cache is discarded and recomputed when a newer fetch run has finished, when the Asia/Bangkok day changes, or when any one Point passes its 24 hours (FR-12), without waiting for a new fetch run (#65).
 
 **Exception conditions:**
 
@@ -1153,10 +1151,10 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Workflow:**
 
-1. On each request, look up the latest successful fetch run.
-2. If it differs from the cached one, or the cache is older than 24 hours, recompute.
+1. On each request, look up the latest finished fetch run.
+2. If it differs from the cached one, the day has changed or a Point has expired since, recompute.
 
-**Source:** S5, S7 · #9
+**Source:** S5, S7 · #9, #65
 
 ## 5. Non-functional Requirements
 
@@ -1407,22 +1405,22 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | FR-09 | Province Heat Index | US-01, US-02, S3 | Province, Province Heat Index | #1, #62 | TD-10, TD-14 | |  |
 | FR-10 | Classify Risk Level | US-01, US-12, US-17, S4 | Risk Level | #1, #3, #6 | 0001; TD-04 | |  |
 | FR-11 | National Heat Index | US-03, US-04, US-05, S2 | National Heat Index | #1, #6, #19 | |  | |
-| FR-12 | Choose current forecast set | US-11, US-12, S12 | | #1, #9, #62 | TD-03, TD-06, TD-19 | SC-01, FL-01, FL-02 | `forecast_hour`, `fetch_run` |
+| FR-12 | Choose the values that may be shown | US-11, US-12, S12 | | #1, #60, #62, #65 | TD-03, TD-06, TD-19 | SC-01, FL-01, FL-02 | `point_hour`, `point_fetch` |
 | FR-13 | Today's Risk Level map | US-01, US-12, S2, S4, S12 | Risk Level | #1, #7, #9 | TD-11 | SC-01, FL-01 | |
 | FR-14 | Province details on the map | US-02, S11 | | #7 | TD-11 | SC-01, FL-01, FL-05 | |
 | FR-15 | National cards | US-03, S2 | National Heat Index | #1, #7, #14, #19 | | SC-01, FL-02 | |
-| FR-16 | Forecast cards | US-04, US-19, S6 | | #1, #5, #7, #14, #19, #63 | TD-07 | SC-01, FL-02 | `forecast_hour` |
-| FR-17 | 5-day trend | US-05, S7 | | #1, #9, #14, #20, #63 | TD-06, TD-12 | SC-01, FL-02 | `history_hour` |
+| FR-16 | Forecast cards | US-04, US-19, S6 | | #1, #5, #7, #14, #19, #63, #65 | TD-07 | SC-01, FL-02 | `point_hour`, `point_fetch` |
+| FR-17 | 5-day trend | US-05, S7 | | #1, #9, #14, #20, #63, #65 | TD-06, TD-12 | SC-01, FL-02 | `point_hour` |
 | FR-18 | Most dangerous Provinces list | US-06, US-07, S2, S11 | Risk Level | #1, #7, #21 | TD-11 | SC-01, FL-03, FL-05 | |
 | FR-19 | Criteria and advice | US-08, US-09, S2, S4 | Risk Level | #1, #3, #7 | | SC-01, FL-04 | |
 | FR-20 | Emergency number 1669 | US-10, S2 | | #7 | | SC-01, FL-04 | |
-| FR-21 | Last update time | US-11 | | #7, #9, #19 | | SC-01, FL-02 | `fetch_run` |
-| FR-22 | Warning when no current forecast | US-11, US-12, S12 | | #7, #9, #13 | | SC-01, FL-01, FL-02 | `fetch_run` |
-| FR-23 | Footer | US-15, US-16, S10 | | #2, #4, #12 | TD-11 | SC-01, FL-04 | |
-| FR-24 | `/health` | US-18, S13 | | #9, #13, #14, #15, #18 | TD-18, TD-20 | SC-02, FL-06 | `fetch_run` |
-| FR-25 | Forecast days setting | US-19, S6 | | #5 | TD-07 | FL-07 | |
+| FR-21 | Last update time | US-11 | | #7, #19, #60, #65 | | SC-01, FL-02 | `hourly_fetch_run` |
+| FR-22 | Warning when no current forecast | US-11, US-12, S12 | | #7, #9, #13, #60, #65 | | SC-01, FL-01, FL-02 | `point_fetch` |
+| FR-23 | Footer | US-15, US-16, S10 | | #4, #12, #65 | TD-11 | SC-01, FL-04 | |
+| FR-24 | `/health` | US-18, S13 | | #9, #13, #14, #15, #18, #65 | TD-18, TD-20 | SC-02, FL-06 | `hourly_fetch_run`, `point_fetch`, `point_hour` |
+| FR-25 | Forecast days setting | US-19, S6 | | #5, #65 | TD-07 | FL-07 | |
 | FR-26 | Map information in text | US-14, S14 | | #13, #14, #21 | | SC-01, FL-05 | |
-| FR-27 | Compute on read, cache per run | S5, S7 | | #9 | TD-05, TD-19 | | `fetch_run` |
+| FR-27 | Compute on read, cache per run | S5, S7 | | #9, #65 | TD-05, TD-19 | | `hourly_fetch_run`, `point_fetch` |
 
 #### 6.2.2 Non-functional requirements
 
@@ -1516,6 +1514,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | #24 | CI quality gates | NFR-01, NFR-02, NFR-21 |
 | #62 | One Point per Province, at its town | §1.3, P5, A3, FR-01, FR-05, FR-09, FR-12, NFR-04 (OQ-16) |
 | #63 | A day needs every hour from 10:00 to 18:00 | FR-08, FR-16, FR-17 (OQ-25, OQ-26) |
+| #65 | The page reads TMD data | §2.1 (P3, P4, P6), §3.1, FR-12, FR-15 to FR-17, FR-21 to FR-25, FR-27 (OQ-14, OQ-18, OQ-50) |
 
 *(No gaps in numbering: FR-01 to FR-27, NFR-01 to NFR-23, OQ-01 to OQ-51.)*
 
@@ -1550,11 +1549,11 @@ As of 2026-12-14. **OQ-07 blocks the advice content; the others can be decided w
 | **OQ-11** | What is the Thai page title? The prototype variants use different titles. | PRD S1 | unnamed | Copy only. | prototype |
 | **OQ-12** | What are the actual colour values of the Risk Levels, grey and the navy primary colour, and who writes `DESIGN.md`? | SRS §3.1, §2.7 | unnamed | Needed for the UI and the contrast check (NFR-23). **Narrowed 2026-12-13, not closed:** #14 and ticket #22 make `DESIGN.md` with the actual colour values a deliverable of the build. | #11, #14, #22 |
 | **OQ-13** | Where is the 126-Point file (columns `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon`), and what is its source? It is not in the repository. | SRS §3.3, A6, NFR-20 | unnamed | Blocks the reference data (P7) and NFR-20. **Answered 2026-12-13: the file is on `main` at 471251c as `data/thai_mueang_and_bkk_khet_coordinates.csv` (#16; A6). The owner closes it.** | #1, #9, #10, #16 |
-| **OQ-14** | Issue #8 is still open: does `history.json` return all of yesterday at 06:00 Asia/Bangkok, and once the trial ends does the key behave as the Free plan documents (3 forecast days; what `days` > 3 returns; past-day history; errors when asking beyond the plan)? | SRS A1, A2, §3.3, FR-25 | repository owner (#8) | FR-03 works either way (#9). The answer decides whether history is usually filled at 06:00 or 18:00, and how FR-25 handles a value above the plan. **Narrowed 2026-12-13 by #9, not closed.** | #2, #8, #9 |
+| **OQ-14** | Issue #8 is still open: does `history.json` return all of yesterday at 06:00 Asia/Bangkok, and once the trial ends does the key behave as the Free plan documents (3 forecast days; what `days` > 3 returns; past-day history; errors when asking beyond the plan)? | SRS A1, A2, §3.3, FR-25 | repository owner (#8) | FR-03 works either way (#9). The answer decides whether history is usually filled at 06:00 or 18:00, and how FR-25 handles a value above the plan. **Narrowed 2026-12-13 by #9, not closed.** A value above 2 is refused since #65. | #2, #8, #9 |
 | **OQ-15** | When some Provinces have no Province Heat Index for a day, is the National Heat Index the mean of the available Provinces, or is there no value? The first glossary said "the mean of all 77". This affects the card, the forecast and the trend. | SRS FR-11, FR-15, FR-16, FR-17 | unnamed | Without an answer a partial set (allowed by #9) has no defined national value. **Answered 2026-12-13 by #19: Provinces with no data are not counted in the mean. Answered 2026-12-14 by the owner on PR #33: a trend day has a point only when at most 10 Provinces lack a value for it. The glossary (National Heat Index, Trend) states both. Nothing is still open; the owner closes it.** | glossary; #9, #19, PR #33 |
 | **OQ-16** | When some but not all of Bangkok's 50 Points have no data, is Bangkok's Province Heat Index the highest of the available Points, or "ไม่มีข้อมูล"? | SRS FR-09 | unnamed | Using available Points can understate Bangkok (#10: the highest cell changes hourly); "no data" can grey Bangkok for one failed khet. **Answered 2026-12-16 by #62: Bangkok has one Point, so this case no longer exists.** | glossary; #9, #10 |
 | **OQ-17** | What is the Thai wording of the warning bar (and of any note on Provinces with no data)? The prototype's text is not a decision. | SRS FR-22, §3.1 | unnamed | Copy only. | #9; prototype |
-| **OQ-18** | Which time is shown as "last updated" (scheduled slot, start or end of the successful attempt), and how are dates and times shown (Buddhist or Gregorian era, format) on the update line, the forecast cards and the trend axis? | SRS FR-21, §1.2 | unnamed | Copy and formatting; affects tests. | #7, #9; prototype |
+| **OQ-18** | Which time is shown as "last updated" (scheduled slot, start or end of the successful attempt), and how are dates and times shown (Buddhist or Gregorian era, format) on the update line, the forecast cards and the trend axis? | SRS FR-21, §1.2 | unnamed | Copy and formatting; affects tests. **Answered for the update line by #60 and #65: the Data Time, the slot's own time, in the Buddhist era.** | #7, #9; prototype |
 | **OQ-19** | How is a Province's maximum temperature in the map tooltip defined: the highest hourly `temp_c` of the day at its Point? | SRS FR-14 | unnamed | Defines a value the tooltip must show; may need a glossary term. Only hourly `temp_c` is stored (#9), so `day.maxtemp_c` is not available. | #7, #9 |
 | **OQ-20** | Do the National Heat Index card, the forecast cards and the trend show a Risk Level or colour for the National Heat Index? The glossary defines Risk Level for a Province Heat Index only. | SRS FR-15, FR-16, FR-17 | unnamed | If yes, the glossary needs to extend Risk Level to the National Heat Index. **Answered 2026-12-13 by #14 (story 6) and #19: the national card and the forecast cards carry a Risk Level badge. Still open: the glossary entry, and whether the trend shows Risk Levels. The owner closes or narrows it.** | glossary; #14, #19; prototype |
 | **OQ-21** | In the list of the most dangerous Provinces: what order, what each entry shows besides the name, and what the section shows when no Province is at อันตราย or อันตรายมาก? | SRS FR-18 | unnamed | Content and empty state of FR-18 (App Flow). **Narrowed 2026-12-13 by #21, not closed:** the list is grouped by Risk Level and a level may have no Province; the order within a group, the entry content and the empty-state text are still open. | #1, #7, #21 |
@@ -1621,6 +1620,7 @@ And, at deployment:
 
 | Version | Date | Change |
 |---|---|---|
+| 0.4 | 2026-12-17 | **The page reads TMD data only (#65).** *Changed:* P3, P4, P6, C4, the weather line of §3.1, FR-12, FR-15 to FR-17, FR-21 to FR-25 and FR-27. A Point keeps its values for 24 hours after its last successful fetch, the page shows the Data Time, and `FORECAST_DAYS` above 2 is refused. |
 | 0.3 | 2026-12-14 | **Merged the open questions of the whole set and filled the cross-references.** *Why:* the TRD, Backend Schema and App Flow are written. *Added:* OQ-28 to OQ-51 from their provisional IDs (two questions that ask the same thing merged into OQ-43; mapping in §6.4); US-20 in §6.2.3; a row for #1 in §6.2.3; TD-nn, SC-nn and FL-nn in §6.2.1 and §6.2.2. *Corrected:* §3.1 cited NFR-25, which does not exist, instead of NFR-23; the Issues columns of §6.2.1 and §6.2.2 now match each requirement's Source line (#14 to #24); §1.1 and §2.3 now point to PRD v0.2. **27 functional requirements, 23 non-functional requirements, 51 open questions (46 open, 5 answered and awaiting close), 0 accepted risks, 1 ADR.** |
 | 0.2 | 2026-12-13 | **Folded in #14 to #24 and the Point file.** *Why:* the owner wrote the first-version spec #14 and tickets #15 to #24, and added the Point file to `main`, while v0.1 was being written. *Added:* public health staff as a user class (#14); 429 and 403 handling (#18); `/health` JSON body and 503 before any data (#15, #18); Risk Level badges on national values (#19); budget and accessibility test details (#24); restore in the runbook (#23). *Corrected:* National Heat Index leaves out Provinces with no data (#19); trend is the past 5 days (#20); list grouped by Risk Level (#21); the accessible alternative may be a text alternative (#21); A6 verified. *Answered by a source, awaiting the owner's close:* OQ-09, OQ-13, OQ-15, OQ-20, OQ-22. *Narrowed:* OQ-01, OQ-12, OQ-21, OQ-27. **27 functional requirements, 23 non-functional requirements, 27 open questions (22 open, 5 answered and awaiting close), 0 accepted risks, 1 ADR.** |
 | 0.1 | 2026-12-13 | **First draft.** *Why:* the repository owner's command `complete-document heat-health-dashboard`. *Added:* user classes, constraints C1–C11, assumptions A1–A6, premises P1–P7, interfaces, FR-01 to FR-27, NFR-01 to NFR-23, traceability, the open-question register with the PRD's and the setup report's questions moved in (mapping in §6.4). *Declined:* recording any risk as accepted, because no source names a person who accepted one. **27 functional requirements, 23 non-functional requirements, 27 open questions (OQ-01 to OQ-27), 0 accepted risks, 1 ADR.** |

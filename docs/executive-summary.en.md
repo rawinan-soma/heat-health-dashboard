@@ -34,18 +34,18 @@ During hot weather, people and public health staff have no single place to see, 
 
 **In scope:** one public Thai page; today's map; national figures; a short forecast; a 5-day trend; the list of the most dangerous Provinces; the Department of Health advice; the emergency number 1669.
 
-**Out of scope:** logins or staff-only tools; a separate view for each Bangkok district; saving the page as an image; zooming the map or choosing another day on it; a forecast further than 2 days ahead (the free weather plan does not allow it).
+**Out of scope:** logins or staff-only tools; a separate view for each Bangkok district; saving the page as an image; zooming the map or choosing another day on it; a forecast further than 2 days ahead.
 
 ## 4. How the System Works
 
 **Primary users:** the general public, and public health staff who need to explain a level.
 Operators keep it running.
 
-1. Twice a day, at 06:00 and 18:00 Thai time, the system collects the hourly weather forecast for 77 places, one in each Province: the main town, or for Bangkok the centre of Phra Nakhon district.
+1. Every hour, the system collects the hourly weather forecast of the Thai Meteorological Department for 77 places, one in each Province: the main town, or for Bangkok the centre of Phra Nakhon district.
 2. It works out each Province's highest heat index of the day and gives it one of four levels: watch, warning, danger and extreme danger. Below the lowest level, the Province shows as normal. Bangkok takes the value of Phra Nakhon district.
-3. The page colours the map by level and shows the national average for today and the next 2 days. It also shows a 5-day trend from recorded weather, not forecasts.
+3. The page colours the map by level and shows the national average for today and the next 2 days. It also shows a 5-day trend from the last forecast kept for each past day.
 4. It lists the Provinces at danger and extreme danger, and shows the advice for each level and the number 1669.
-5. A Province with no data shows as "no data", never as safe. If no recent forecast is left, a banner at the top says so.
+5. A Province with no data shows as "no data", never as safe. A Province that could not be collected keeps its last values for at most 24 hours. If no recent forecast is left, a banner at the top says so. The page always says when its data was collected.
 
 ## 5. Expected Benefits
 
@@ -62,12 +62,12 @@ Operators keep it running.
 The page collects no personal data and has no login.
 
 - **Secret keys stay off the record.** The weather service key is kept only on the server, never in the project files or the logs.
-- **Data terms are kept.** Forecasts are deleted 24 hours after they are collected, as the weather service's terms require. The page names its data sources and states that the values are forecasts.
+- **Data terms are kept.** No forecast is shown more than 24 hours after it was collected. The page names its data sources and states that the values are forecasts.
 - **Map licence.** The Province boundaries come from the Royal Thai Survey Department through the United Nations OCHA data service, and their licence is credited.
 
 ## 7. Resources and Timeline
 
-**Resources:** the weather service's free plan; one small server on the in-house virtual machine host; a free uptime monitor that emails operators when the page has no usable data.
+**Resources:** the Thai Meteorological Department's forecast service; one small server on the in-house virtual machine host; a free uptime monitor that emails operators when the page has no usable data.
 
 | Milestone | Target date |
 |---|---|

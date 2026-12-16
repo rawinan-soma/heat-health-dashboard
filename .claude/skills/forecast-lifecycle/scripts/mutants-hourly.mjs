@@ -13,6 +13,7 @@ const everyStart = 'keep every rule at every start';
 const everyAnswer = 'keep every rule for every kind of answer';
 const slow = 'end 61 s before the next slot';
 const twoJobs = 'when a manual run meets the timer job';
+const late = 'when a job wakes late for its retry';
 const killed = 'when a job is killed in any request';
 const merging = 'holds the latest fetch of each hour';
 const afterA429 = 'waits or stops by the rule at every bound';
@@ -302,11 +303,48 @@ export const hourlyMutants = [
 	{
 		name: 'hourly: a job exits 1 though another job took its slot over',
 		file: job,
-		find: "(refused === null || refused.refused === 'outside-window')",
+		find: '(refused === null || refused.slotAttempts === last.attempt)',
 		replace: 'true',
 		check,
 		test: twoJobs,
-		expect: /exits 1 after failed/
+		expect: /exits 1 after failed and an attempt of another job/
+	},
+	{
+		name: 'hourly: a job that wakes too late exits 1 though another job ran the last attempt',
+		file: job,
+		find: 'refused.slotAttempts === last.attempt',
+		replace: "refused.refused === 'outside-window'",
+		check,
+		test: late,
+		expect: /exits 1 after failed and an attempt of another job/
+	},
+	{
+		name: 'hourly: a job that wakes too late exits 0 though no other job ran',
+		file: job,
+		find: 'refused === null || refused.slotAttempts === last.attempt',
+		replace: 'refused === null',
+		check,
+		test: late,
+		expect: /exits 0 after failed/
+	},
+	{
+		name: 'hourly: a running attempt is not seen after minute 48',
+		file: policy,
+		find: "	if (attempts.length >= MAX_ATTEMPTS) return { refused: 'no-attempt-left' };\n",
+		replace:
+			"	if (attempts.length >= MAX_ATTEMPTS) return { refused: 'no-attempt-left' };\n	if (!isInWindow(slot, at)) return { refused: 'outside-window' };\n",
+		check,
+		test: late,
+		expect: /timer job is refused as outside-window, not busy/
+	},
+	{
+		name: 'hourly: a refused job is told to come back after minute 48',
+		file: policy,
+		find: 'return isInWindow(slot, mayStartAt)',
+		replace: 'return isInWindow(slot, at)',
+		check,
+		test: late,
+		expect: /is refused as too-soon, not outside-window/
 	},
 	{
 		name: 'hourly: a retry that wakes 1 ms early is made then',

@@ -89,7 +89,7 @@ export type AttemptRefusal =
 	| { refused: 'no-attempt-left' }
 	| { refused: 'outside-window' }
 	| { refused: 'busy'; attempt: number; startedAt: Date }
-	| { refused: 'too-soon'; attempt: number; finishedAt: Date };
+	| { refused: 'too-soon'; attempt: number; mayStartAt: Date };
 
 /** The number of the slot's next attempt, given every attempt it has had, or why none may start. */
 export function nextAttempt(
@@ -99,16 +99,24 @@ export function nextAttempt(
 ): { attempt: number } | AttemptRefusal {
 	if (attempts.some((a) => a.status === 'ok')) return { refused: 'complete' };
 	if (attempts.length >= MAX_ATTEMPTS) return { refused: 'no-attempt-left' };
-	if (!isInWindow(slot, at)) return { refused: 'outside-window' };
 	for (const { attempt, startedAt, finishedAt } of attempts) {
-		if (finishedAt === null) {
-			if (holdsLease(startedAt, at)) return { refused: 'busy', attempt, startedAt };
-		} else if (at.getTime() < finishedAt.getTime() + RETRY_INTERVAL_MS) {
-			return { refused: 'too-soon', attempt, finishedAt };
+		if (finishedAt === null && holdsLease(startedAt, at)) {
+			return { refused: 'busy', attempt, startedAt };
+		}
+	}
+	if (!isInWindow(slot, at)) return { refused: 'outside-window' };
+	for (const { attempt, finishedAt } of attempts) {
+		const mayStartAt = finishedAt && afterInterval(finishedAt);
+		if (mayStartAt && at < mayStartAt) {
+			return isInWindow(slot, mayStartAt)
+				? { refused: 'too-soon', attempt, mayStartAt }
+				: { refused: 'outside-window' };
 		}
 	}
 	return { attempt: attempts.length + 1 };
 }
+
+const afterInterval = (finishedAt: Date) => new Date(finishedAt.getTime() + RETRY_INTERVAL_MS);
 
 function isInWindow(slot: Date, at: Date): boolean {
 	const sinceSlot = at.getTime() - slot.getTime();
@@ -134,6 +142,6 @@ export function retryAt(
 	}
 ): Date | null {
 	if (last.status === 'ok' || last.stoppedBy === 'unauthorized') return null;
-	const at = new Date(last.finishedAt.getTime() + RETRY_INTERVAL_MS);
+	const at = afterInterval(last.finishedAt);
 	return last.attempt < MAX_ATTEMPTS && isInWindow(slot, at) ? at : null;
 }

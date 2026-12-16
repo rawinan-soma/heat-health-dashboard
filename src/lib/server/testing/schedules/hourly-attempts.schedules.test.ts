@@ -261,43 +261,51 @@ function checkSlot(slot: number, attempts: Run[]) {
 }
 
 /** Why a job ends or makes no attempt, and its exit code. */
-function checkJob(sim: Sim, { name, startsAt }: JobSpec) {
+function checkJob(sim: Sim, { name, startsAt, oversleepsMs = 0 }: JobSpec) {
 	const result = sim.results.get(name);
-	const own = sim.runs.filter((run) => run.job === name);
+	const last = sim.runs.findLast((run) => run.job === name);
 	if (!result) {
-		assert(own.at(-1)?.status === null, `${name} never returned`);
+		assert(last?.status === null, `${name} never returned`);
 		return;
 	}
-	const at = own.at(-1)?.finishedAt ? ms(own.at(-1)!.finishedAt!) + 5 * MINUTE : startsAt;
+	const at = last ? ms(last.finishedAt!) + 5 * MINUTE + oversleepsMs : startsAt;
 	const jobSlot = startsAt - (startsAt % HOUR);
 	const before = sim.runs.filter(
-		(run) =>
-			ms(run.scheduledSlot) === jobSlot &&
-			ms(run.startedAt) <= at &&
-			!(own.length === 0 && run.job === name)
+		(run) => ms(run.scheduledSlot) === jobSlot && ms(run.startedAt) <= at
 	);
 	const asked = sim.requests.filter((r) => r.job === name);
 	const refusal = asked.findIndex(is(401));
 	const unauthorized = refusal !== -1;
 	assert(!unauthorized || refusal === asked.length - 1, `${name} asks again after HTTP 401`);
-	const reason =
-		unauthorized ||
-		before.some((run) => run.status === 'ok') ||
-		before.length >= 3 ||
-		at - jobSlot > 48 * MINUTE ||
-		before.some(
-			(run) =>
-				run.job !== name &&
-				(run.finishedAt
-					? at - ms(run.finishedAt) < 5 * MINUTE
-					: at - ms(run.startedAt) < 12 * MINUTE)
-		);
-	assert(reason, `${name} stops at ${clockTime(at)} though its slot could have another attempt`);
-	const failed = unauthorized || (own.at(-1)?.status === 'failed' && result.refused === null);
+	// An attempt that ends at this very instant may have ended just before or just after.
+	const reasons = [at, at - 1].map((until) => refusalAt(jobSlot, before, at, until));
+	assert(
+		unauthorized || reasons.some((reason) => reason !== null),
+		`${name} stops at ${clockTime(at)} though its slot could have another attempt`
+	);
+	if (result.refused) {
+		const { refused } = result.refused;
+		assert(reasons.includes(refused), `${name} is refused as ${refused}, not ${reasons[0]}`);
+	}
+	const isLast = last === before.at(-1);
+	const failed = unauthorized || (last?.status === 'failed' && isLast);
 	assert(
 		result.failed === failed,
-		`${name} exits ${Number(result.failed)} after ${own.at(-1)?.status ?? 'no attempt'}`
+		`${name} exits ${Number(result.failed)} after ${last?.status ?? 'no attempt'}${isLast ? '' : ' and an attempt of another job'}`
 	);
+}
+
+/** Why the slot has no attempt to give at `at`, when it knows the results recorded by `until`. */
+function refusalAt(slot: number, runs: Run[], at: number, until: number): string | null {
+	const ended = runs.filter((run) => run.finishedAt && ms(run.finishedAt) <= until);
+	if (ended.some((run) => run.status === 'ok')) return 'complete';
+	if (runs.length >= 3) return 'no-attempt-left';
+	if (runs.some((run) => !ended.includes(run) && at - ms(run.startedAt) < 12 * MINUTE)) {
+		return 'busy';
+	}
+	const nextStart = Math.max(at, ...ended.map((run) => ms(run.finishedAt!) + 5 * MINUTE));
+	if (nextStart > slot + 48 * MINUTE) return 'outside-window';
+	return nextStart > at ? 'too-soon' : null;
 }
 
 function assert(ok: boolean, message: string): asserts ok {
@@ -386,17 +394,18 @@ describe('the hourly attempts of one job', () => {
 });
 
 /** What a whole attempt gets: one choice at its range check, for scenarios with more than one job. */
-const PLANS = ['every Point', 'one Point', 'nothing'] as const;
-function planned(choose: Choose, takesMs: number) {
+const PLANS = ['every Point', 'one Point', 'nothing', 'killed'] as const;
+function planned(choose: Choose, takesMs: number, offered = PLANS.slice(0, 3)) {
 	const plans = new Map<string, (typeof PLANS)[number]>();
 	return ({ job, asks, sentAt }: Pick<Request, 'job' | 'asks' | 'sentAt'>): Answer[] => {
 		if (asks === null) {
 			plans.set(
 				job,
-				pick(choose, PLANS, (p) => `${job} at ${clockTime(sentAt)} gets ${p}`)
+				pick(choose, offered, (p) => `${job} at ${clockTime(sentAt)} gets ${p}`)
 			);
 		}
 		const plan = plans.get(job)!;
+		if (plan === 'killed') return [KILLED];
 		const fails = plan === 'nothing' || (plan === 'one Point' && asks?.pointId === ids[1]);
 		return [{ ...(fails ? FAILED : OK), takesMs }];
 	};
@@ -440,6 +449,43 @@ describe('several hourly jobs', () => {
 		console.info(`hourly, a manual run meets the timer job: ${runs} paths`);
 		expect(runs).toBeGreaterThan(100);
 		expect([...refusals].sort()).toEqual(['busy', 'complete', 'no-attempt-left', 'too-soon']);
+	}, 120_000);
+
+	it('keep every rule when a job wakes late for its retry, alone or beside a manual run', async () => {
+		// The timer's attempt gets nothing by minute 43, so its retry is due at minute 48 exactly, or it
+		// gets one Point by 43:40 and the slot has no time for another attempt.
+		const late = [0, 1, 5 * SECOND, MINUTE, 5 * MINUTE];
+		const starts = [null, 46 * MINUTE, 48 * MINUTE, 48 * MINUTE + 5 * SECOND, 50 * MINUTE];
+		const ends = new Set<string>();
+		const { runs } = await explore(async (choose) => {
+			const oversleepsMs = pick(choose, late, (o) => `the timer job wakes ${minutes(o)} late`);
+			const offset = pick(choose, starts, (o) =>
+				o === null ? 'no manual job' : `a manual job starts ${minutes(o)} after the slot`
+			);
+			const timer = planned(choose, 10 * SECOND);
+			const manual = planned(choose, 10 * SECOND, [...PLANS]);
+			const sim = await run(choose, {
+				jobs: [
+					{ name: 'timer job', startsAt: slot + 43 * MINUTE - 10 * SECOND, oversleepsMs },
+					...(offset === null ? [] : [{ name: 'manual job', startsAt: slot + offset }]),
+					{ name: 'next timer job', startsAt: slot + HOUR }
+				],
+				answers: (request) => {
+					if (request.job === 'next timer job') return [OK];
+					return request.job === 'manual job' ? manual(request) : timer(request);
+				}
+			});
+			const { attempts, refused, failed } = sim.results.get('timer job')!;
+			if (refused && attempts.length > 0) ends.add(`${refused.refused}, exit ${Number(failed)}`);
+			assert(sim.runs.at(-1)?.job === 'next timer job', 'the next slot has no attempt');
+		});
+		console.info(`hourly, a late wake-up: ${runs} paths`);
+		expect([...ends].sort()).toEqual([
+			'busy, exit 0',
+			'complete, exit 0',
+			'outside-window, exit 0',
+			'outside-window, exit 1'
+		]);
 	}, 120_000);
 
 	it('keep every rule when a job is killed in any request, and the next slot is free', async () => {

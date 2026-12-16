@@ -9,7 +9,6 @@ import {
 	holdsLease,
 	MAX_ATTEMPTS,
 	nextAttempt,
-	RETRY_INTERVAL_MS,
 	retryAt,
 	slotStatus,
 	stepAfterProblem,
@@ -38,8 +37,8 @@ export type AttemptResult = {
 	finishedAt: Date;
 };
 
-/** A refused attempt, with the instant the slot refused it. */
-type Refused = AttemptRefusal & { at: Date };
+/** A refused attempt, with the instant the slot refused it and how many attempts the slot had. */
+type Refused = AttemptRefusal & { at: Date; slotAttempts: number };
 
 export type HourlyFetchJob = { attempts: AttemptResult[]; refused: Refused | null };
 
@@ -79,13 +78,14 @@ async function sleepUntil(clock: Clock, instant: Date) {
 
 /**
  * Whether the fetch entry exits 1: TMD refused the token, whatever the slot has, or the job's last
- * attempt failed and no other job took the slot over. Only `outside-window` refuses a retry without
- * another job, when the job woke up late.
+ * attempt failed and is the slot's last. A job that another job's attempt has followed leaves the
+ * report to that job. A job that wakes too late for its retry, with no attempt after its own, exits 1:
+ * nobody else would report the failure.
  */
 export function jobFailed({ attempts, refused }: HourlyFetchJob): boolean {
 	const last = attempts.at(-1);
 	if (last?.stoppedBy === 'unauthorized') return true;
-	return last?.status === 'failed' && (refused === null || refused.refused === 'outside-window');
+	return last?.status === 'failed' && (refused === null || refused.slotAttempts === last.attempt);
 }
 
 function refusalLine(slot: Date, refusal: Refused): string {
@@ -96,13 +96,11 @@ function refusalLine(slot: Date, refusal: Refused): string {
 		case 'no-attempt-left':
 			return `${line}: it had ${MAX_ATTEMPTS} attempts`;
 		case 'outside-window':
-			return `${line}: too late to end before the next slot`;
+			return `${line}: too late for an attempt to end before the next slot`;
 		case 'busy':
 			return `${line}: attempt ${refusal.attempt}, started at ${refusal.startedAt.toISOString()}, has not finished`;
-		case 'too-soon': {
-			const from = new Date(refusal.finishedAt.getTime() + RETRY_INTERVAL_MS);
-			return `${line}: attempt ${refusal.attempt} has just finished, the next may start at ${from.toISOString()}`;
-		}
+		case 'too-soon':
+			return `${line}: attempt ${refusal.attempt} has just finished, the next may start at ${refusal.mayStartAt.toISOString()}`;
 	}
 }
 
@@ -220,7 +218,7 @@ function startRun(db: Db, clock: Clock, slot: Date): StartedRun | Refused {
 				.where(eq(hourlyFetchRun.scheduledSlot, slot))
 				.all();
 			const next = nextAttempt(slot, attempts, at);
-			if ('refused' in next) return { ...next, at };
+			if ('refused' in next) return { ...next, at, slotAttempts: attempts.length };
 			const [{ id }] = tx
 				.insert(hourlyFetchRun)
 				.values({ scheduledSlot: slot, attempt: next.attempt, startedAt: at })

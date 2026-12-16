@@ -176,7 +176,7 @@ The job belongs to the slot of the current hour. It makes at most three attempts
 | `no attempt for the slot ...: it has every point`             | Nothing to do until the next hour.                                                            |
 | `no attempt for the slot ...: attempt <n> has just finished`  | Run it again at the time the line gives, in UTC.                                              |
 | `no attempt for the slot ...: attempt <n>, ... has not finished` | Another job is fetching. If it was killed, the slot is free 12 minutes after its start.    |
-| `no attempt for the slot ...: it had 3 attempts`, or `too late to end before the next slot` | Run it in the next hour.                                        |
+| `no attempt for the slot ...: it had 3 attempts`, or `too late for an attempt to end before the next slot` | Run it in the next hour.                                        |
 
 ### 1.9 Schedule the nightly snapshot
 

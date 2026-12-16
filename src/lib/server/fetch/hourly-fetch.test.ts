@@ -371,7 +371,7 @@ describe('the attempts of a slot', () => {
 		expect(failed).toBe(false);
 		expect(runs()).toHaveLength(count);
 		expect(requests.length > 0).toBe(count === 1);
-		if (count === 0) expect(logs.at(-1)).toContain('too late to end before the next slot');
+		if (count === 0) expect(logs.at(-1)).toContain('too late for an attempt to end before');
 	});
 
 	it.each([
@@ -440,6 +440,58 @@ describe('two jobs on one slot', () => {
 		expect(manual.requests.length > 0).toBe(count === 2);
 		if (count === 1)
 			expect(logs.at(-1)).toContain('the next may start at 2026-12-16T03:05:00.000Z');
+	});
+
+	it('promise no later start when the five minutes end after minute 48', async () => {
+		const clock = steppedClock(bkk('10:40:00'));
+		await fetchAt(bkk('10:40:00'), {
+			clock,
+			respond: () => {
+				void clock.sleep(4 * MINUTE);
+				return error500;
+			}
+		});
+		const manual = await fetchAt(bkk('10:46:00'));
+		expect(manual).toMatchObject({ attempts: [], failed: false, requests: [] });
+		expect(logs.at(-1)).toContain('too late for an attempt to end before the next slot');
+	});
+});
+
+describe('a job that wakes too late for its retry, after another job took the slot over', () => {
+	/** A job whose first attempt fails at 10:43. `meanwhile` runs at 10:48, before it wakes 1 s late. */
+	async function wakesLate(clock: Clock, meanwhile: () => Promise<unknown>) {
+		const late: Clock = {
+			now: clock.now,
+			sleep: async (ms) => {
+				await clock.sleep(ms);
+				await meanwhile();
+				await clock.sleep(SECOND);
+			}
+		};
+		return fetchAt(bkk('10:43:00'), { clock: late, respond: () => error500 });
+	}
+
+	it('is told that the other attempt is still running, and exits 0', async () => {
+		const clock = steppedClock(bkk('10:43:00'));
+		const other = await newProcess({ clock, respond: () => ({ kind: 'hang' }) });
+		const { failed, refused } = await wakesLate(clock, async () => {
+			void other.start().catch(() => {});
+		});
+		expect(refused).toMatchObject({ refused: 'busy', attempt: 2 });
+		expect(logs.at(-1)).toContain('attempt 2, started at 2026-12-16T03:48:00.000Z, has not');
+		expect(failed).toBe(false);
+	});
+
+	it('exits 0 when the other attempt has failed too: the other job reports that', async () => {
+		const clock = steppedClock(bkk('10:43:00'));
+		const other = await newProcess({ clock, respond: () => error500 });
+		let otherJob: HourlyFetchJob | undefined;
+		const { failed, refused } = await wakesLate(clock, async () => {
+			otherJob = await other.start();
+		});
+		expect(jobFailed(otherJob!)).toBe(true);
+		expect(refused).toMatchObject({ refused: 'outside-window' });
+		expect(failed).toBe(false);
 	});
 });
 

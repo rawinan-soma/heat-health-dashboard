@@ -541,11 +541,12 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions:**
 
-- The Point's Daily Max Heat Index for that day is the highest of its hourly Heat Index values.
+- When the Point has every hour from 10:00 to 18:00 of that day (nine hours, both ends included), its Daily Max Heat Index is the highest of all the hourly Heat Index values it has that day, the hours outside 10:00 to 18:00 included. The Point's highest temperature follows the same rule (#60, #63).
 
 **Exception conditions:**
 
-- **Some hours of the day are missing** → Unknown whether the maximum of the available hours is used (OQ-26).
+- **Any hour from 10:00 to 18:00 is missing** → the Point has no Daily Max Heat Index and no highest temperature for that day (#63).
+- **Only hours outside 10:00 to 18:00 are missing** → the Point keeps its value, from the hours it has (#63).
 
 **Alternate conditions:**
 
@@ -554,11 +555,12 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 **Workflow:**
 
 1. Group hours by Asia/Bangkok date.
-2. Take the highest Heat Index.
+2. Leave out a day that lacks any hour from 10:00 to 18:00.
+3. Take the highest Heat Index.
 
 > ⚠️ **Never compute it from the day's maximum temperature and average humidity. Do not "fix" this.** That pairs the afternoon temperature with the night humidity and overstates the risk: 36 °C at 70% gives 54.2 °C (อันตรายมาก), while the realistic 36 °C at 45% gives 41.0 °C (เตือนภัย) (#3, #6; Ref-6).
 
-**Source:** US-01, US-17, S4, S5 · glossary (Daily Max Heat Index) · #3, #6
+**Source:** US-01, US-17, S4, S5 · glossary (Daily Max Heat Index) · #3, #6, #60, #63
 
 ### 4.9 FR-09: Compute the Province Heat Index
 
@@ -799,7 +801,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **A forecast day has no data in the current set** → Unknown what the card shows. This happens every night between 00:00 and the 06:00 run: the 18:00 set holds only the day it was fetched plus 2, so the last card's day is not in it (OQ-25).
+- **No Province has a Province Heat Index for a forecast day in the current set** → the card shows "—" and "ไม่มีข้อมูล", and shows a value again once a set covers that day from 10:00 to 18:00 (#63). This happens every night between 00:00 and the 06:00 run: the 18:00 set holds only the day it was fetched plus 2, so the last card's day is not in it.
 
 **Alternate conditions:**
 
@@ -827,7 +829,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 **Post-conditions:**
 
 - A line chart shows the National Heat Index of each of the past 5 days, computed from history only (#1, #9, #20).
-- A day with no history has no point on the chart (#9).
+- A day has a point only when at most 10 Provinces lack a Province Heat Index for it (FR-08, FR-09; PR #33; #63). A day with no history therefore has none (#9).
 
 **Exception conditions:**
 
@@ -842,7 +844,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. For each of the 5 days, compute the National Heat Index from history.
 2. Plot the days that have a value.
 
-> ⚠️ **The 5 days are the past 5 days; today is not one of them** (#20, "5 วันที่ผ่านมา"; OQ-09). #14 says a day without complete history has no point; how many Provinces may lack history before a day has no point is not decided (OQ-15).
+> ⚠️ **The 5 days are the past 5 days; today is not one of them** (#20, "5 วันที่ผ่านมา"; OQ-09). #14 says a day without complete history has no point; the owner set the limit at 10 Provinces on PR #33.
 
 **Source:** US-05, S7 · #1, #9, #14, #20 · X14
 
@@ -1530,7 +1532,7 @@ Every item here was **put explicitly, weighed, and adopted. None is an oversight
 
 ### 6.4 Open questions
 
-As of 2026-12-14. **OQ-07 blocks the advice content; the others can be decided while building.** Five questions (OQ-09, OQ-13, OQ-15, OQ-20, OQ-22) have an answer in a source and wait for the owner to close them. OQ-28 to OQ-51 came from the TRD, the Backend Schema and the App Flow; OQ-29, OQ-31, OQ-42 and OQ-43 need an answer before the fetch-resilience ticket #18 is built. **This is the single open-question register for the PRD, SRS, TRD, Backend Schema and App Flow.** Other documents cite OQ-nn at the point it affects them.
+As of 2026-12-14. **OQ-07 blocks the advice content; the others can be decided while building.** Seven questions (OQ-09, OQ-13, OQ-15, OQ-20, OQ-22, OQ-25, OQ-26) have an answer in a source and wait for the owner to close them. OQ-28 to OQ-51 came from the TRD, the Backend Schema and the App Flow; OQ-29, OQ-31, OQ-42 and OQ-43 need an answer before the fetch-resilience ticket #18 is built. **This is the single open-question register for the PRD, SRS, TRD, Backend Schema and App Flow.** Other documents cite OQ-nn at the point it affects them.
 
 | ID | Question | Raised in | Owner | Consequence of the answer | Source |
 |---|---|---|---|---|---|
@@ -1558,8 +1560,8 @@ As of 2026-12-14. **OQ-07 blocks the advice content; the others can be decided w
 | **OQ-22** | #13 says the same information as the map must be readable from the Province list, but the decided list (#1, #7) holds only Provinces at อันตรายมาก and อันตราย. Is there a full 77-Province text list or table for assistive technology, or is the map made accessible in another way? | SRS FR-26 | unnamed | Blocks meeting US-14 and WCAG 2.2 AA (NFR-21) for Provinces below อันตราย. **Answered 2026-12-13 by #14 (story 22) and #21: every Province's Risk Level must be readable from the list or from a text alternative to the map, checked through the accessibility tree. Its form is left to App Flow. The owner closes it.** | #1, #7, #13, #14, #21 |
 | **OQ-23** | May the page use analytics, cookies or other visitor tracking? No source says. | SRS §5.3 | unnamed | If yes, privacy requirements (consent, PDPA) must be added. | none |
 | **OQ-24** | How many visitors are expected, how often, and what peak load (for example during a heat wave) must the page handle? | SRS §2.3, §5.1 | unnamed | Could add a capacity NFR. | none |
-| **OQ-25** | Between 00:00 and the 06:00 run, the current set is the 18:00 set of the previous day, which holds that day plus 2 days. Today then has only 1 day ahead in it. What does the last forecast card show in that window? | SRS FR-16 | unnamed | Defines a state every night; may change the fetch request or the card. | #5, #9 (C1) |
-| **OQ-26** | What happens when some hours of a day are missing for a Point (a missing hour, or `temp_c` or `humidity` missing in an hour): is the Daily Max taken over the available hours, or does the Point have no data for that day? | SRS FR-07, FR-08 | unnamed | Defines Daily Max for incomplete forecast days; history is already discarded unless complete (#9). | glossary; #9 |
+| **OQ-25** | Between 00:00 and the 06:00 run, the current set is the 18:00 set of the previous day, which holds that day plus 2 days. Today then has only 1 day ahead in it. What does the last forecast card show in that window? | SRS FR-16 | unnamed | Defines a state every night; may change the fetch request or the card. **Answered 2026-12-16 by #60 and #63: the card shows "ไม่มีข้อมูล" until a set covers that day.** | #5, #9 (C1), #60, #63 |
+| **OQ-26** | What happens when some hours of a day are missing for a Point (a missing hour, or `temp_c` or `humidity` missing in an hour): is the Daily Max taken over the available hours, or does the Point have no data for that day? | SRS FR-07, FR-08 | unnamed | Defines Daily Max for incomplete forecast days; history is already discarded unless complete (#9). **Answered 2026-12-16 by #60 and #63 for a missing hour: the Point has no data for a day that lacks any hour from 10:00 to 18:00, and other missing hours do not matter.** | glossary; #9, #60, #63 |
 | **OQ-27** | How many nightly backups are kept, and how is a restore tested? | SRS NFR-10 | unnamed (system operator) | Completes NFR-10's measure. **Narrowed 2026-12-13 by #23, not closed:** the runbook covers restoring a backup; the number kept and the restore-test schedule are still open. | #1, #23 |
 | **OQ-28** | Which Node version, base image, language (TypeScript or JavaScript) and exact versions of SvelteKit, Svelte, adapter-node, pnpm, drizzle-orm, drizzle-kit, better-sqlite3, d3-geo, d3-scale, Kanit, lucide, Vitest, Playwright and axe-core are used, and how the Kanit font is served? Only Tailwind v4 and daisyUI 5 are given (#11). The lockfile from #15 can answer most of it. | TRD §2, §3 | unnamed (tech lead) | Fixes the versions in TRD §3; no FR changes. | #11, #15 |
 | **OQ-29** | What starts retry attempts 2 to 4 within the hour, and how far apart are they: more timer firings, or one `fetch` container that loops and waits? How do the slot and the attempt number reach `runFetch`? | TRD TD-08, TD-09, §7, sequence-fetch | unnamed (tech lead) | Shapes how the fetch job starts and retries (FR-02). Decide before #18 is built. | #9, #14, #18 |
@@ -1594,8 +1596,8 @@ As of 2026-12-14. **OQ-07 blocks the advice content; the others can be decided w
 - [ ] Put the mockup image or its exact advice wording in the repository (OQ-07).
 - [x] ~~Put the 126-Point file in the repository~~ **on `main` 2026-12-13** at 471251c (OQ-13, awaiting close).
 - [ ] Set the colour values and write `DESIGN.md` (OQ-12).
-- [ ] Decide the partial-data rules for Bangkok and incomplete days (OQ-16, OQ-26), and update the glossary for OQ-15 and OQ-20.
-- [ ] Decide the forecast days and the night-time card (OQ-10, OQ-25).
+- [ ] Decide the partial-data rule for Bangkok (OQ-16), and update the glossary for OQ-15 and OQ-20.
+- [ ] Decide the forecast days (OQ-10).
 - [ ] Measure the Bangkok weather cells again in March–May (#10; A3).
 - [x] ~~Decide the provider plan~~ **closed 2026-12-13**: Free plan, 2 forecast days, configurable (#5).
 - [x] ~~Decide the Heat Index source~~ **closed 2026-12-13**: computed with NWS (#6, ADR 0001).

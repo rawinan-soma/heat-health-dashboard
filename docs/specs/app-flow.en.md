@@ -185,8 +185,8 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 ## 7. Empty states, loading and notifications
 
 - **Empty state, no current set** (no forecast set under 24 hours old, including before the first fetch, #15): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the national cards show no value (FR-15); the most-dangerous list has no Province (its text: OQ-21); what the forecast cards show is open (OQ-50) and so is what the data-time line shows (OQ-45). The trend still shows the history it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
-- **Partial set:** no warning bar; only the missing Provinces are grey "ไม่มีข้อมูล" (FR-12, FR-22); the National Heat Index is the mean of the Provinces with data (FR-11, #19). Bangkok with some khet missing: OQ-16.
-- **One forecast day missing** (every night from 00:00 to the 06:00 run): what the last forecast card shows is open (OQ-25).
+- **Partial set:** no warning bar; only the missing Provinces, and those whose day lacks any hour from 10:00 to 18:00 (FR-08), are grey "ไม่มีข้อมูล" (FR-12, FR-22); the National Heat Index is the mean of the Provinces with data (FR-11, #19). Bangkok with some khet missing: OQ-16.
+- **One forecast day missing or covered only in part** (every night from 00:00 to the 06:00 run): its card shows "—" and "ไม่มีข้อมูล" until a set covers the day from 10:00 to 18:00 (FR-08, FR-16).
 - **Trend with no history** (the first days after launch): the chart has no points (FR-17); whether it shows a message is open (OQ-46).
 - **"ปกติ" versus "ไม่มีข้อมูล":** both grey, never the same label (SRS §3.1).
 - **Loading:** the page arrives rendered from the server (TRD §6, TD-01); no source sets a spinner, skeleton or maximum wait. If the map is drawn in the browser (OQ-33), the map area renders after its script loads. Whether an open page refreshes its data at a new fetch slot or at midnight, or only on reload, is open (OQ-51).

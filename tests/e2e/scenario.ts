@@ -10,8 +10,6 @@ import type { MapLevel } from '../../src/lib/map-level.ts';
  * once from the sample hours with the NWS formula and are pinned so the page is checked against
  * numbers, not against the code that computes them.
  */
-const HOT_KHET = '1017';
-
 export const expectedProvinces: Record<
 	string,
 	{ name: string; level: MapLevel; label: string; heatIndex?: string; maxTemp?: string }
@@ -68,7 +66,7 @@ export function expectedTodayCards(): { maxTemp: string; heatIndex: string } {
 }
 
 const byDistCode: Record<string, FakeAnswer> = {
-	[HOT_KHET]: { kind: 'sample', tempOffsetC: 3, humidity: 79 },
+	'1001': { kind: 'sample', tempOffsetC: 3, humidity: 79 },
 	'2001': { kind: 'sample', tempOffsetC: 1.2, humidity: 70 },
 	'3001': { kind: 'sample', tempOffsetC: -4, humidity: 60 },
 	'5001': { kind: 'sample', tempOffsetC: -8 },
@@ -117,10 +115,7 @@ export const PARTIAL_TREND_DAY = '2026-12-11';
  * every Point reads the same, so the value stays the same.
  */
 export function trendRespondLacking(lacking: number): Respond {
-	const codes = [...new Set(points.map((p) => p.prov_code))].slice(0, lacking);
-	const failing = new Set(
-		points.filter((p) => codes.includes(p.prov_code)).map((p) => p.dist_code)
-	);
+	const failing = new Set(points.slice(0, lacking).map((p) => p.dist_code));
 	return (at, _, endpoint) => {
 		if (endpoint.name !== 'history') return { kind: 'sample' };
 		const point = points.find((p) => p.lat === at.lat && p.lon === at.lon);

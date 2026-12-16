@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadDashboard } from '../dashboard.ts';
 import { openDb } from '../db/client.ts';
-import { fetchRun } from '../db/schema.ts';
+import { points } from '../../reference/index.ts';
+import { fetchRun, historyHour } from '../db/schema.ts';
 import {
 	FAKE_WEATHERAPI_KEY,
 	QUOTA_EXCEEDED,
@@ -40,7 +41,7 @@ describe('history backfill entry', () => {
 
 		expect(result.stderr).toBe('');
 		expect(result.status).toBe(0);
-		expect(result.requests).toHaveLength(5 * 126);
+		expect(result.requests).toHaveLength(5 * 77);
 		expect(trend().map((day) => day.date)).toEqual(DAYS);
 		expect(trend().every((day) => day.reading !== null)).toBe(true);
 		expect(db.select().from(fetchRun).all()).toEqual([]);
@@ -55,17 +56,43 @@ describe('history backfill entry', () => {
 			return { kind: 'sample' };
 		});
 		expect(first.status).toBe(1);
-		expect(first.stdout).toContain('backfill: 2026-12-12: 126 of 126 points complete');
-		expect(first.stdout).toContain('backfill: 2026-12-11: 0 of 126 points complete');
+		expect(first.stdout).toContain('backfill: 2026-12-12: 77 of 77 points complete');
+		expect(first.stdout).toContain('backfill: 2026-12-11: 0 of 77 points complete');
 
 		const second = await backfill(path);
 		expect(second.status).toBe(0);
 		expect(new Set(second.requests.map((r) => r.date))).toEqual(
 			new Set(['2026-12-10', '2026-12-11'])
 		);
-		expect(second.requests).toHaveLength(2 * 126);
+		expect(second.requests).toHaveLength(2 * 77);
 
 		expect((await backfill(path)).requests).toHaveLength(0);
+	});
+
+	it('counts current Points only, though history of other Bangkok khet remains', async () => {
+		const path = tempDbPath();
+		const day = DAYS[4];
+		openDb(path)
+			.insert(historyHour)
+			.values(
+				Array.from({ length: 24 }, (_, hour) => ({
+					pointId: '1017',
+					timeEpoch: Date.parse(`${day}T00:00:00+07:00`) / 1000 + hour * 3600,
+					dateBkk: day,
+					fetchedAt: now,
+					tempC: 37,
+					humidity: 79,
+					heatindexC: 0
+				}))
+			)
+			.run();
+		const result = await backfill(path, (at) =>
+			at.lat === points[0].lat && at.lon === points[0].lon
+				? { kind: 'error', status: 500, code: 9999, message: 'x' }
+				: { kind: 'sample' }
+		);
+		expect(result.stdout).toContain(`backfill: ${day}: 76 of 77 points complete`);
+		expect(result.status).toBe(1);
 	});
 
 	it('stops at the first quota answer and exits 1', async () => {

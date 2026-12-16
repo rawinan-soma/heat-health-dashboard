@@ -37,10 +37,8 @@ const history: HistorySeed[] = [
 	{ date: '2026-04-12', lacks: (i) => firstTen.has(points[i].dist_code) }
 ];
 
-const firstTen = new Set(provinces.slice(0, 10).flatMap((p) => p.points.map((pt) => pt.dist_code)));
-const firstEleven = new Set(
-	provinces.slice(0, 11).flatMap((p) => p.points.map((pt) => pt.dist_code))
-);
+const firstTen = new Set(provinces.slice(0, 10).map((p) => p.point.dist_code));
+const firstEleven = new Set(provinces.slice(0, 11).map((p) => p.point.dist_code));
 
 type Variant = { name: string; fetchedAt: (slot: number) => (index: number) => number | null };
 const variants: Variant[] = [

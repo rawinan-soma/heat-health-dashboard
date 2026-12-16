@@ -49,7 +49,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-01 flow](diagrams/flow-check-map.png)
 
-*Source: [`diagrams/flow-check-map.drawio`](diagrams/flow-check-map.drawio). Main path, plus branches for no current set (FR-22), a partial set (FR-12), a Province with no data (FR-14) and pin and unpin (FR-14).*
+*Source: [`diagrams/flow-check-map.drawio`](diagrams/flow-check-map.drawio). Main path, plus branches for no current set (FR-22), a partial set (FR-12), a Province with no data (FR-14) and pin and unpin (FR-14). The diagram is from before #65: read "current set" in it as the live Points (FR-12).*
 
 ### FL-02: Read the national picture
 
@@ -62,7 +62,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-02 flow](diagrams/flow-read-national.png)
 
-*Source: [`diagrams/flow-read-national.drawio`](diagrams/flow-read-national.drawio). Main path, plus branches for no current set (FR-15, FR-22), a forecast day missing from the current set (FR-16, OQ-25) and a trend day without history (FR-17).*
+*Source: [`diagrams/flow-read-national.drawio`](diagrams/flow-read-national.drawio). Main path, plus branches for no current set (FR-15, FR-22), a forecast day missing from the current set (FR-16, OQ-25) and a trend day without history (FR-17). The diagram is from before #65: read "current set" in it as the live Points (FR-12).*
 
 ### FL-03: Find the most dangerous Provinces and locate them
 
@@ -136,8 +136,8 @@ One diagram per entity that has states. Each transition on the diagram reads "ev
 **State values.** The state values come from the FRs and were checked against Backend Schema v0.2 §6 on 2026-12-14; the stored values match:
 
 - Fetch run status: `ok`, `partial`, `failed` (FR-06). "Started" is not a stored value. What a started attempt stores until it ends is open (OQ-42): `failed` with no end time under TD-19 (Proposed), or no status (NULL) under PR #25 (not merged).
-- Forecast set: Being fetched, Current, Superseded, Expired, No set stored. These are descriptive names; FR-12 derives them from the slot and the age of the data, not from a stored column.
-- History day of a Point: Incomplete, Complete, Missed. Descriptive names; FR-03 derives them from the number of stored hours.
+- Forecast set, of the WeatherAPI job until #68: Being fetched, Current, Superseded, Expired, No set stored. These are descriptive names, derived from the slot and the age of the data, not from a stored column. The page has no set since #65: a Point is live or expired by its last fetch (FR-12).
+- History day of a Point, of the WeatherAPI job until #68: Incomplete, Complete, Missed. Descriptive names; FR-03 derives them from the number of stored hours.
 - Province details on the map: Hidden, Shown, Pinned, Highlighted. Interface state only; nothing is stored.
 
 The display category of a Province on the map (one of the four Risk Levels, "ปกติ" or "ไม่มีข้อมูล") is computed on every read (FR-10, FR-13, FR-27), not a state with transitions, so it has no diagram. FL-01 shows how it is chosen.
@@ -166,7 +166,7 @@ Since #65 the page has no forecast set. Each Point is live until 24 hours after 
 
 ![State: history day](diagrams/state-history-day.png)
 
-*Source: [`diagrams/state-history-day.drawio`](diagrams/state-history-day.drawio).*
+*Source: [`diagrams/state-history-day.drawio`](diagrams/state-history-day.drawio). It describes the WeatherAPI job. Since #65 the trend reads the TMD hours kept of past days (FR-17).*
 
 ## 6. Menus and actions by user class
 

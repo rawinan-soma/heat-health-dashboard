@@ -1,14 +1,14 @@
 # The production Compose project, after rawinan-soma/as-dashboard. On the LXC: copy .env.example to
-# .env, fill in its production section, `chmod 600 .env` (it holds the WeatherAPI key, the TMD
-# token and the tunnel token), set IMAGE_TAG in it, then run
-# `docker compose pull && docker compose up -d`.
+# .env, fill in its first and last sections, `chmod 600 .env` (it holds the TMD token and the tunnel
+# token), set IMAGE_TAG in it, then run
+# `docker compose --profile jobs pull && docker compose up -d`.
 # Nothing is built on the server. Every step, with backup, restore and upgrade: docs/runbook.md.
 #
 # The app image serves three services:
 # - web serves the page and /health and runs all the time. It publishes no port: cloudflared
 #   reaches it as http://web:3000, the service URL of the tunnel's public hostname on Cloudflare.
-# - fetch runs one fetch job and exits. The systemd timer in ops/systemd starts it at 06:00 and
-#   18:00 Asia/Bangkok with `docker compose run --rm fetch`; `up` never starts it.
+# - fetch runs one fetch job and exits. The systemd timer in ops/systemd starts it every hour on the
+#   hour with `docker compose run --rm fetch`; `up` never starts it.
 # - backup runs the sqlite3 shell for ops/backup.sh and ops/restore.sh; `up` never starts it either.
 # The job image, with Chromium, serves one more:
 # - dashboard-image makes the Dashboard Image from web's render page and exits (ADR 0005). systemd
@@ -17,8 +17,8 @@
 # nightly backups in the `backups` volume, both inside the LXC, so the vzdump snapshot holds them.
 # The Dashboard Image lives in the `images` volume, which web only reads.
 #
-# Never paste the output of `docker compose config` anywhere: it prints the WeatherAPI key, the
-# TMD token and the tunnel token from .env. Check the file with `docker compose config --quiet`.
+# Never paste the output of `docker compose config` anywhere: it prints the TMD token and the tunnel
+# token from .env. Check the file with `docker compose config --quiet`.
 name: heat-health-dashboard
 
 x-logging: &logging
@@ -39,7 +39,7 @@ services:
   web:
     <<: *app
     environment:
-      # Forecast days after today. The page and the fetch job must agree, so both read it from .env.
+      # Forecast days the page shows after today.
       FORECAST_DAYS: ${FORECAST_DAYS:-2}
       # The site's public address, printed on the Dashboard Image.
       SITE_URL: ${SITE_URL:-}
@@ -69,13 +69,11 @@ services:
 
   fetch:
     <<: *app
-    command: ['node', 'src/lib/server/fetch/main.ts']
+    command: ['node', 'src/lib/server/fetch/fetch-tmd.ts']
     environment:
-      # The fetch entry stops with "WEATHERAPI_KEY is not set" while it is empty.
-      WEATHERAPI_KEY: ${WEATHERAPI_KEY:-}
-      # The TMD smoke test and the TMD fetch by hand read it (docs/runbook.md); this command does not.
+      # Only this service gets the token. The job stops with "TMD_NWP_TOKEN is not set" while it is
+      # empty.
       TMD_NWP_TOKEN: ${TMD_NWP_TOKEN:-}
-      FORECAST_DAYS: ${FORECAST_DAYS:-2}
     volumes:
       - data:/data
     profiles: [jobs]

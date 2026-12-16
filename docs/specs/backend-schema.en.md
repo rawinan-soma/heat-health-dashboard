@@ -49,7 +49,7 @@ Types are SQLite storage classes. Every value in the Null and Default columns, e
 
 ### `forecast_hour`
 
-The hourly forecast values of each Point for today and the configured forecast days, as fetched at one scheduled slot (FR-01, FR-04). Retries within a slot add rows to the same set, because they carry the same `scheduled_slot` (#9; FR-02). The current set is the set of the latest `scheduled_slot` that is not older than 24 hours; a partial set still counts, and a Point missing from it is not filled from an earlier set (FR-12). The fetch job deletes rows older than 24 hours at every run (FR-05).
+The hourly forecast values of each Point for today and the configured forecast days, as fetched at one scheduled slot (FR-01, FR-04). Retries within a slot add rows to the same set, because they carry the same `scheduled_slot` (#9; FR-02). The page does not read this table since #65; it reads `point_hour` (FR-12). The fetch job deletes rows older than 24 hours at every run (FR-05).
 
 | Column | Data type | Null | Default | Key / Constraint | Sensitivity | Description |
 |---|---|---|---|---|---|---|
@@ -69,7 +69,7 @@ The hourly forecast values of each Point for today and the configured forecast d
 
 ### `history_hour`
 
-The hourly values of yesterday for each Point, written only when the provider returned all 24 hours of that day (FR-03). Rows are appended once per Point and hour and are never replaced or deleted (#9, #20). The 5-day trend reads this table only (FR-17). Hourly values for recomputing the Heat Index after a formula correction come from here (ADR 0001; #9).
+The hourly values of yesterday for each Point, written only when the provider returned all 24 hours of that day (FR-03). Rows are appended once per Point and hour and are never replaced or deleted (#9, #20). The page does not read this table since #65: the 5-day trend reads the past days of `point_hour` (FR-17).
 
 | Column | Data type | Null | Default | Key / Constraint | Sensitivity | Description |
 |---|---|---|---|---|---|---|
@@ -168,9 +168,10 @@ SQLite has no users, roles or row-level security. Access is decided by who can o
 | Public health staff | `point_hour`, `point_fetch`, `hourly_fetch_run` | None directly. Same page as the general public (X3) | Not applicable | NFR-07 |
 | System operator | All tables | R, W, D through a shell on the host, outside the application | None | NFR-10, NFR-11, NFR-12 |
 | `web` service (system process, not a user class) | `point_hour`, `point_fetch`, `hourly_fetch_run` | R. Also runs migrations at start (§8) | None | FR-24, FR-27, NFR-19 |
-| `fetch` service (system process, not a user class) | `forecast_hour` | R, W, D (deletes rows older than 24 hours) | None | FR-01, FR-05 |
-| `fetch` service | `history_hour` | R, W (append only, never updates or deletes) | None | FR-03, NFR-11 |
-| `fetch` service | `fetch_run` | R, W (inserts one row per attempt and closes it) | None | FR-06, NFR-12 |
+| `fetch` service (system process, not a user class), the TMD job | `point_hour`, `point_fetch`, `hourly_fetch_run` | R, W (deletes nothing) | None | FR-01, NFR-12 (#64, #67) |
+| The old job, `pnpm fetch`, run by hand until #68 removes it | `forecast_hour` | R, W, D (deletes rows older than 24 hours) | None | FR-01, FR-05 |
+| The old job, `pnpm fetch` | `history_hour` | R, W (append only, never updates or deletes) | None | FR-03, NFR-11 |
+| The old job, `pnpm fetch` | `fetch_run` | R, W (inserts one row per attempt and closes it) | None | FR-06, NFR-12 |
 | UptimeRobot (system actor) | All tables | None directly. Reads `/health`, which reads the Data Time's age and the number of Provinces with no data | Not applicable | FR-24, NFR-09 |
 
 | Topic | Implementation in the database | Meets |

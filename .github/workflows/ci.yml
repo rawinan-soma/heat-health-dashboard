@@ -1,6 +1,6 @@
 # Checks every push and pull request, and publishes the tested image from main. The workflow never
-# deploys and holds no WeatherAPI key: tests use a fake API. The only secret it uses is the run's
-# own GITHUB_TOKEN, with packages: write in the publish job alone.
+# deploys and holds no TMD token and no WeatherAPI key: tests use fake APIs. The only secret it uses
+# is the run's own GITHUB_TOKEN, with packages: write in the publish job alone.
 name: CI
 
 on:
@@ -110,16 +110,22 @@ jobs:
           docker build "${labels[@]}" --target dashboard-image --tag "$JOB_IMAGE:$TAG" .
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-      # The fetch entry ships as TypeScript source, so run it once on an empty database to prove the
-      # image holds everything it imports. CI holds no WeatherAPI key, so the entry must load, migrate
-      # and then stop at the missing key.
-      - name: Run the fetch entry in the image
+      # The fetch entries ship as TypeScript source, so run each once on an empty database to prove the
+      # image holds everything it imports. CI holds no TMD token and no WeatherAPI key, so each entry
+      # must load, migrate and then stop with the name of the variable it lacks. compose.yaml runs the
+      # first; the second ships until #68 removes it.
+      - name: Run the fetch entries in the image without a token
         run: |
-          if output=$(docker run --rm --tmpfs /data:uid=1000,gid=1000 "$IMAGE:$TAG" node src/lib/server/fetch/main.ts 2>&1); then
-            echo "::error::the fetch entry ran without a WeatherAPI key"
-            exit 1
-          fi
-          grep -q 'WEATHERAPI_KEY is not set' <<<"$output" || { echo "$output"; exit 1; }
+          while read -r entry variable; do
+            if output=$(docker run --rm --tmpfs /data:uid=1000,gid=1000 "$IMAGE:$TAG" node "src/lib/server/fetch/$entry" 2>&1); then
+              echo "::error::$entry ran without $variable"
+              exit 1
+            fi
+            grep "$variable is not set" <<<"$output" || { echo "$output"; exit 1; }
+          done <<'ENTRIES'
+          fetch-tmd.ts TMD_NWP_TOKEN
+          main.ts WEATHERAPI_KEY
+          ENTRIES
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # A Playwright version pins one Chromium build, so equal versions mean the job photographs

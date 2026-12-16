@@ -21,7 +21,7 @@ import { layoutBoxes, layoutProblems } from './page-layout.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
-const LABEL = 'บันทึกเป็นภาพ (ข้อมูล 06:00 น.)';
+const LABEL = 'บันทึกเป็นภาพ (รอบ 06:00 น.)';
 const NOT_READY = 'ภาพยังไม่พร้อม';
 const PHONE = { width: 360, height: 800 };
 const TAP_HINT = 'แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด';
@@ -186,16 +186,21 @@ test.describe('a job whose render page cannot open', () => {
 		}
 	});
 
-	test('still removes an old image once the first Point on it has expired', async () => {
+	test('keeps an old image at the instant the first Point on it expires, and removes it 1 ms later', async () => {
 		const dir = test.info().outputPath('image');
 		await copyImage(IMAGE_DIR, dir);
-		const expiresAt = readImageMeta(dir)!.forecastExpiresAt;
-		const job = await runDashboardImage({
-			DASHBOARD_IMAGE_URL: brokenUrl,
-			DASHBOARD_IMAGE_DIR: dir,
-			FIXED_NOW: new Date(expiresAt.getTime() + 1).toISOString()
-		});
-		expect(job.status, job.stderr).toBe(1);
-		expect(await readdir(dir)).toEqual([]);
+		const expiresAt = readImageMeta(dir)!.forecastExpiresAt.getTime();
+		for (const [now, left] of [
+			[expiresAt, [FILE_NAME, META_FILE].sort()],
+			[expiresAt + 1, []]
+		] as const) {
+			const job = await runDashboardImage({
+				DASHBOARD_IMAGE_URL: brokenUrl,
+				DASHBOARD_IMAGE_DIR: dir,
+				FIXED_NOW: new Date(now).toISOString()
+			});
+			expect(job.status, job.stderr).toBe(1);
+			expect((await readdir(dir)).sort()).toEqual(left);
+		}
 	});
 });

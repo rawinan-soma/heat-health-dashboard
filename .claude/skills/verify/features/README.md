@@ -4,7 +4,7 @@ This directory is the maintained source for verifying what a user of heat-health
 
 ## Baseline preconditions
 
-- A run launched with `C launch --run <id>` (scenario `e2e`, server clock 2026-12-13 12:00 Asia/Bangkok, fetch clock 06:01 the same day).
+- A run launched with `C launch --run <id>` (scenario `e2e`, server clock 2026-12-13 08:00 Asia/Bangkok, fetch clock 06:01 the same day).
 - `C doctor --run <id>` passes and shows the `hourly_fetch_run` rows of the 06:00 slot, each `partial` with 76 Points.
 - Never drive an instance this verification did not launch.
 - No real API is called. All data comes from the fake TMD, and in the journeys of the old job from the fake WeatherAPI.
@@ -35,7 +35,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Dangerous Provinces and map interaction](./dangerous-provinces.md) covers the lists at อันตรายมาก and อันตราย, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
 - [National cards](./national-cards.md) covers the data time under the heading, today's national cards and the forecast cards.
 - [No-data banner](./no-data-banner.md) covers the page with no unexpired Point: first deploy, failed fetch, every Point expired.
-- [Health endpoint](./health.md) covers `/health` for uptime monitoring: no Data Time, stale Data Time, missing Provinces.
+- [Health endpoint](./health.md) covers `/health` for uptime monitoring: no unexpired forecast, no Data Time, a Data Time over 3 hours old, missing Provinces.
 - [Trend](./trend.md) covers the National Heat Index chart: the 5-day Trend from the hours kept of past days (points, the gap of a day without them, labels and the table), then the 3-day Outlook from today's card and the forecast cards as a dashed line with hollow markers, the today highlight, the legend, and the dashes when every Point has expired.
 - [Layout, advice and footer](./layout.md) covers where each part sits at 360 px and on a wide screen, the Department of Health advice as a table or as cards, the footer lines, the absence of links, and tooltips at the map's edges.
 - [Dashboard Image](./dashboard-image.md) covers the header button that downloads the JPG of the page and its disabled `ภาพยังไม่พร้อม` state, the download route and its 404, the render page `/dashboard-image`, and the job that photographs it, removes an image once a Point on it has expired and leaves a failed render's image in place.

@@ -218,7 +218,7 @@ const scenarios: Record<string, Scenario> = {
 	},
 	expired: {
 		description:
-			'every Point answers the recorded hours at 06:01 the day before, 30 hours before the server’s clock, so every Point has expired: the banner shows, with the Data Time and the chart’s past day',
+			'every Point answers the recorded hours at 06:01 the day before, 26 hours before the server’s clock, so every Point has expired: the banner shows, with the Data Time and the chart’s past day',
 		fetch: { tmd: () => () => ({ kind: 'sample' }) },
 		fetchesAt: [new Date('2026-12-11T23:01:00Z')],
 		pinned: {

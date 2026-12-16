@@ -19,8 +19,11 @@ const dashboard = 'src/lib/server/dashboard.ts';
 const bangkokTime = 'src/lib/server/bangkok-time.ts';
 const health = 'src/lib/server/health.ts';
 const healthRoute = 'src/routes/health/+server.ts';
+const dashboardImage = 'src/lib/server/dashboard-image.ts';
 const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
 const dashboardTest = 'src/lib/server/dashboard.test.ts';
+const healthTest = 'src/lib/server/health.test.ts';
+const dashboardImageTest = 'src/lib/server/dashboard-image.test.ts';
 const runFetchTest = 'src/lib/server/fetch/run-fetch.test.ts';
 const forecastSetTest = 'src/lib/server/forecast-set.test.ts';
 const backfillTest = 'src/lib/server/fetch/backfill-history.test.ts';
@@ -725,12 +728,67 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*provinceHeatIndex/
 	},
 	{
-		name: '/health calls a Data Time of exactly 13 h stale',
+		name: '/health calls a Data Time of exactly 3 h stale',
 		file: health,
 		find: 'now.getTime() - dataTime.getTime() > MAX_DATA_AGE_MS',
 		replace: 'now.getTime() - dataTime.getTime() >= MAX_DATA_AGE_MS',
 		check: data,
-		expect: /"stale"/
+		expect: /^\s*\+\s+"stale",/m
+	},
+	{
+		name: '/health accepts a Data Time 1 ms over 3 h old',
+		file: health,
+		find: 'MAX_DATA_AGE_MS = 3 * 60 * 60 * 1000',
+		replace: 'MAX_DATA_AGE_MS = 3 * 60 * 60 * 1000 + 1',
+		check: data,
+		expect: /^\s*-\s+"stale",/m
+	},
+	{
+		name: '/health calls a missing Data Time stale',
+		file: health,
+		find: "problems.push('no-data-time')",
+		replace: "problems.push('stale')",
+		check: data,
+		expect: /^\s*-\s+"no-data-time",\n\s*\+\s+"stale",/m
+	},
+	{
+		name: '/health swaps the two causes of the Data Time',
+		file: health,
+		find: "problems.push('no-data-time')",
+		replace: "problems.push('stale')",
+		also: [
+			[
+				"> MAX_DATA_AGE_MS) problems.push('stale')",
+				"> MAX_DATA_AGE_MS) problems.push('no-data-time')"
+			]
+		],
+		check: healthTest,
+		expect:
+			/names every cause that holds once every Point has expired[\s\S]*-\s+"stale",\n\s*\+\s+"no-data-time",/
+	},
+	{
+		name: '/health hides the cause of the Data Time behind no-forecast',
+		file: health,
+		find: "\tif (dataTime === null) problems.push('no-data-time');",
+		replace: "\telse if (dataTime === null) problems.push('no-data-time');",
+		check: data,
+		expect: /"no-forecast",\n\s*-\s+"(stale|no-data-time)",/
+	},
+	{
+		name: '/health hides missing Provinces behind another cause',
+		file: health,
+		find: '\tif (missingProvinces > MAX_MISSING_PROVINCES)',
+		replace: '\tif (!problems.length && missingProvinces > MAX_MISSING_PROVINCES)',
+		check: data,
+		expect: /^\s*-\s+"missing-provinces",/m
+	},
+	{
+		name: 'the Dashboard Image matches the latest Fetch Run on its id alone',
+		file: dashboardImage,
+		find: '\t\tmeta.scheduledSlot.getTime() !== latestRun.scheduledSlot.getTime() ||\n',
+		replace: '',
+		check: dashboardImageTest,
+		expect: /is not ready while it shows the run of that id in another slot/
 	},
 	{
 		name: '/health fails with exactly 10 Provinces missing',

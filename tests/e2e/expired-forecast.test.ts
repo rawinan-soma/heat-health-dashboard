@@ -15,7 +15,7 @@ test('/health is unavailable once every Point has expired', async ({ request }) 
 	expect(response.status()).toBe(503);
 	expect(await response.json()).toEqual({
 		status: 'unavailable',
-		problems: ['no-forecast', 'missing-provinces'],
+		problems: ['no-forecast', 'stale', 'missing-provinces'],
 		dataTime: '2026-12-11T23:00:00.000Z',
 		missingProvinces: 77
 	});

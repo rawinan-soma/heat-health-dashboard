@@ -302,7 +302,10 @@ describe('loadDashboard', () => {
 			expect(dashboard.dataTime).toBeNull();
 			expect(healthOf(dashboard, now)).toMatchObject({
 				httpStatus: 503,
-				body: { problems: ['no-forecast', 'missing-provinces'], missingProvinces: 77 }
+				body: {
+					problems: ['no-forecast', 'no-data-time', 'missing-provinces'],
+					missingProvinces: 77
+				}
 			});
 		});
 

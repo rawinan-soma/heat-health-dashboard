@@ -19,14 +19,17 @@ export const FETCHED_DATABASE_PATH = resolve('.e2e/fetched.db');
 export const FETCHED_PORT = 4174;
 export const FETCHED_URL = `http://127.0.0.1:${FETCHED_PORT}`;
 
-/** The servers' stopped clock: 12:00 Asia/Bangkok on 2026-12-13. */
-export const FETCHED_NOW = new Date('2026-12-13T05:00:00Z');
+/**
+ * The servers' stopped clock: 08:00 Asia/Bangkok on 2026-12-13, 2 hours after the slot of FETCH_AT,
+ * so /health answers 200.
+ */
+export const FETCHED_NOW = new Date('2026-12-13T01:00:00Z');
 
 /** The fetch's clock: 06:01 Asia/Bangkok the same day, one minute into the 06:00 slot. */
 export const FETCH_AT = new Date('2026-12-12T23:01:00Z');
 
 /**
- * The global setup fills this database with a fetch at 06:01 Asia/Bangkok the day before, 30
+ * The global setup fills this database with a fetch at 06:01 Asia/Bangkok the day before, 26
  * hours before FETCHED_NOW, and its server runs at FETCHED_NOW, so every Point has
  * expired.
  */

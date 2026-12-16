@@ -6,7 +6,7 @@
 | **Version** | 0.3 |
 | **Date** | 2026-12-17 |
 | **Status** | Draft |
-| **Documents derived from this one** | [SRS](srs.en.md) v0.4 (Draft) |
+| **Documents derived from this one** | [SRS](srs.en.md) v0.5 (Draft) |
 
 > **This document answers "what are we building, for whom, why, and how far does the scope go".** Testable requirements (FR, NFR), constraints, assumptions, risks and open questions live in the SRS and are not restated here.
 

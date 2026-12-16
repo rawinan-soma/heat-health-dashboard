@@ -15,7 +15,7 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #19, #20, #21, #48, #60, #62, #63 and #65 for what the page and /health show, written
+ * The rules of #19, #20, #21, #48, #60, #62, #63, #65 and #66 for what the page and /health show, written
  * from the tickets and not from dashboard.ts: they read the rows straight from SQLite and share no
  * code with the read model except the Heat Index formula, the reference data and the types. The
  * rounding and the Risk Level bands are written again here from GLOSSARY.md.
@@ -112,15 +112,15 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 	const expiry = new Map(
 		fetches.filter((f) => isPoint.has(f.point_id)).map((f) => [f.point_id, f.fetched_at + DAY])
 	);
-	const isLive = (pointId: string) => now <= (expiry.get(pointId) ?? -Infinity);
+	const isUnexpired = (pointId: string) => now <= (expiry.get(pointId) ?? -Infinity);
 	const byDate = Map.groupBy(hours, (row) => row.date_bkk);
 	const heldOn = (date: string) => byDate.get(date) ?? [];
-	const liveOn = (date: string) => heldOn(date).filter((row) => isLive(row.point_id));
+	const unexpiredOn = (date: string) => heldOn(date).filter((row) => isUnexpired(row.point_id));
 
-	const todayPerProvince = dayPerProvince(liveOn(today), today);
+	const todayPerProvince = dayPerProvince(unexpiredOn(today), today);
 	const outlook = Array.from({ length: FORECAST_DAYS }, (_, i) => {
 		const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + (i + 1) * DAY);
-		return { date, days: dayPerProvince(liveOn(date), date) };
+		return { date, days: dayPerProvince(unexpiredOn(date), date) };
 	});
 	const provincesToday = provinces.map((province, i) => {
 		const day = todayPerProvince[i];
@@ -164,7 +164,7 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 			return { date, reading: missing > 10 ? null : national(days) };
 		}),
 		missingProvinces: todayPerProvince.filter((h) => h === null).length,
-		fetchFailedBanner: !points.some((point) => isLive(point.dist_code))
+		fetchFailedBanner: !points.some((point) => isUnexpired(point.dist_code))
 	};
 }
 
@@ -245,15 +245,19 @@ function national(days: ({ hi: number; temp: number } | null)[]) {
 }
 
 /**
- * What /health must answer for that page at `now`: 503 with no unexpired Point, a Data Time over 13 hours
- * old or missing, or more than 10 Provinces without a reading.
+ * What /health must answer for that page at `now`. #66: 503 with no unexpired Point, when no slot
+ * ever had 67 Points, with a Data Time over 3 hours old, or with more than 10 Provinces without a
+ * reading. Each cause has its own name, and all that hold are listed in this order.
  */
 export function expectedHealth(dashboard: Dashboard, now: number): Health {
 	const { dataTime, missingProvinces, fetchFailedBanner } = dashboard;
-	const problems: Health['body']['problems'] = [];
-	if (fetchFailedBanner) problems.push('no-forecast');
-	else if (!dataTime || now > dataTime.getTime() + 13 * HOUR) problems.push('stale');
-	if (missingProvinces > 10) problems.push('missing-provinces');
+	const causes: Record<Health['body']['problems'][number], boolean> = {
+		'no-forecast': fetchFailedBanner,
+		'no-data-time': !dataTime,
+		stale: !!dataTime && now > dataTime.getTime() + 3 * HOUR,
+		'missing-provinces': missingProvinces > 10
+	};
+	const problems = (Object.keys(causes) as (keyof typeof causes)[]).filter((name) => causes[name]);
 	return {
 		httpStatus: problems.length ? 503 : 200,
 		body: {

@@ -24,14 +24,14 @@ On a phone after the dangerous-Province lists, and on a wide screen in the right
 
 Preconditions:
 
-- The server clock 2026-12-13 12:00 Asia/Bangkok (the default), so the trend covers 2026-12-08 to 12-12.
+- The server clock 2026-12-13 08:00 Asia/Bangkok (the default), so the trend covers 2026-12-08 to 12-12.
 
 - **Four days and a gap.** Run `C launch --run trend --scenario trend`. Launch fetches at 06:01 on 2026-12-08, 12-09, 12-11, 12-12 and 12-13 (`TREND_FETCHES_AT` in `tests/e2e/database.ts`), each before the last bringing its own day alone; there is no fetch on 12-10. Then run `C drive trend --run trend`. `ok: true`, `pinned: true`, `points: 4`, `lines: 2`, and `shown` is `2026-12-08 35.0`, `2026-12-09 38.2`, `2026-12-10 -`, `2026-12-11 40.5`, `2026-12-12 44.4`. The values are pinned in `expectedTrend` in `tests/e2e/scenario.ts`. The Outlook is `outlookPoints: 3`, `dashedLines: 1`, `dashedFrom: 2026-12-12`, `today: 2026-12-13`, and `outlook` is `2026-12-13 38.2`, `2026-12-14 37.2`, `2026-12-15 37.3`; the recipe checks each Outlook value against today's card and the forecast cards rather than a pin, and reports any difference in `mismatches`. Repeat with `--browser firefox` and `--viewport 360x800`.
 - **Too few Provinces.** In the `trend` run, 10 Provinces failed on 12-11 (`fetch-3.log` lists them), and 12-11 still shows `40.5`. Run `C launch --run few --scenario trend-few --no-build`, where 11 Provinces failed, then `C drive trend --run few`. `ok: true`, `points: 3`, `lines: 1`, and `shown` has `2026-12-11 -`.
 - **Rows behind it.** `C doctor --run trend` prints `point_hour by day`: 77 Points on each of 12-08, 12-09 and 12-12, 67 on 12-11 and none on 12-10.
 - **First day.** On the baseline run (`e2e`), `C drive trend --run <baseline>` shows no Trend marker and no solid line, then `outlookPoints: 3` and one dashed line from 12-13 (`dashedFrom`).
 - **The next morning.** Run `C launch --run morning --now 2026-12-13T22:01:00Z`, the baseline fetch served at 05:01 on 12-14, 23 hours later, before its Points expire (the e2e `NEXT_MORNING_URL` server). Then `C drive trend --run morning`. The first day is now a Trend day: one marker, on 12-13, `outlookPoints: 2` (12-14 and 12-15; the fetch holds too little of 12-16) and `dashedFrom` is `2026-12-13`.
-- **Every Point expired.** Run `C launch --run expired --scenario expired`, then `C drive trend --run expired`. The fetch is 30 hours old at the server's clock, so `outlookPoints: 0`, `dashedLines: 0`, `outlook` is three `-`, and the Trend still has its one marker, 38.2 on 12-12 (`pinned: true`).
+- **Every Point expired.** Run `C launch --run expired --scenario expired`, then `C drive trend --run expired`. The fetch is 26 hours old at the server's clock, so `outlookPoints: 0`, `dashedLines: 0`, `outlook` is three `-`, and the Trend still has its one marker, 38.2 on 12-12 (`pinned: true`).
 - **No data.** `C launch --run empty --scenario empty`, then `C drive trend --run empty`: eight labelled days, every value `—`, no marker and no line.
 - **Proof.** `trend.png` (the section) and `trend.aria.yml` with `result.json` in `evidence/trend-<browser>-<viewport>/`, and the `point_hour by day` line from `C doctor`.
 

@@ -7,7 +7,7 @@
 | **เวอร์ชัน** | 0.4 |
 | **วันที่** | 2026-12-17 |
 | **สถานะ** | Draft |
-| **มาจาก** | [SRS](srs.th.md) v0.4 (Draft) และ [TRD](trd.th.md) v0.3 (Draft); คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft นอกจากนี้ยังมาจาก [`GLOSSARY.md`](../../GLOSSARY.md), [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), การตัดสินใจใน issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9) และ [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) (ส่วน schema) และ ticket #15, #17, #18 และ #20 |
+| **มาจาก** | [SRS](srs.th.md) v0.5 (Draft) และ [TRD](trd.th.md) v0.4 (Draft); คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft นอกจากนี้ยังมาจาก [`GLOSSARY.md`](../../GLOSSARY.md), [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), การตัดสินใจใน issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9) และ [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) (ส่วน schema) และ ticket #15, #17, #18 และ #20 |
 
 > **เอกสารนี้เป็นเจ้าของแบบจำลองข้อมูลทั้งหมด:** ER diagram, ตาราง, คอลัมน์, ความสัมพันธ์, enum, การเข้าถึง, การเก็บรักษา และ migration ความต้องการด้านความเป็นส่วนตัวและการเก็บรักษามาจาก SRS §5.3 และ §5.4 เอกสารนี้แสดงเพียงว่าโครงสร้างข้อมูลตอบความต้องการเหล่านั้นอย่างไร
 

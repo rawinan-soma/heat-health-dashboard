@@ -18,7 +18,7 @@ The hourly job (`pnpm fetch:tmd`, `src/lib/server/fetch/fetch-tmd.ts`) asks TMD 
 
 Preconditions:
 
-- A live run. The fetch always goes to a fake API. Its clock defaults to 06:01 on 2026-12-13 (`FETCH_AT` in `tests/e2e/database.ts`), while the server's stays at 12:00.
+- A live run. The fetch always goes to a fake API. Its clock defaults to 06:01 on 2026-12-13 (`FETCH_AT` in `tests/e2e/database.ts`), while the server's stays at 08:00.
 
 - **Partial.** The baseline launch does it. Narathiwat fails on every attempt, so `fetch-1.log` shows partial attempts with `76 of 77 points`.
 - **A failed Province keeps its values.** On a baseline run, `C fetch --run <id> --scenario chiang-mai-fails --at 2026-12-13T00:01:00Z` (the 07:00 slot). `C drive tooltip --run <id> 50 96` passes: Chiang Mai still reads `24.8 °C`, and Narathiwat, which had none, now has a value. `C drive cards` shows `07:00 น.`, and `C doctor` shows Chiang Mai's older `point_fetch`.

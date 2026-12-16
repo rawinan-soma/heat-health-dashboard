@@ -4,10 +4,10 @@
 |---|---|
 | **Document owner** | Unknown (OQ-05) |
 | **Platform** | Web: one public page, server-rendered (TRD §6) |
-| **Version** | 0.3 |
+| **Version** | 0.4 |
 | **Date** | 2026-12-17 |
 | **Status** | Draft |
-| **Derived from** | [PRD](prd.en.md) v0.3, [SRS](srs.en.md) v0.4, [TRD](trd.en.md) v0.3 and [Backend Schema](backend-schema.en.md) v0.4, all Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Also issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype is not a decision beyond what #7 records. |
+| **Derived from** | [PRD](prd.en.md) v0.3, [SRS](srs.en.md) v0.5, [TRD](trd.en.md) v0.4 and [Backend Schema](backend-schema.en.md) v0.4, all Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Also issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype is not a decision beyond what #7 records. |
 
 > **This document owns screens, routes, user flows, state transitions and menus by role.** UI rules that are requirements, and copy that carries a decision, live in SRS §3.1. Every flow cites the US-nn and FR-nn it comes from.
 
@@ -114,7 +114,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-06 flow](diagrams/flow-health-alert.png)
 
-*Source: [`diagrams/flow-health-alert.drawio`](diagrams/flow-health-alert.drawio). Main path, plus one branch for each 503 condition of FR-24 and TRD §6: database not readable (TD-20, Proposed), no forecast set (#15), latest set older than 13 hours, more than 10 Provinces with no data.*
+*Source: [`diagrams/flow-health-alert.drawio`](diagrams/flow-health-alert.drawio). Main path, plus one branch for each 503 condition of FR-24 and TRD §6: database not readable (TD-20, Proposed), no unexpired Point (#15), no Data Time (#66), Data Time older than 3 hours (#66), more than 10 Provinces with no data. The diagram is not redrawn yet: it still shows a forecast set and 13 hours, and has no branch for a missing Data Time.*
 
 ### FL-07: Change the number of forecast days
 
@@ -136,7 +136,7 @@ One diagram per entity that has states. Each transition on the diagram reads "ev
 **State values.** The state values come from the FRs and were checked against Backend Schema v0.2 §6 on 2026-12-14; the stored values match:
 
 - Fetch run status: `ok`, `partial`, `failed` (FR-06). "Started" is not a stored value. What a started attempt stores until it ends is open (OQ-42): `failed` with no end time under TD-19 (Proposed), or no status (NULL) under PR #25 (not merged).
-- Forecast set, of the WeatherAPI job until #68: Being fetched, Current, Superseded, Expired, No set stored. These are descriptive names, derived from the slot and the age of the data, not from a stored column. The page has no set since #65: a Point is live or expired by its last fetch (FR-12).
+- Forecast set, of the WeatherAPI job until #68: Being fetched, Current, Superseded, Expired, No set stored. These are descriptive names, derived from the slot and the age of the data, not from a stored column. The page has no set since #65: a Point's forecast has expired or not by its last fetch (FR-12).
 - History day of a Point, of the WeatherAPI job until #68: Incomplete, Complete, Missed. Descriptive names; FR-03 derives them from the number of stored hours.
 - Province details on the map: Hidden, Shown, Pinned, Highlighted. Interface state only; nothing is stored.
 
@@ -198,6 +198,7 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 | Version | Date | Author | Change |
 |---|---|---|---|
+| 0.4 | 2026-12-17 | Craftman for the repository owner | FL-06: the 503 conditions of #66. The diagram is not redrawn yet. |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page reads TMD data only (#65): FL-07, §5.2 and the empty and partial states of §7. The diagrams are not redrawn yet. |
 | 0.2 | 2026-12-14 | Document-writer (AI agent), for the same command | Replaced the provisional open-question IDs with OQ-43 and OQ-45 to OQ-51 of SRS §6.4 and removed the provisional list. Added public health staff to FL-03, as §6 allows, and the new PRD story US-20 to FL-01 and FL-02. Checked the state values against Backend Schema v0.2 §6; the label of the first transition in state-fetch-run now shows that the stored value is open (OQ-42). |
 | 0.1 | 2026-12-14 | Document-writer (AI agent), for the repository owner's command `complete-document heat-health-dashboard` | First draft: SC-01 and SC-02, FL-01 to FL-07, four state diagrams, sitemap; seven provisional open questions and one shared with the Backend Schema. |

@@ -103,7 +103,7 @@ docker compose ps -a
 `ps -a` must show `web` healthy and `cloudflared` healthy. `fetch`, `backup` and `dashboard-image` are not listed: they run only on demand. `--profile jobs` pulls the job image too, which a plain `docker compose pull` leaves out. Without it, the first Dashboard Image job downloads the image and can reach its 5-minute limit. Then check:
 
 - `https://heat.example.org/` shows the page. Before the first fetch it shows the no-data banner, which is right.
-- `https://heat.example.org/health` answers 503 with `"problems":["no-forecast","missing-provinces"]` until the first fetch.
+- `https://heat.example.org/health` answers 503 with `"problems":["no-forecast","no-data-time","missing-provinces"]` until the first fetch.
 
 ### 1.7 Install the timers and the units
 
@@ -166,11 +166,22 @@ In UptimeRobot (free plan), add a monitor:
 - Type HTTP(s), URL `https://heat.example.org/health`, interval 5 minutes.
 - Alert contact: the operator's email. It is set in UptimeRobot only and never written into this repository.
 
-`/health` answers 503 when the data time is more than 13 hours old, when there is none, when every Point's last fetch is more than 24 hours old, or when more than 10 Provinces have no data, and 200 otherwise. A Province also has no data when its day lacks any hour from 10:00 to 18:00.
+`/health` answers 503 when any of the causes below holds, and 200 otherwise. The body's `problems` names every cause that holds, in this order:
 
-On a 503, read `problems` in the body, then the fetch job's log ([section 3](#3-the-fetch-job)):
+| Name                | The cause                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `no-forecast`       | Every Point's last fetch is more than 24 hours old, or there was none. The page shows the no-data banner.        |
+| `no-data-time`      | No hour has ever got 67 of the 77 Points, so the page shows no data time.                                      |
+| `stale`             | The data time is more than 3 hours old.                                                                        |
+| `missing-provinces` | More than 10 Provinces have no data today. A Province also has none when its day lacks any hour from 10:00 to 18:00. |
 
-- **`no-forecast` or `stale`.** The fetch job has not delivered. The log says why.
+Several often hold at once. Before the first fetch the body names `no-forecast`, `no-data-time` and `missing-provinces`. When fetches have failed for over 24 hours, it names `no-forecast`, `stale` and `missing-provinces`. `no-data-time` and `stale` never come together.
+
+The data time is the hour of a fetch, not the minute it ended. So one failed hour raises no alarm: the data time is then at most 2 hours, 58 minutes and 35 seconds old. After two failed hours in a row, `/health` answers 503 from the next full hour until that hour's job has 67 Points, about 2.5 minutes later when TMD answers again. The monitor can miss a 503 that short.
+
+On a 503, read `problems`, then the fetch job's log ([section 3](#3-the-fetch-job)):
+
+- **`no-forecast`, `no-data-time` or `stale`.** The fetch job has not delivered, or got fewer than 67 Points each hour. The log says why.
 - **`missing-provinces` alone, and the last `fetch: run` line says `partial` or `failed`.** Requests failed. The `fetch: point` lines give the reasons. The job tries again by itself, and so does the next hour's.
 - **`missing-provinces` alone, and that line says `ok`.** Every request succeeded, but today lacks an hour from 10:00 to 18:00, as on the first day when TMD's forecast starts after 10:00. A fetch by hand does not help. Run [the smoke test](#the-tmd-smoke-test) once the job has ended: it prints the first and last hour TMD has.
 
@@ -249,7 +260,7 @@ Change the token before it expires, or when the log says `HTTP 401: the token is
 
 ### The Dashboard Image after each fetch job
 
-When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job, because only a run of the job removes an image whose forecast has expired. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes. After a fetch job that ended late in its hour, it can run beside the next hour's fetch. That is harmless.
+When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job, because only a run of the job removes an image whose forecast has expired. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (รอบ HH:MM น.)` then downloads it. Its time, and the one in the file's name, is the hour of the fetch. After a fetch with fewer than 67 Points, the data time on the page and on the image is an earlier hour. The job takes well under a minute; systemd stops it after 5 minutes. After a fetch job that ended late in its hour, it can run beside the next hour's fetch. The image is then still right for its hour. If the job is still running when that fetch ends, systemd starts no second one, and the button says `ภาพยังไม่พร้อม` until the next hour or until you [make the image by hand](#making-the-image-by-hand).
 
 Check that the image followed a fetch, for example after the first fetch and after each deploy:
 
@@ -259,7 +270,7 @@ systemctl status heat-health-dashboard-image.service
 docker compose run --rm dashboard-image ls -l /images
 ```
 
-- After the fetch's last `fetch: run` line, the image unit logs `dashboard-image: heat-health-<date>-<HHMM>.jpg of Fetch Run <id>`, with the run id of that line. `ls` shows that JPG and `dashboard-image.json`. The page then shows the button with the time of the data, and the button downloads that file.
+- After the fetch's last `fetch: run` line, the image unit logs `dashboard-image: heat-health-<date>-<HHMM>.jpg of Fetch Run <id>`, with the run id of that line. `ls` shows that JPG and `dashboard-image.json`. The page then shows the button with that hour, and the button downloads that file.
 - `dashboard-image: the page shows no Forecast Set, so no image` means the page has no current data, as before the first fetch. The job exits 0 and the button offers no image.
 - Any other ending, such as a Playwright error or `the render page answered 500`, exits 1, and `systemctl --failed` lists the unit. The site stays up and `/health` does not change: the button only shows that the image is not ready. `the render page answered 500` usually means `SITE_URL` is empty in `.env`.
 
@@ -372,7 +383,7 @@ The restored LXC is a copy of production, with the production tunnel token and T
    docker compose exec web node -e "fetch('http://127.0.0.1:3000/health').then(async (r) => console.log(r.status, await r.text()))"
    ```
 
-   `/health` answers with `dataTime` the latest hour before 02:00 that got at least 67 of the 77 Points. It answers 503 with `stale` when that is more than 13 hours before now, which is expected in a test; the body proves the data is back. Compare the Fetch Run count that `restore.sh` printed with production: **LXC 220** `docker compose run --rm --no-deps backup sqlite3 -readonly /data/heat-health.db 'SELECT count(*) FROM fetch_run'`. Runs after 02:00 are not in the backup.
+   `/health` answers with `dataTime` the latest hour before 02:00 that got at least 67 of the 77 Points. It answers 503 with `stale` when that is more than 3 hours before now, which is expected in a test: after about 04:00 every restore of the 02:00 backup is that old. From a day after the backup, `problems` also names `no-forecast` and `missing-provinces`. The body proves the data is back. Compare the Fetch Run count that `restore.sh` printed with production: **LXC 220** `docker compose run --rm --no-deps backup sqlite3 -readonly /data/heat-health.db 'SELECT count(*) FROM fetch_run'`. Runs after 02:00 are not in the backup.
 
 4. **host.** Remove the temporary LXC: `pct stop 292 && pct destroy 292 --purge`.
 5. Record the date, the snapshot and the result in [Records](#records).
@@ -535,6 +546,15 @@ The smoke test does not open the database. Go on only when both hold:
    )
    ```
 
+3. Remove the old version's Dashboard Image. The page has no data yet, so the job makes no image and deletes the old one. Its last line must be `dashboard-image: the page shows no Forecast Set, so no image`:
+
+   ```sh
+   systemctl start heat-health-dashboard-image.service
+   journalctl -u heat-health-dashboard-image.service -n 20
+   ```
+
+   If it fails, go on. The page offers an image only when its run and its hour are those of the latest fetch, and the image of step 6 replaces the old one.
+
 The page shows the no-data banner, and `/health` answers 503. Both are right until step 6 ends.
 
 #### Step 6: fetch once
@@ -600,7 +620,7 @@ This is for when any command of step 5 has run. The old version needs its own da
 
 **When to go back.** The old version shows the backup's forecast until the time in `forecast-shown-until`, 24 hours after it was fetched.
 
-- **Before that time**, go back now. The page shows the old forecast as soon as `web` starts. `/health` can answer 503 with `stale` until the next fetch, because its limit is shorter than 24 hours.
+- **Before that time**, go back now. The page shows the old forecast as soon as `web` starts. `/health` can answer 503 with `stale` until the next fetch, because the old version's limit is 13 hours.
 - **After that time**, the page shows the no-data banner until the old version fetches, which it does only at 06:00 and 18:00. Unless the TMD version shows nothing useful either, start about half an hour before one of those.
 
 The page is down from step 2 until step 3 ends.
@@ -679,7 +699,7 @@ The page is down from step 2 until step 3 ends.
    journalctl -u heat-health-dashboard-image.service -n 20
    ```
 
-5. Follow the old version's own runbook, now back in the project folder. In the hour after 06:00 or 18:00, run `systemctl start heat-health-fetch.service`; it does no harm if the timer has started that fetch already. Fill the past days of the trend, then check the page and `/health`.
+5. Follow the old version's own runbook, now back in the project folder. The old version's `/health` differs from the one in [1.10](#110-set-up-the-uptime-monitor): `stale` means over 13 hours, there is no `no-data-time`, `no-forecast` hides `stale`, and the body has `fetchedAt` in place of `dataTime`. UptimeRobot reads only the status code, so its monitor stays as it is. In the hour after 06:00 or 18:00, run `systemctl start heat-health-fetch.service`; it does no harm if the timer has started that fetch already. Fill the past days of the trend, then check the page and `/health`.
 
 The TMD days stay out of the old version's chart. Its backfill asks WeatherAPI for the five past days, and the WeatherAPI plan decides how many of them it answers.
 

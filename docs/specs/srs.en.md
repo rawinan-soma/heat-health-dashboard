@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **SRS version** | 0.4 |
+| **SRS version** | 0.5 |
 | **Date** | 2026-12-17 |
 | **Status** | Draft. This SRS adds no requirement that the PRD, the glossary, ADR 0001 or a GitHub issue of the repository does not support. |
 | **Derived from** | [PRD](prd.en.md) v0.3 (Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft); [`GLOSSARY.md`](../../GLOSSARY.md) and [ADR 0001](../adr/0001-compute-heat-index-with-nws.md) on `main` at 61116f8; issues [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) to [#13](https://github.com/rawinan-soma/heat-health-dashboard/issues/13) with all comments; the first-version spec [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) and its tickets #15 to #24 (created 2026-12-13); the Point file `data/thai_mueang_and_bkk_khet_coordinates.csv` on `main` at 471251c; the research notes in [`docs/research/`](../research/) |
-| **Feeds** | [TRD](trd.en.md) v0.3, [Backend Schema](backend-schema.en.md) v0.4, [App Flow](app-flow.en.md) v0.3 (all Draft) |
+| **Feeds** | [TRD](trd.en.md) v0.4, [Backend Schema](backend-schema.en.md) v0.4, [App Flow](app-flow.en.md) v0.4 (all Draft) |
 | **Authority** | The issues hold the decisions; a later comment overrides an earlier one where it says so (for example #9 overrides the staleness rule of #13). #14 is the owner's synthesis of #1 to #13 for the first version, and its tickets #15 to #24 add details (for example #19 decides how Provinces with no data enter the National Heat Index). [`GLOSSARY.md`](../../GLOSSARY.md) is the canonical glossary and ADR 0001 is the recorded architecture decision. **Where this SRS and either of them disagree, they win and the disagreement is a bug in this document: report it.** Where two sources disagree with each other, this SRS opens an OQ and does not pick one. |
 
 > **This document invents nothing.** Every requirement below traces to a PRD user story (US-nn), a PRD scope item (S-n), a GitHub issue (#n), the glossary or ADR 0001, and the trace is printed on the requirement. Where something is genuinely undecided, it is listed in §6.4 Open questions rather than guessed at.
@@ -1044,7 +1044,8 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Post-conditions (unhealthy):**
 
-- The endpoint answers HTTP 503 when no Point may be shown (FR-12), when the Data Time (FR-21) is more than 13 hours old or there is none, or when more than 10 Provinces have no data (#9, #65).
+- The endpoint answers HTTP 503 when no Point may be shown (FR-12), when no Scheduled Slot ever fetched the 67 Points that set a Data Time (FR-21), when the Data Time is more than 3 hours old, or when more than 10 Provinces have no data (#9, #65, #66).
+- The JSON body's `problems` names every one of these causes that holds, each with its own name: `no-forecast`, `no-data-time`, `stale` and `missing-provinces` (#66).
 
 **Post-conditions (healthy):**
 
@@ -1064,9 +1065,9 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. Read the Data Time and the number of Provinces without data.
 2. Answer 503 or 200.
 
-> ⚠️ **The 13-hour limit replaces the rules in #13** (#9, and #13's own later comment). #66 changes it to 3 hours for hourly fetches.
+> ⚠️ **The 3-hour limit is for hourly fetches** (#60, #66). It replaces the 13 hours of #9, which were for two fetches a day and had replaced the rules in #13. One missed slot does not reach it; after two in a row, `/health` answers 503 from the next hour until a slot gets 67 Points again.
 
-**Source:** US-18, S13 · #9, #13, #14, #15, #18, #65
+**Source:** US-18, S13 · #9, #13, #14, #15, #18, #60, #65, #66
 
 ### 4.25 FR-25: Set the number of forecast days without changing code
 
@@ -1419,7 +1420,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | FR-21 | Last update time | US-11 | | #7, #19, #60, #65 | | SC-01, FL-02 | `hourly_fetch_run` |
 | FR-22 | Warning when no current forecast | US-11, US-12, S12 | | #7, #9, #13, #60, #65 | | SC-01, FL-01, FL-02 | `point_fetch` |
 | FR-23 | Footer | US-15, US-16, S10 | | #4, #12, #65 | TD-11 | SC-01, FL-04 | |
-| FR-24 | `/health` | US-18, S13 | | #9, #13, #14, #15, #18, #65 | TD-18, TD-20 | SC-02, FL-06 | `hourly_fetch_run`, `point_fetch`, `point_hour` |
+| FR-24 | `/health` | US-18, S13 | | #9, #13, #14, #15, #18, #60, #65, #66 | TD-18, TD-20 | SC-02, FL-06 | `hourly_fetch_run`, `point_fetch`, `point_hour` |
 | FR-25 | Forecast days setting | US-19, S6 | | #5, #65 | TD-07 | FL-07 | |
 | FR-26 | Map information in text | US-14, S14 | | #13, #14, #21 | | SC-01, FL-05 | |
 | FR-27 | Compute on read, cache per run | S5, S7 | | #9, #65 | TD-05, TD-19 | | `hourly_fetch_run`, `point_fetch` |
@@ -1568,7 +1569,7 @@ As of 2026-12-14. **OQ-07 blocks the advice content; the others can be decided w
 | **OQ-28** | Which Node version, base image, language (TypeScript or JavaScript) and exact versions of SvelteKit, Svelte, adapter-node, pnpm, drizzle-orm, drizzle-kit, better-sqlite3, d3-geo, d3-scale, Kanit, lucide, Vitest, Playwright and axe-core are used, and how the Kanit font is served? Only Tailwind v4 and daisyUI 5 are given (#11). The lockfile from #15 can answer most of it. | TRD §2, §3 | unnamed (tech lead) | Fixes the versions in TRD §3; no FR changes. | #11, #15 |
 | **OQ-29** | What starts retry attempts 2 to 4 within the hour, and how far apart are they: more timer firings, or one `fetch` container that loops and waits? How do the slot and the attempt number reach `runFetch`? | TRD TD-08, TD-09, §7, sequence-fetch | unnamed (tech lead) | Shapes how the fetch job starts and retries (FR-02). Decide before #18 is built. | #9, #14, #18 |
 | **OQ-30** | How is the number of forecast days set (FR-25): an environment variable in the Compose file, a configuration file, or another way? What is it called? Both `web` (cards) and `fetch` (request) must read the same value. | TRD §2, §7 | unnamed (tech lead) | Names the one setting both services read (FR-25). | #5, #14 |
-| **OQ-31** | From which time are the ages measured: the 24-hour expiry and current-set limit (FR-05, FR-12, FR-27) and the 13-hour `/health` limit (FR-24)? The `scheduled_slot`, the row's `fetched_at` or the run's end can differ by up to an hour because of retries. | TRD TD-05, TD-06, TD-18, §6, sequence-fetch | unnamed | Sets when the current set expires, when the warning bar shows and when `/health` answers 503 (FR-05, FR-12, FR-22, FR-24). Decide before #18 is built. | #9, #13, #18 |
+| **OQ-31** | From which time are the ages measured: the 24-hour expiry and current-set limit (FR-05, FR-12, FR-27) and the 3-hour `/health` limit (FR-24)? The `scheduled_slot`, the row's `fetched_at` or the run's end can differ by up to an hour because of retries. | TRD TD-05, TD-06, TD-18, §6, sequence-fetch | unnamed | Sets when the current set expires, when the warning bar shows and when `/health` answers 503 (FR-05, FR-12, FR-22, FR-24). Decide before #18 is built. | #9, #13, #18 |
 | **OQ-32** | What starts the nightly backup (a systemd timer on the LXC running `sqlite3` in a container or on the host, or another way), at what time, and where does the `sqlite3` program come from? | TRD TD-16, §9, deployment | unnamed (system operator) | Completes the backup set-up of NFR-10. | #1, #23 |
 | **OQ-33** | Is the map's SVG drawn on the server (the TopoJSON stays on the server and the page carries paths) or in the browser (the page downloads the TopoJSON and `d3-geo`)? NFR-01 counts the boundary file in the page weight, which suggests the second, but no source decides. | TRD TD-11, NFR-01, NFR-02, NFR-03 | unnamed (tech lead) | Decides what the page downloads; affects NFR-01 to NFR-03. | #11, #13, #24 |
 | **OQ-34** | Which tools do the checks no source names: the secret scan (NFR-05), the gzip budget (NFR-01), the server-render timing (NFR-02), the old-and-new-image migration test (NFR-19)? Is CI GitHub Actions, as in as-dashboard? | TRD §5, §9, §10, §12 | unnamed (tech lead) | Names the CI tools for NFR-01, NFR-02, NFR-05 and NFR-19. | #13, #24 |
@@ -1622,6 +1623,7 @@ And, at deployment:
 
 | Version | Date | Change |
 |---|---|---|
+| 0.5 | 2026-12-17 | **`/health` fails after 3 hours and names each cause (#66).** *Changed:* FR-24, its row in §6.2.1, and the limit in OQ-31. |
 | 0.4 | 2026-12-17 | **The page reads TMD data only (#65).** *Changed:* §2.1, the upstream of §2.4, S8 in §6.2, P3, P4, P6, C4, the weather line of §3.1, FR-12, FR-15 to FR-17, FR-21 to FR-25 and FR-27. A Point keeps its values for 24 hours after its last successful fetch, the page shows the Data Time, and `FORECAST_DAYS` above 2 is refused. |
 | 0.3 | 2026-12-14 | **Merged the open questions of the whole set and filled the cross-references.** *Why:* the TRD, Backend Schema and App Flow are written. *Added:* OQ-28 to OQ-51 from their provisional IDs (two questions that ask the same thing merged into OQ-43; mapping in §6.4); US-20 in §6.2.3; a row for #1 in §6.2.3; TD-nn, SC-nn and FL-nn in §6.2.1 and §6.2.2. *Corrected:* §3.1 cited NFR-25, which does not exist, instead of NFR-23; the Issues columns of §6.2.1 and §6.2.2 now match each requirement's Source line (#14 to #24); §1.1 and §2.3 now point to PRD v0.2. **27 functional requirements, 23 non-functional requirements, 51 open questions (46 open, 5 answered and awaiting close), 0 accepted risks, 1 ADR.** |
 | 0.2 | 2026-12-13 | **Folded in #14 to #24 and the Point file.** *Why:* the owner wrote the first-version spec #14 and tickets #15 to #24, and added the Point file to `main`, while v0.1 was being written. *Added:* public health staff as a user class (#14); 429 and 403 handling (#18); `/health` JSON body and 503 before any data (#15, #18); Risk Level badges on national values (#19); budget and accessibility test details (#24); restore in the runbook (#23). *Corrected:* National Heat Index leaves out Provinces with no data (#19); trend is the past 5 days (#20); list grouped by Risk Level (#21); the accessible alternative may be a text alternative (#21); A6 verified. *Answered by a source, awaiting the owner's close:* OQ-09, OQ-13, OQ-15, OQ-20, OQ-22. *Narrowed:* OQ-01, OQ-12, OQ-21, OQ-27. **27 functional requirements, 23 non-functional requirements, 27 open questions (22 open, 5 answered and awaiting close), 0 accepted risks, 1 ADR.** |

@@ -7,7 +7,7 @@
 | **Version** | 0.4 |
 | **Date** | 2026-12-17 |
 | **Status** | Draft |
-| **Derived from** | [SRS](srs.en.md) v0.4 (Draft), [TRD](trd.en.md) v0.3 (Draft). The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Also [`GLOSSARY.md`](../../GLOSSARY.md), [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), the decisions in issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9) and [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) (schema section), and tickets #15, #17, #18 and #20 |
+| **Derived from** | [SRS](srs.en.md) v0.5 (Draft), [TRD](trd.en.md) v0.4 (Draft). The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Also [`GLOSSARY.md`](../../GLOSSARY.md), [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), the decisions in issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9) and [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) (schema section), and tickets #15, #17, #18 and #20 |
 
 > **This document owns the whole data model:** the ER diagram, tables, columns, relationships, enums, access, retention and migration. Privacy and retention requirements come from SRS §5.3 and §5.4; this document only shows how the data structure meets them.
 

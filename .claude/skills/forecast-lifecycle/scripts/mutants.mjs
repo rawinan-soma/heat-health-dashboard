@@ -424,6 +424,13 @@ const mutants = [
 		find: '\t\t\ttx.delete(forecastHour)\n',
 		replace:
 			'\t\t\ttx.delete(historyHour).where(not(gte(historyHour.fetchedAt, forecastCutoff(finishedAt)))).run();\n\t\t\ttx.delete(forecastHour)\n',
+		also: [
+			[', inArray } from', ', inArray, not } from'],
+			[
+				'import { currentPointIds, expiredSlots }',
+				'import { currentPointIds, expiredSlots, forecastCutoff }'
+			]
+		],
 		check: slot,
 		expect: /lost hours|hours of yesterday, not 24/
 	},

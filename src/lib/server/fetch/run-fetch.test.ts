@@ -15,12 +15,8 @@ import {
 import { tempDbPath } from '../testing/temp-db.ts';
 import { jobFailed, runFetch, runFetchJob, type FetchDeps } from './run-fetch.ts';
 import { nextAttemptAt } from './policy.ts';
-import {
-	createWeatherApi,
-	type Coordinates,
-	type PointAnswer,
-	type WeatherApi
-} from './weatherapi.ts';
+import type { Coordinates } from './provider.ts';
+import { createWeatherApi, type PointAnswer, type WeatherApi } from './weatherapi.ts';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;

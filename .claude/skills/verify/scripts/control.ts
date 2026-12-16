@@ -29,7 +29,7 @@ import {
 } from '../../../../src/lib/server/testing/fake-weatherapi.ts';
 import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
 import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
-import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
+import type { Coordinates } from '../../../../src/lib/server/fetch/provider.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
 	adviceCardText,

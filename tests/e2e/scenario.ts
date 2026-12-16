@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { FakeAnswer, Respond } from '../../src/lib/server/testing/fake-weatherapi.ts';
 import { points } from '../../src/lib/reference/index.ts';
-import type { Coordinates } from '../../src/lib/server/fetch/weatherapi.ts';
+import type { Coordinates } from '../../src/lib/server/fetch/provider.ts';
 import type { MapLevel } from '../../src/lib/map-level.ts';
 
 /**

@@ -319,6 +319,8 @@ docker compose run --rm --no-deps backup ls -l /backups
 
 Each run logs a `start` line, the copy's size with its Fetch Run count, a `done` line and `backup: <file name>`. A failed run has no `done` line, and `systemctl status heat-health-backup.service` shows the unit failed.
 
+> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). If you restore such a file here, the commands below delete the TMD data, and then the running version deletes the data that you restored. Use [the way back](#after-step-5) instead, which restores it with the old version.
+
 To restore a backup into the running LXC, for example after a bad deploy or a damaged database, stop the timers first. A fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
 
 ```sh
@@ -405,9 +407,16 @@ Once a week. UptimeRobot alerts only on `/health`, so this check is how a failed
 
 ## 8. Switch from WeatherAPI to TMD
 
-Do this once, on a server that still runs a version that fetches from WeatherAPI at 06:00 and 18:00. A new server starts with [section 1](#1-first-install). Keep the order of the steps: up to step 4 nothing is lost, and you can stop and [go back](#83-go-back-to-weatherapi) at any point.
+This is for a server that runs a version that fetches from WeatherAPI at 06:00 and 18:00. A new server starts with [section 1](#1-first-install). Keep the order of the steps: up to step 4 nothing is lost, and you can stop and [go back](#83-go-back-to-weatherapi) at any point.
 
 > ⚠️ **Starting the new version deletes the old data.** When `web` or a fetch job of the new version first opens the database, its migration deletes every WeatherAPI forecast, all history and the fetch log. The trend chart starts again from nothing and gains one day per day; TMD has no past days to fill it with. **Do not start without the owner's order.** The only way back is the backup of step 2, with the old image and the old files.
+
+> ⚠️ **Read this section and fill in [Records](#records) in a copy that is not on the server.** Step 3 replaces the runbook on the server, and the way back puts the old one there again, which does not have this section.
+
+How the command blocks work:
+
+- Each block works in a new shell, so you can go on after a lost connection. Where a block holds `DATE-TIME` or `sha-NEW`, put in the date and time that step 2 of the switch printed, or the new tag.
+- Paste a block whole, with its parentheses. It stops at the first error. A block has worked only when it prints its last line, such as `step 2 done`. Otherwise read the error, fix the cause and run the same block again, unless the step says something else.
 
 ### 8.1 Checks before the switch
 
@@ -421,38 +430,58 @@ The owner checks these and writes the answers in [Records](#records). The operat
 
 ### 8.2 Switch
 
-Run every command on the **LXC**, as root, in `/opt/heat-health-dashboard`. The whole switch takes about half an hour. The page shows the no-data banner from step 5 until step 6 ends, and UptimeRobot may send an alert meanwhile.
+Run every command on the **LXC**, as root. The whole switch takes about half an hour. The page shows the no-data banner from step 5 until step 6 ends, and UptimeRobot may send an alert meanwhile.
+
+If you stop before step 5 and go on another day, [go back](#before-step-5) first and begin again at step 1, so that the backup holds the newest data.
 
 #### Step 1: stop the timer
 
 ```sh
-systemctl stop heat-health-fetch.timer
+systemctl disable --now heat-health-fetch.timer
 systemctl is-active heat-health-fetch.service heat-health-dashboard-image.service   # both inactive or failed
-docker compose ps -a   # no fetch container
+cd /opt/heat-health-dashboard && docker compose ps -a   # no fetch container
 ```
 
-If a unit says `activating`, wait until it ends. A reboot starts the timer again, so after one, repeat this step before you go on.
+`disable` and not only `stop`: an enabled timer comes back with a reboot. If a unit says `activating`, wait until it ends.
 
 #### Step 2: back up the database and keep the copy apart
 
-The nightly backup keeps only the newest 7 files, so a copy that stays in the `backups` volume is gone within a week. Keep this one outside it, together with the project folder and the units of the running version:
+The nightly backup keeps only the newest 7 files, so a copy that stays in the `backups` volume is gone within a week. This block keeps one outside it, together with the project folder and the units of the running version. Every run makes a new folder, so a second switch never mixes its files with those of the first:
 
 ```sh
-ops/backup.sh   # the last line names the file
-BACKUP=heat-health-<UTC time>.db
-KEEP=/root/heat-health-before-tmd
-install -d -m 700 $KEEP $KEEP/units
-docker compose run --rm --no-deps -T backup cat /backups/$BACKUP >$KEEP/$BACKUP
-docker compose run --rm --no-deps -T backup sha256sum /backups/$BACKUP
-sha256sum $KEEP/$BACKUP
+(
+set -euo pipefail
+cd /opt/heat-health-dashboard
+# Only the old version's files belong in the folder.
+grep -q 'WEATHERAPI_KEY:' compose.yaml || { echo 'stop: compose.yaml is already the new version' >&2; exit 1; }
+grep -q '^WEATHERAPI_KEY=.' .env || { echo 'stop: .env is already changed for TMD' >&2; exit 1; }
+KEEP=/root/heat-health-before-tmd-$(date +%Y%m%d-%H%M%S)
+mkdir -m 700 $KEEP $KEEP/units
 cp -a /opt/heat-health-dashboard $KEEP/project
 cp -a /etc/systemd/system/heat-health-* $KEEP/units/
-grep IMAGE_TAG .env
+ops/backup.sh | tee $KEEP/backup.log
+BACKUP=$(sed -n 's/^backup: //p' $KEEP/backup.log)
+docker compose run --rm --no-deps -T backup cat /backups/$BACKUP >$KEEP/$BACKUP
+# The old version shows a forecast for 24 hours after its slot's first fetch.
+docker compose run --rm --no-deps -T backup sqlite3 -readonly /backups/$BACKUP "
+  SELECT coalesce(strftime('%Y-%m-%d %H:%M', min(fetched_at) + 86400, 'unixepoch', '+7 hours'), 'no forecast')
+  FROM forecast_hour WHERE scheduled_slot = (SELECT max(scheduled_slot) FROM forecast_hour)
+" >$KEEP/forecast-shown-until
+# The checksum of the file in the volume, then the same of the copy.
+docker compose run --rm --no-deps -T backup sh -c 'cd /backups && sha256sum "$1"' sh $BACKUP >$KEEP/SHA256SUMS.partial
+(cd $KEEP && sha256sum -c SHA256SUMS.partial)
+mv $KEEP/SHA256SUMS.partial $KEEP/SHA256SUMS
+grep '^IMAGE_TAG=' .env
+echo "forecast shown until $(cat $KEEP/forecast-shown-until), Thai time"
+echo "step 2 done: $KEEP"
+)
 ```
 
-- The two checksums must be equal. If they differ, copy the file again.
-- `$KEEP/project` holds the old `.env` with its secrets, so the folder is closed to other users.
-- Write the backup file's name and the old `IMAGE_TAG` in [Records](#records). The old images stay on GHCR. Do not run `docker image prune -a` while you may still go back.
+- Write the folder's name, the backup file's name and the old `IMAGE_TAG` in [Records](#records). The folder's name ends with the `DATE-TIME` that the later blocks need.
+- A folder without `SHA256SUMS` is from a run that stopped part-way. Do not use it. Delete it by its exact name once another run has ended with `step 2 done`.
+- If the block says that a file is already changed, step 3 has begun. Use the folder that step 2 made before it.
+- The folder holds the old `.env` with its secrets, so it is closed to other users.
+- The old images stay on GHCR. Do not run `docker image prune -a` while you may still go back.
 
 #### Step 3: put in the new files and the token
 
@@ -461,6 +490,7 @@ grep IMAGE_TAG .env
 3. Check the files:
 
    ```sh
+   cd /opt/heat-health-dashboard
    docker compose config --quiet   # prints nothing
    stat -c '%a %U' .env            # 600 root
    ```
@@ -470,8 +500,13 @@ grep IMAGE_TAG .env
 Write the new tag on the command line and not in `.env`. It then counts for these two commands only, and the old version keeps running:
 
 ```sh
-IMAGE_TAG=sha-<new> docker compose --profile jobs pull
-IMAGE_TAG=sha-<new> docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke-tmd.ts
+(
+set -euo pipefail
+cd /opt/heat-health-dashboard
+export IMAGE_TAG=sha-NEW
+docker compose --profile jobs pull
+docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke-tmd.ts
+)
 ```
 
 The smoke test does not open the database. Go on only when both hold:
@@ -481,23 +516,30 @@ The smoke test does not open the database. Go on only when both hold:
 
 #### Step 5: deploy
 
-> ⚠️ **The next commands delete the old data.** Check first that you have the owner's order, that the two checksums of step 2 were equal, and that the smoke test passed.
+> ⚠️ **The next commands delete the old data.** Check first that you have the owner's order, that step 2 ended with `step 2 done`, and that the smoke test passed.
 
 1. In `.env`, set `IMAGE_TAG` to the new tag.
-2. Install the new units and start the new version:
+2. Install the new units and start the new version. The block checks the copy of step 2 once more before it changes anything:
 
    ```sh
+   (
+   set -euo pipefail
+   cd /opt/heat-health-dashboard
+   KEEP=/root/heat-health-before-tmd-DATE-TIME
+   (cd $KEEP && sha256sum -c SHA256SUMS)
    cp ops/systemd/heat-health-*.service ops/systemd/heat-health-*.timer /etc/systemd/system/
    systemctl daemon-reload
    docker compose up -d
    docker compose ps -a   # web and cloudflared healthy
+   echo 'step 5 done'
+   )
    ```
 
 The page shows the no-data banner, and `/health` answers 503. Both are right until step 6 ends.
 
 #### Step 6: fetch once
 
-Start it before minute 48 of the hour; after that, wait for the next full hour. The command returns when the job ends, after about 3 minutes:
+Start it before minute 48 of the hour; after that, wait for the next full hour. The command returns when the job ends, after about 3 minutes. If the connection drops, the job goes on:
 
 ```sh
 systemctl start heat-health-fetch.service
@@ -515,71 +557,129 @@ The last `fetch: run` line must say at least `67 of 77 points`. The next hour's 
 #### Step 8: start the timer
 
 ```sh
-systemctl start heat-health-fetch.timer
+systemctl enable --now heat-health-fetch.timer
 systemctl is-enabled heat-health-fetch.timer   # enabled
 systemctl list-timers 'heat-health-*'          # the next fetch at the next full hour
 ```
 
-If a full hour has passed since step 6, systemd starts one job at once. That is right. After the next full hour, check its `fetch: run` line in the journal.
+Expect one job at once. systemd counts from the last time the timer itself started the job, so the fetch of step 6 does not count. If a full hour has passed since that time, the timer has missed an hour and catches up. The job then fetches the Points that this hour still lacks, or logs one `fetch: no attempt` line. Both are right. After the next full hour, check that hour's `fetch: run` line in the journal.
 
-Keep `/root/heat-health-before-tmd` until the owner says that there is no way back any more. The nightly snapshots hold the folder too. Then delete it, and delete the WeatherAPI key on weatherapi.com.
+Keep the folder of step 2 until the owner says that there is no way back any more. The nightly snapshots hold it too. Then delete it, and delete the WeatherAPI key on weatherapi.com.
 
 ### 8.3 Go back to WeatherAPI
 
-#### Before step 5
-
-Nothing has been deleted. Put the old files back and start the timer:
+Use the folder of the last switch, `/root/heat-health-before-tmd-DATE-TIME`, from [Records](#records). This lists the folders on the server, each with the time until which the old version can show its forecast:
 
 ```sh
-cp -a /root/heat-health-before-tmd/project/. /opt/heat-health-dashboard/
+grep -H . /root/heat-health-before-tmd-*/forecast-shown-until
+```
+
+#### Before step 5
+
+This is for when no command of step 5 has run. Nothing has been deleted. If step 2 never ended with `step 2 done`, nothing has changed either, and `systemctl enable --now heat-health-fetch.timer` is all you need. Otherwise put the old files back and start the timer:
+
+```sh
+(
+set -euo pipefail
+cd /opt/heat-health-dashboard
+KEEP=/root/heat-health-before-tmd-DATE-TIME
+(cd $KEEP && sha256sum -c SHA256SUMS)
+cp -a $KEEP/project/. /opt/heat-health-dashboard/
+grep '^IMAGE_TAG=' .env   # the old tag
 docker compose up -d
-systemctl start heat-health-fetch.timer
+systemctl enable --now heat-health-fetch.timer
+echo 'the old version is back'
+)
 ```
 
 #### After step 5
 
-The old version needs its own database, image, `compose.yaml`, `.env` and units. Put back all of them, not only the image tag.
+This is for when any command of step 5 has run. The old version needs its own database, image, `compose.yaml`, `.env` and units. Put back all of them, not only the image tag.
 
-> ⚠️ **This deletes everything fetched from TMD since the switch**, the days it added to the trend chart included. The old version cannot read that data. The first block below keeps a copy of it, for a later return to TMD.
+> ⚠️ **This deletes everything fetched from TMD since the switch**, the days it added to the trend chart included. The old version cannot read that data. Step 1 below keeps a copy of it. After a later switch to TMD, [a restore](#5-restore-a-backup) can bring that copy back, once the file is in the `backups` volume again as in step 3 below.
 
-The forecast in the backup has expired by then, so the page shows the no-data banner until the old version fetches, which it does only in the hour after 06:00 and 18:00. Start just before one of those.
+**When to go back.** The old version shows the backup's forecast until the time in `forecast-shown-until`, 24 hours after it was fetched.
 
-1. Stop both timers, wait for the running jobs, and keep a copy of the TMD data:
+- **Before that time**, go back now. The page shows the old forecast as soon as `web` starts. `/health` can answer 503 with `stale` until the next fetch, because its limit is shorter than 24 hours.
+- **After that time**, the page shows the no-data banner until the old version fetches, which it does only at 06:00 and 18:00. Unless the TMD version shows nothing useful either, start about half an hour before one of those.
+
+The page is down from step 2 until step 3 ends.
+
+1. Stop both timers, so that neither they nor a reboot starts a job on the half-restored data:
 
    ```sh
-   systemctl stop heat-health-fetch.timer heat-health-backup.timer
+   systemctl disable --now heat-health-fetch.timer heat-health-backup.timer
    systemctl is-active heat-health-fetch.service heat-health-dashboard-image.service heat-health-backup.service   # none activating
-   ops/backup.sh   # the last line names the file
-   install -d -m 700 /root/heat-health-tmd
-   docker compose run --rm --no-deps -T backup cat /backups/<that file> >/root/heat-health-tmd/<that file>
+   cd /opt/heat-health-dashboard && docker compose ps -a   # no fetch or backup container
    ```
 
-2. Remove the database, and put the old files and units back:
+   If a unit says `activating`, wait until it ends. Then check the old copy, get the old images while the page is still up, and keep a copy of the TMD data:
 
    ```sh
+   (
+   set -euo pipefail
+   cd /opt/heat-health-dashboard
+   KEEP=/root/heat-health-before-tmd-DATE-TIME
+   (cd $KEEP && sha256sum -c SHA256SUMS)
+   (cd $KEEP/project && docker compose --profile jobs pull)
+   TMD=/root/heat-health-tmd-$(date +%Y%m%d-%H%M%S)
+   mkdir -m 700 $TMD
+   ops/backup.sh | tee $TMD/backup.log
+   BACKUP=$(sed -n 's/^backup: //p' $TMD/backup.log)
+   docker compose run --rm --no-deps -T backup cat /backups/$BACKUP >$TMD/$BACKUP
+   docker compose run --rm --no-deps -T backup sh -c 'cd /backups && sha256sum "$1"' sh $BACKUP >$TMD/SHA256SUMS.partial
+   (cd $TMD && sha256sum -c SHA256SUMS.partial)
+   mv $TMD/SHA256SUMS.partial $TMD/SHA256SUMS
+   echo "step 1 done: the TMD data is in $TMD"
+   )
+   ```
+
+   Go on only after `step 1 done`. Write the folder's name in [Records](#records). Up to here nothing is lost: to stay with TMD after all, run `systemctl enable --now heat-health-fetch.timer heat-health-backup.timer`.
+
+2. Remove the database, and put the old files and units back. After an interruption in this step or in step 3, at any point, begin again here and not at step 1. Both copies are outside the volume, so this block is safe to repeat:
+
+   ```sh
+   (
+   set -euo pipefail
+   cd /opt/heat-health-dashboard
+   KEEP=/root/heat-health-before-tmd-DATE-TIME
+   (cd $KEEP && sha256sum -c SHA256SUMS)
    docker compose stop web
    docker compose rm -f web
-   docker volume rm heat-health-dashboard_data   # deletes the TMD data
-   KEEP=/root/heat-health-before-tmd
+   docker volume rm -f heat-health-dashboard_data   # deletes the TMD data
    cp -a $KEEP/project/. /opt/heat-health-dashboard/
    cp -a $KEEP/units/. /etc/systemd/system/
    systemctl daemon-reload
-   grep IMAGE_TAG .env   # the old tag
+   grep '^IMAGE_TAG=' .env   # the old tag
+   echo 'step 2 done'
+   )
    ```
 
-3. Put the backup file back in the `backups` volume, which may have dropped it, and restore it with the old image:
+3. Put the backup file back in the `backups` volume, which may have dropped it, restore it with the old image, and start the old version:
 
    ```sh
-   docker compose --profile jobs pull
-   BACKUP=heat-health-<UTC time>.db   # the file in /root/heat-health-before-tmd
+   (
+   set -euo pipefail
+   cd /opt/heat-health-dashboard
+   KEEP=/root/heat-health-before-tmd-DATE-TIME
+   BACKUP=$(basename $KEEP/heat-health-*.db)
    docker compose run --rm --no-deps -T backup sh -c 'cat >"/backups/$1"' sh $BACKUP <$KEEP/$BACKUP
-   ops/restore.sh $BACKUP             # ends with restored: <n> fetch runs, <n> history hours
+   ops/restore.sh $BACKUP   # prints restored: <n> fetch runs, <n> history hours
    docker compose up -d
-   systemctl start heat-health-fetch.timer heat-health-backup.timer
+   systemctl enable --now heat-health-fetch.timer heat-health-backup.timer
    systemctl list-timers 'heat-health-*'   # the next fetch at 06:00 or 18:00
+   echo 'step 3 done'
+   )
    ```
 
-4. Follow the old version's own runbook, now back in the project folder: fetch within the hour after the slot, fill the past days of the trend, then check the page and `/health`.
+4. Make the Dashboard Image again. The one in the `images` volume shows TMD data, and the old page could offer it as its own:
+
+   ```sh
+   systemctl start heat-health-dashboard-image.service
+   journalctl -u heat-health-dashboard-image.service -n 20
+   ```
+
+5. Follow the old version's own runbook, now back in the project folder. In the hour after 06:00 or 18:00, run `systemctl start heat-health-fetch.service`; it does no harm if the timer has started that fetch already. Fill the past days of the trend, then check the page and `/health`.
 
 The TMD days stay out of the old version's chart. Its backfill asks WeatherAPI for the five past days, and the WeatherAPI plan decides how many of them it answers.
 
@@ -594,8 +694,10 @@ Never write the token itself here.
 
 ### Switch to TMD
 
-| Date | Ordered by, and when | TMD's terms checked by, and when | Backup file | Old `IMAGE_TAG` | Result | By |
-| ---- | -------------------- | -------------------------------- | ----------- | --------------- | ------ | -- |
+One row for each switch and for each way back. Fill it in outside the server ([section 8](#8-switch-from-weatherapi-to-tmd)).
+
+| Date | Ordered by, and when | TMD's terms checked by, and when | Folder in `/root` | Backup file | Old `IMAGE_TAG` | Result | By |
+| ---- | -------------------- | -------------------------------- | ----------------- | ----------- | --------------- | ------ | -- |
 
 ### Restore tests
 

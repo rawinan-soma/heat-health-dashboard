@@ -9,6 +9,7 @@ const job = 'src/lib/server/fetch/hourly-fetch.ts';
 const limiter = 'src/lib/server/fetch/rate-limit.ts';
 const tmd = 'src/lib/server/fetch/tmd.ts';
 const client = 'src/lib/server/db/client.ts';
+const readerWriter = 'src/lib/server/testing/schedules/reader-writer.schedules.test.ts';
 
 const everyStart = 'keep every rule at every start';
 const everyAnswer = 'keep every rule for every kind of answer';
@@ -391,5 +392,15 @@ export const hourlyMutants = [
 		check: jobTest,
 		test: 'rejects an answer with an hour of a day it did not ask for',
 		expect: /FAIL .*rejects an answer with an hour of a day it did not ask for/
+	},
+	{
+		name: 'hourly: the values are stored in a transaction that finishes no Fetch Run',
+		file: job,
+		find: '\tslotPoints: number\n): AttemptResult {\n',
+		replace:
+			'\tslotPoints: number\n): AttemptResult {\n\tdb.transaction((tx) => {\n\t\tfor (const { point, hours } of fetched) {\n\t\t\ttx.insert(pointHour).values(hours.map((hour) => hourRow(point, hour))).run();\n\t\t}\n\t});\n',
+		check: readerWriter,
+		test: 'a retry completes the first slot',
+		expect: /writes values without finishing a Fetch Run/
 	}
 ];

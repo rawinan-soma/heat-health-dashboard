@@ -152,6 +152,13 @@ function checkRules(sim: Sim, { jobs }: Scenario) {
 		checkAnswers(sim, run, asked, had, name);
 	}
 
+	// The page's cache takes the highest id of a run with a status as the newest state.
+	const finishedRuns = sim.stored.map((s) => s.run);
+	assert(
+		finishedRuns.every((id, i) => i === 0 || id > finishedRuns[i - 1]),
+		`the runs finish in the order ${finishedRuns}, not in that of their ids`
+	);
+
 	for (const [key, attempts] of slots) checkSlot(key, attempts);
 	for (const job of jobs) checkJob(sim, job);
 	for (const a of requests) {

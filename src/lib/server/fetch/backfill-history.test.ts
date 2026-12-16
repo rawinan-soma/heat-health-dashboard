@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadDashboard } from '../dashboard.ts';
 import { openDb } from '../db/client.ts';
 import { points } from '../../reference/index.ts';
 import { fetchRun, historyHour } from '../db/schema.ts';
@@ -32,19 +31,18 @@ async function backfill(databasePath: string, respond?: Respond) {
 }
 
 describe('history backfill entry', () => {
-	it('fills every trend day on a page that was already cached, and records no Fetch Run', async () => {
+	it('stores every hour of the five days before today, and records no Fetch Run', async () => {
 		const path = tempDbPath();
-		const db = openDb(path);
-		const trend = () => loadDashboard(db, () => now, 2).trend;
-		expect(trend().map((day) => day.reading)).toEqual([null, null, null, null, null]);
-
 		const result = await backfill(path);
 
 		expect(result.stderr).toBe('');
 		expect(result.status).toBe(0);
 		expect(result.requests).toHaveLength(5 * 77);
-		expect(trend().map((day) => day.date)).toEqual(DAYS);
-		expect(trend().every((day) => day.reading !== null)).toBe(true);
+		const db = openDb(path);
+		const stored = Map.groupBy(db.select().from(historyHour).all(), (row) => row.dateBkk);
+		expect([...stored].map(([date, rows]) => [date, rows.length]).sort()).toEqual(
+			DAYS.map((date) => [date, 77 * 24])
+		);
 		expect(db.select().from(fetchRun).all()).toEqual([]);
 	});
 

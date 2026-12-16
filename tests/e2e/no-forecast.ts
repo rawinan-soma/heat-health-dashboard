@@ -4,10 +4,11 @@ import { legendColour } from './scenario.ts';
 export const FETCH_FAILED_BANNER = 'ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้';
 
 /**
- * The page with no forecast to show: the banner above the heading, 77 grey Provinces, no data time,
- * no data on the national and forecast cards, and no data for the lists of dangerous Provinces.
+ * The page with no forecast to show: the banner above the heading, 77 grey Provinces, no data on the
+ * national and forecast cards, and no data for the lists of dangerous Provinces. `stamp` is the line
+ * with the Data Time, or null when the page must have none.
  */
-export async function expectNoForecastPage(page: Page) {
+export async function expectNoForecastPage(page: Page, stamp: string | null) {
 	await page.goto('/');
 	const banner = page.getByRole('alert');
 	await expect(banner).toHaveText(FETCH_FAILED_BANNER);
@@ -24,7 +25,7 @@ export async function expectNoForecastPage(page: Page) {
 		expect(fill).toBe(grey);
 	}
 
-	await expect(page.getByText('ข้อมูลล่าสุด')).toHaveCount(0);
+	await expect(page.getByText('ข้อมูลล่าสุด')).toHaveText(stamp === null ? [] : [stamp]);
 	await expect(page.locator('[data-card="heat-index"]')).toHaveText(
 		'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
 		{ useInnerText: true }

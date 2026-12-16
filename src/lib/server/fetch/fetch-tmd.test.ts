@@ -82,10 +82,10 @@ describe('the TMD fetch entry', () => {
 		expect(query(databasePath, RUNS)).toEqual([{ attempt: 1, status: 'partial', slot_points: 5 }]);
 	});
 
-	it('changes neither the WeatherAPI data nor the page', async () => {
+	it('gives the page its values, and leaves the WeatherAPI data as it is', async () => {
 		const databasePath = tempDbPath();
 		await runFetchEntry({ databasePath, now });
-		const old = () =>
+		const weatherApiRows = () =>
 			['fetch_run', 'forecast_hour', 'history_hour'].map((table) =>
 				query(databasePath, `SELECT * FROM ${table}`)
 			);
@@ -97,15 +97,17 @@ describe('the TMD fetch entry', () => {
 				db.$client.close();
 			}
 		};
-		const before = { rows: old(), page: page() };
-		expect(before.rows.map((rows) => rows.length)).toEqual([1, 77 * 39, 77 * 24]);
-		await runFetchTmdEntry({
-			databasePath,
-			now,
-			respond: () => ({ kind: 'sample', tempOffsetC: 8 })
+		const before = weatherApiRows();
+		expect(before.map((rows) => rows.length)).toEqual([1, 77 * 39, 77 * 24]);
+		expect(page()).toMatchObject({ missingProvinces: 77, dataTime: null, fetchFailedBanner: true });
+
+		await runFetchTmdEntry({ databasePath, now });
+		expect(page()).toMatchObject({
+			missingProvinces: 0,
+			dataTime: new Date('2026-12-15T23:00:00Z'),
+			fetchFailedBanner: false
 		});
-		expect(query(databasePath, RUNS)).toHaveLength(1);
-		expect({ rows: old(), page: page() }).toEqual(before);
+		expect(weatherApiRows()).toEqual(before);
 	});
 
 	it('stops before any request without a token', async () => {

@@ -163,7 +163,7 @@ test('the accessibility tree gives every Province’s tooltip values without the
 	const rows = [...tree.matchAll(/- row "([^"]+)"/g)].map((match) => match[1]);
 	expect(rows[0]).toBe('จังหวัด ระดับ ดัชนีความร้อน อุณหภูมิสูงสุด');
 	expect(rows).toHaveLength(1 + 77);
-	// Every Province outside expectedProvinces reads the Phitsanulok sample, as Phitsanulok does.
+	// Every Province outside expectedProvinces reads the recorded hours, as Phitsanulok does.
 	const sample = expectedProvinces[PHITSANULOK];
 	for (const province of provinces) {
 		const { label, heatIndex, maxTemp } = expectedProvinces[province.prov_code] ?? sample;

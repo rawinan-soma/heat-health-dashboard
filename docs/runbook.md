@@ -166,7 +166,7 @@ In UptimeRobot (free plan), add a monitor:
 - Type HTTP(s), URL `https://heat.example.org/health`, interval 5 minutes.
 - Alert contact: the operator's email. It is set in UptimeRobot only and never written into this repository.
 
-`/health` answers 503 when the latest Forecast Set is more than 13 hours old, when there is none, or when more than 10 Provinces have no data, and 200 otherwise. A Province also has no data when its day lacks any hour from 10:00 to 18:00.
+`/health` answers 503 when the data time is more than 13 hours old, when there is none, when every Point's last fetch is more than 24 hours old, or when more than 10 Provinces have no data, and 200 otherwise. A Province also has no data when its day lacks any hour from 10:00 to 18:00.
 
 On a 503, read `problems` in the body, then the fetch job's log ([section 3](#3-the-fetch-job)):
 
@@ -372,7 +372,7 @@ The restored LXC is a copy of production, with the production tunnel token and T
    docker compose exec web node -e "fetch('http://127.0.0.1:3000/health').then(async (r) => console.log(r.status, await r.text()))"
    ```
 
-   `/health` answers with `fetchedAt` the time of the last fetch before 02:00. It answers 503 with `stale` when that is more than 13 hours before now, which is expected in a test; the body proves the data is back. Compare the Fetch Run count that `restore.sh` printed with production: **LXC 220** `docker compose run --rm --no-deps backup sqlite3 -readonly /data/heat-health.db 'SELECT count(*) FROM fetch_run'`. Runs after 02:00 are not in the backup.
+   `/health` answers with `dataTime` the latest hour before 02:00 that got at least 67 of the 77 Points. It answers 503 with `stale` when that is more than 13 hours before now, which is expected in a test; the body proves the data is back. Compare the Fetch Run count that `restore.sh` printed with production: **LXC 220** `docker compose run --rm --no-deps backup sqlite3 -readonly /data/heat-health.db 'SELECT count(*) FROM fetch_run'`. Runs after 02:00 are not in the backup.
 
 4. **host.** Remove the temporary LXC: `pct stop 292 && pct destroy 292 --purge`.
 5. Record the date, the snapshot and the result in [Records](#records).

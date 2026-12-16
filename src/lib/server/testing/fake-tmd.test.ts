@@ -58,6 +58,34 @@ describe('the fake TMD', () => {
 		}
 	);
 
+	it('moves the recorded hours by an offset, at one humidity, and leaves out hours not wanted', async () => {
+		const wanted = ['2026-12-16T10:00:00+07:00', '2026-12-16T11:00:00+07:00'];
+		fake = await startFakeTmd({
+			now: () => recordedAt,
+			respond: () => ({
+				kind: 'sample',
+				tempOffsetC: 2,
+				humidity: 70,
+				hours: (time) => wanted.includes(time)
+			})
+		});
+		const response = await fetch(
+			`${fake.baseUrl}/forecast/location/hourly/at?${place}&date=2026-12-16&hour=0&duration=48`,
+			{ headers: { authorization: `Bearer ${FAKE_TMD_TOKEN}` } }
+		);
+		const hours = (body: { WeatherForecasts: { forecasts: { time: string; data: object }[] }[] }) =>
+			body.WeatherForecasts[0].forecasts;
+		const samples = hours(recorded('hourly-2026-12-16-48h')) as {
+			time: string;
+			data: { tc: number };
+		}[];
+		expect(hours(await response.json())).toEqual(
+			samples
+				.filter(({ time }) => wanted.includes(time))
+				.map(({ time, data }) => ({ time, data: { tc: data.tc + 2, rh: 70 } }))
+		);
+	});
+
 	it('refuses more than 48 hours with HTTP 422', async () => {
 		fake = await startFakeTmd({ now: () => recordedAt });
 		const response = await fetch(

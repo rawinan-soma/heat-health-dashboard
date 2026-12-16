@@ -24,7 +24,16 @@ type SampleHour = { time: string; data: { tc: number; rh: number } };
 
 /** What the fake answers for one request. */
 export type FakeTmdAnswer =
-	| { kind: 'sample'; tempOffsetC?: number }
+	/**
+	 * The recorded hours, warmer by `tempOffsetC`, all at `humidity` when given, and only those whose
+	 * time `hours` accepts, written as TMD writes it.
+	 */
+	| {
+			kind: 'sample';
+			tempOffsetC?: number;
+			humidity?: number;
+			hours?: (time: string) => boolean;
+	  }
 	/** HTTP 200 with the requested hours, the last of which has "-" for tc. */
 	| { kind: 'non-numeric' }
 	/** HTTP 200 with this body, as it is when it is a string. */
@@ -75,9 +84,15 @@ export async function startFakeTmd(
 		/** The recorded range by default, moved with the hours: today 08:00 to 07:00 three days on. */
 		range?: FakeTmdRange;
 		respond?: RespondTmd;
+		/** 127.0.0.1 by default; the verify skill's containers reach it on the Docker bridge. */
+		host?: string;
 	} = {}
 ): Promise<FakeTmd> {
-	const { now = () => new Date(), respond = (): FakeTmdAnswer => ({ kind: 'sample' }) } = options;
+	const {
+		now = () => new Date(),
+		respond = (): FakeTmdAnswer => ({ kind: 'sample' }),
+		host = '127.0.0.1'
+	} = options;
 	const recorded = recordedHours();
 	const requests: FakeTmdRequest[] = [];
 	const asked = new Map<string, number>();
@@ -142,22 +157,23 @@ export async function startFakeTmd(
 		const { date, hour, duration, at } = request;
 		const forecasts = Array.from({ length: duration }, (_, i) => wireTime(date, hour + i))
 			.filter((time) => Date.parse(time) >= Date.parse(min) && Date.parse(time) <= Date.parse(max))
+			.filter((time) => answer.kind !== 'sample' || (answer.hours?.(time) ?? true))
 			.map((time, i, times) => {
 				const since = (Date.parse(time) - Date.parse(`${today}T08:00:00+07:00`)) / 3_600_000;
 				const { tc, rh } = recorded[((since % 72) + 72) % 72].data;
 				if (answer.kind === 'non-numeric') {
 					return { time, data: { rh, tc: i === times.length - 1 ? '-' : tc } };
 				}
-				const offsetC = answer.kind === 'sample' ? (answer.tempOffsetC ?? 0) : 0;
-				return { time, data: { rh, tc: tc + offsetC } };
+				const { tempOffsetC = 0, humidity = rh } = answer.kind === 'sample' ? answer : {};
+				return { time, data: { rh: humidity, tc: tc + tempOffsetC } };
 			});
 		sendSample({ WeatherForecasts: [{ location: at, forecasts }] });
 	});
 
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	await new Promise<void>((done) => server.listen(0, host, done));
 	const { port } = server.address() as AddressInfo;
 	return {
-		baseUrl: `http://127.0.0.1:${port}`,
+		baseUrl: `http://${host}:${port}`,
 		requests,
 		close: () =>
 			new Promise((done) => {

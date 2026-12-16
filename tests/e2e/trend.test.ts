@@ -5,11 +5,12 @@ import {
 	EXPIRED_URL,
 	FETCHED_NOW,
 	FETCHED_URL,
+	GAP_URL,
 	NEXT_MORNING_NOW,
 	NEXT_MORNING_URL,
 	TREND_URL
 } from './database.ts';
-import { expectedTrend, PARTIAL_TREND_DAY } from './scenario.ts';
+import { expectedNational, expectedTrend, PARTIAL_TREND_DAY } from './scenario.ts';
 
 const trend = (page: Page) =>
 	page.getByRole('region', { name: /^แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ 3 วัน/ });
@@ -32,23 +33,23 @@ const markers = (page: Page, source: Source = 'trend') =>
 			}))
 		);
 
-test.describe('with history for four of the five days', () => {
+test.describe('with values for four of the five days', () => {
 	test.use({ baseURL: TREND_URL });
 
-	test('draws one point per day with history, at its value, and none for the missing day', async ({
+	test('draws one point per day with values, at its value, and none for the missing day', async ({
 		page
 	}) => {
 		await page.goto('/');
 		const shown = await markers(page);
-		const withHistory = expectedTrend.filter((day) => day.heatIndex !== null);
+		const withValue = expectedTrend.filter((day) => day.heatIndex !== null);
 		expect(shown.map(({ date, value, level }) => ({ date, value, level }))).toEqual(
-			withHistory.map((day) => ({ date: day.date, value: day.heatIndex, level: day.level }))
+			withValue.map((day) => ({ date: day.date, value: day.heatIndex, level: day.level }))
 		);
 		const xs = shown.map((point) => point.x);
 		expect(xs).toEqual([...xs].sort((a, b) => a - b));
 	});
 
-	test('keeps the point of a day that 10 Provinces lack history for', async ({ page }) => {
+	test('keeps the point of a day that 10 Provinces lack', async ({ page }) => {
 		await page.goto('/');
 		const partial = expectedTrend.find((day) => day.date === PARTIAL_TREND_DAY)!;
 		await expect(trend(page).locator(`circle[data-date="${PARTIAL_TREND_DAY}"]`)).toHaveAttribute(
@@ -98,18 +99,10 @@ test.describe('with history for four of the five days', () => {
 	}) => {
 		await page.goto('/');
 		const dashed = trend(page).locator('path[data-source="outlook"]');
-		await expect(dashed).toHaveCount(1);
 		expect(await dashed.evaluate((node) => getComputedStyle(node).strokeDasharray)).not.toBe(
 			'none'
 		);
-		const last = expectedTrend.at(-1)!;
-		const lastPoint = trend(page).locator(`circle[data-date="${last.date}"]`);
-		const start = await dashed.evaluate((node) => {
-			const { x, y } = (node as SVGPathElement).getPointAtLength(0);
-			return { x, y };
-		});
-		expect(start.x).toBeCloseTo(Number(await lastPoint.getAttribute('cx')), 3);
-		expect(start.y).toBeCloseTo(Number(await lastPoint.getAttribute('cy')), 3);
+		await expectDashedLineFrom(page, expectedTrend.at(-1)!.date);
 		for (const fill of await trend(page)
 			.locator('circle[data-source="outlook"]')
 			.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).fill))) {
@@ -138,66 +131,83 @@ test.describe('with history for four of the five days', () => {
 	});
 });
 
-test.describe('after one fetch', () => {
-	test.use({ baseURL: FETCHED_URL });
-
-	test('draws only yesterday, the one day with history', async ({ page }) => {
-		await page.goto('/');
-		expect((await markers(page)).map((point) => point.date)).toEqual(['2026-12-12']);
-		await expect(trend(page).locator('path[data-source="trend"]')).toHaveCount(0);
-	});
-
-	test('follows that one day with the three days of the Outlook', async ({ page }) => {
-		await page.goto('/');
-		const outlook = await cardOutlook(page);
-		expect((await markers(page, 'outlook')).map(({ date, value }) => ({ date, value }))).toEqual(
-			outlook.map(({ date, value }) => ({ date, value }))
-		);
-		await expect(trend(page).locator('path[data-source="outlook"]')).toHaveCount(1);
-	});
-});
-
-test.describe('the next morning, with no history for yesterday', () => {
-	test.use({ baseURL: NEXT_MORNING_URL });
-
-	test('starts the dashed line at today, leaving the past days without history unjoined', async ({
-		page
-	}) => {
-		await page.goto('/');
-		const today = dateBkk(NEXT_MORNING_NOW);
-		const trendPoints = await markers(page);
-		expect(trendPoints.map((point) => point.date)).toEqual(['2026-12-12']);
-		const cards = (await cardOutlook(page, today)).filter((day) => day.value !== '—');
-		const outlook = await markers(page, 'outlook');
-		expect(outlook.map(({ date, value }) => ({ date, value }))).toEqual(
-			cards.map(({ date, value }) => ({ date, value }))
-		);
-		expect(outlook[0].date).toBe(today);
-
-		const dashed = trend(page).locator('path[data-source="outlook"]');
-		await expect(dashed).toHaveCount(1);
-		const start = await dashed.evaluate((node) => {
+/** Where the dashed line of the Outlook starts, in the chart's own units. */
+const dashedLineStart = (page: Page) =>
+	trend(page)
+		.locator('path[data-source="outlook"]')
+		.evaluate((node) => {
 			const { x, y } = (node as SVGPathElement).getPointAtLength(0);
 			return { x, y };
 		});
-		const todayPoint = trend(page).locator(`circle[data-date="${today}"]`);
-		expect(start.x).toBeCloseTo(Number(await todayPoint.getAttribute('cx')), 3);
-		expect(start.y).toBeCloseTo(Number(await todayPoint.getAttribute('cy')), 3);
-		expect(start.x).toBeGreaterThan(trendPoints[0].x);
+
+/** Expects the dashed line to start at the marker of `date`. */
+async function expectDashedLineFrom(page: Page, date: string) {
+	await expect(trend(page).locator('path[data-source="outlook"]')).toHaveCount(1);
+	const start = await dashedLineStart(page);
+	const point = trend(page).locator(`circle[data-date="${date}"]`);
+	expect(start.x).toBeCloseTo(Number(await point.getAttribute('cx')), 3);
+	expect(start.y).toBeCloseTo(Number(await point.getAttribute('cy')), 3);
+}
+
+/** Expects the Outlook's markers on the days of the cards that have a value. */
+async function expectOutlookAsCards(page: Page, today: string) {
+	const cards = (await cardOutlook(page, today)).filter((day) => day.value !== '—');
+	const outlook = await markers(page, 'outlook');
+	expect(outlook.map(({ date, value }) => ({ date, value }))).toEqual(
+		cards.map(({ date, value }) => ({ date, value }))
+	);
+	expect(outlook[0].date).toBe(today);
+}
+
+test.describe('on the first day, after one fetch', () => {
+	test.use({ baseURL: FETCHED_URL });
+
+	test('leaves the past days empty and draws the three days of the Outlook', async ({ page }) => {
+		await page.goto('/');
+		expect(await markers(page)).toEqual([]);
+		await expect(trend(page).locator('path[data-source="trend"]')).toHaveCount(0);
+		await expect(trend(page).locator('text.value.trend')).toHaveText(Array(5).fill('—'));
+		await expectOutlookAsCards(page, FETCHED_TODAY);
+		expect(await markers(page, 'outlook')).toHaveLength(3);
+		await expectDashedLineFrom(page, FETCHED_TODAY);
+	});
+});
+
+test.describe('the next morning', () => {
+	test.use({ baseURL: NEXT_MORNING_URL });
+
+	test('draws the first day as the one past point, joined to the Outlook', async ({ page }) => {
+		await page.goto('/');
+		expect((await markers(page)).map(({ date, value }) => ({ date, value }))).toEqual([
+			{ date: FETCHED_TODAY, value: expectedNational.today.heatIndex }
+		]);
+		await expectOutlookAsCards(page, dateBkk(NEXT_MORNING_NOW));
+		await expectDashedLineFrom(page, FETCHED_TODAY);
+	});
+});
+
+test.describe('with no values for yesterday', () => {
+	test.use({ baseURL: GAP_URL });
+
+	test('starts the dashed line at today, leaving the earlier day unjoined', async ({ page }) => {
+		await page.goto('/');
+		expect((await markers(page)).map((point) => point.date)).toEqual(['2026-12-11']);
+		await expectOutlookAsCards(page, FETCHED_TODAY);
+		await expectDashedLineFrom(page, FETCHED_TODAY);
 	});
 });
 
 /**
  * The page with no Outlook: eight labelled days, the last three a dash, no Outlook marker or line,
- * and trend markers on `historyDays` only.
+ * and trend markers on `pastDays` only.
  */
-async function expectNoOutlook(page: Page, historyDays: string[]) {
+async function expectNoOutlook(page: Page, pastDays: string[]) {
 	await page.goto('/');
 	await expect(trend(page).locator('text.day')).toHaveCount(8);
 	await expect(trend(page).locator('text.value.outlook')).toHaveText(['—', '—', '—']);
 	await expect(trend(page).locator('circle[data-source="outlook"]')).toHaveCount(0);
 	await expect(trend(page).locator('path[data-source="outlook"]')).toHaveCount(0);
-	expect((await markers(page)).map((point) => point.date)).toEqual(historyDays);
+	expect((await markers(page)).map((point) => point.date)).toEqual(pastDays);
 }
 
 test('draws no point on an empty database, and still names all eight days', async ({ page }) => {
@@ -205,13 +215,11 @@ test('draws no point on an empty database, and still names all eight days', asyn
 	await expect(trend(page).locator('text.value')).toHaveText(Array(8).fill('—'));
 });
 
-test.describe('once the only Forecast Set has expired', () => {
+test.describe('once every Point has expired', () => {
 	test.use({ baseURL: EXPIRED_URL });
 
-	test('keeps the trend from history and leaves the three Outlook days without data', async ({
-		page
-	}) => {
-		await expectNoOutlook(page, ['2026-12-11']);
+	test('keeps the past days and leaves the three Outlook days without data', async ({ page }) => {
+		await expectNoOutlook(page, ['2026-12-12']);
 	});
 });
 

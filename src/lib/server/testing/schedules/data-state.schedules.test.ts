@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { HOUR, MINUTE, SECOND } from './units.ts';
+import { DAY, HOUR, MINUTE, SECOND } from './units.ts';
 import { describe, expect, it } from 'vitest';
 import { points, provinces } from '../../../reference/index.ts';
 import { loadDashboard, type Dashboard } from '../../dashboard.ts';
@@ -10,16 +10,15 @@ import {
 	FORECAST_DAYS,
 	expectedHealth,
 	freshDb,
-	oldKhetFetch,
 	usualHours,
 	writeHistory,
-	writeSets,
+	writeSlots,
 	type HistorySeed,
 	type HoursHeld,
-	type SetSeed
+	type SlotSeed
 } from './data-state.ts';
 
-// The slots around 2026-04-14 in Asia/Bangkok: 18:00 the day before, 06:00 and 18:00.
+// Three hourly slots around 2026-04-14 in Asia/Bangkok: 18:00 the day before, 06:00 and 18:00.
 const slots = [
 	Date.parse('2026-04-13T11:00:00Z'),
 	Date.parse('2026-04-13T23:00:00Z'),
@@ -41,19 +40,14 @@ const lackedHour = new Map([
 const shortDay: HoursHeld = (i, day) =>
 	usualHours(i, day).filter((hour) => hour !== lackedHour.get(provinceOf(i)));
 
-/** True for the Points of the first `missing` Provinces that have no row at all. */
-const isAbsent = (pointIndex: number, missing: number) =>
-	provinceOf(pointIndex) < missing && !lackedHour.has(provinceOf(pointIndex));
-
-/** The hours of a history day on which the first `missing` Provinces have no reading. */
+/** The hours of a past day on which the first `missing` Provinces have no reading. */
 const hoursLacking = (missing: number) => (i: number) =>
-	isAbsent(i, missing) ? [] : shortDay(i, 0);
+	provinceOf(i) < missing && !lackedHour.has(provinceOf(i)) ? [] : shortDay(i, 0);
 
 /**
- * History in every state, around the trend windows of 2026-04-14 (04-09 to 04-13) and 04-15
- * (04-10 to 04-14): 04-10 has none, 04-11 lacks 11 Provinces (no point), 04-12 lacks 10 (a
- * point), in each three of them only by one hour, and 04-13 and 04-14 have none until an attempt
- * appends them, though the sets hold forecast rows for those days.
+ * Past days in every state, around the trend windows of 2026-04-14 (04-09 to 04-13) and 04-15
+ * (04-10 to 04-14): 04-10 has none, 04-11 lacks 11 Provinces (no point) and 04-12 lacks 10 (a
+ * point), in each three of them only by one hour. 04-13 and 04-14 hold what the slots' fetches left.
  */
 const history: HistorySeed[] = [
 	{ date: '2026-04-08' },
@@ -62,105 +56,113 @@ const history: HistorySeed[] = [
 	{ date: '2026-04-12', hours: hoursLacking(10) }
 ];
 
+/** What the attempts of a slot brought. */
 type Variant = {
 	name: string;
 	fetchedAt: (slot: number) => (index: number) => number | null;
 	hours?: HoursHeld;
+	/** When the slot fetched the old khet; it did not unless given. */
+	oldKhetAt?: (slot: number) => number;
 };
 
-/** The first `missing` Provinces have no reading: most have no row, three only a short day. */
-const missingProvinces = (missing: number): Variant => ({
-	name: `${missing} Provinces missing`,
-	fetchedAt: (slot) => (i) => (isAbsent(i, missing) ? null : slot + 7 * SECOND),
-	hours: shortDay
-});
+const beforeThePoints = (slot: number) => slot + 2 * SECOND;
 
 const variants: Variant[] = [
-	{ name: 'complete', fetchedAt: (slot) => () => slot + 7 * SECOND },
-	missingProvinces(10),
-	missingProvinces(11),
 	{
-		name: 'completed by a retry 30 min later, its last day ending at 07:00',
+		name: 'all 77 Points',
+		fetchedAt: (slot) => () => slot + 7 * SECOND,
+		oldKhetAt: beforeThePoints
+	},
+	// 67 Points, the 10 that failed being in other Provinces than the three with short days.
+	{
+		name: '67 Points, 7 of them in a second attempt, and three short days',
+		fetchedAt: (slot) => (i) =>
+			provinceOf(i) < 4 || provinceOf(i) >= 14
+				? slot + (provinceOf(i) >= 70 ? 5 * MINUTE : 7 * SECOND)
+				: null,
+		hours: shortDay
+	},
+	{
+		name: '66 Points, 7 of them in a second attempt, and three short days',
+		fetchedAt: (slot) => (i) =>
+			provinceOf(i) < 4 || provinceOf(i) >= 15
+				? slot + (provinceOf(i) >= 70 ? 5 * MINUTE : 7 * SECOND)
+				: null,
+		hours: shortDay
+	},
+	{
+		name: 'all 77 Points in two attempts, from 18:00 to 07:00 two days on',
 		fetchedAt: (slot) => (i) => slot + 7 * SECOND + (i % 2 ? 30 * MINUTE : 0),
-		hours: (i, day) => (day === 2 ? [6, 7] : usualHours(i, day))
+		hours: (i, day) => [[18, 19, 20], usualHours(i, day), [6, 7]][day]
+	},
+	{
+		name: 'all 77 Points without one day that counts',
+		fetchedAt: (slot) => () => slot + 7 * SECOND,
+		hours: () => [12]
 	}
 ];
 
-/** A slot whose only rows are those of a khet that is no longer a Point, which writeSets adds. */
-const oldKhetOnly: Variant = { name: 'only an old khet', fetchedAt: () => () => null };
+/** No Point, but a khet that is no longer one. */
+const oldKhetOnly: Variant = {
+	name: 'only an old khet',
+	fetchedAt: () => () => null,
+	oldKhetAt: (slot) => slot + 7 * SECOND
+};
 
-/** A database state: for each slot, no set, one of the variants or rows of an old khet only. */
+/** A database state: for each slot, no Fetch Run, one of the variants or an old khet only. */
 type State = (Variant | null)[];
 
-function* states(): Generator<State> {
-	const options = [null, ...variants, oldKhetOnly];
+function* states(from = variants): Generator<State> {
+	const options = [null, ...from, oldKhetOnly];
 	for (const a of options) for (const b of options) for (const c of options) yield [a, b, c];
 }
 
-const seeds = (state: State): SetSeed[] =>
-	state.flatMap((variant, i) =>
-		variant
-			? [
-					{
-						slot: slots[i],
-						fetchedAt: variant.fetchedAt(slots[i]),
-						hours: variant.hours,
-						...setProfile(i)
-					}
-				]
-			: []
-	);
-
 /**
- * Each slot's sets differ in humidity. The first slot's are 8 °C cooler, so their Provinces reach
+ * Each slot's hours differ in humidity. The first slot's are 8 °C cooler, so their Provinces reach
  * normal and none reaches อันตราย or อันตรายมาก, while the others reach both (#21).
  */
-const setProfile = (slotIndex: number) => ({
-	humidity: 40 + 10 * slotIndex,
-	tempShiftC: slotIndex === 0 ? -8 : 0
+const seedOf = (variant: Variant, k: number): SlotSeed => ({
+	slot: slots[k],
+	fetchedAt: variant.fetchedAt(slots[k]),
+	hours: variant.hours,
+	oldKhetAt: variant.oldKhetAt?.(slots[k]) ?? null,
+	humidity: 40 + 10 * k,
+	tempShiftC: k === 0 ? -8 : 0
 });
 
-const label = (state: State) =>
-	state.map((v, i) => `${new Date(slots[i]).toISOString()}: ${v?.name ?? 'no set'}`).join('; ');
+const seeds = (state: State): SlotSeed[] =>
+	state.flatMap((variant, k) => (variant ? [seedOf(variant, k)] : []));
 
-/** The instants where a rule changes its answer, for the sets in `state`, and a step on each side. */
+const label = (state: State) =>
+	state.map((v, i) => `${new Date(slots[i]).toISOString()}: ${v?.name ?? 'no run'}`).join('; ');
+
+/** When the slot's attempts fetched Points, each instant once. */
+const fetchTimes = (seed: SlotSeed) => [
+	...new Set(points.map((_, i) => seed.fetchedAt(i)).filter((t) => t !== null))
+];
+
+const newestFetch = (state: State) => Math.max(0, ...seeds(state).flatMap(fetchTimes));
+
+/** The instants where a rule changes its answer, for the runs in `state`, and a step on each side. */
 function instants(state: State): number[] {
-	const all = seeds(state).map((seed) => {
-		const fetched = points.map((_, i) => seed.fetchedAt(i)).filter((t) => t !== null);
-		return fetched.length ? fetched : [oldKhetFetch(seed)];
-	});
-	const oldest = all.map((times) => Math.min(...times));
-	const newest = Math.max(slots[2] - HOUR, ...all.flat());
-	const edges = oldest.flatMap((t) => [
-		t + 13 * HOUR,
-		t + 13 * HOUR + SECOND,
-		t + 24 * HOUR,
-		t + 24 * HOUR + 1,
-		t + 24 * HOUR + 500,
-		t + 24 * HOUR + SECOND
+	const newest = Math.max(slots[2] - HOUR, newestFetch(state));
+	const edges = seeds(state).flatMap((seed) => [
+		seed.slot + 13 * HOUR,
+		seed.slot + 13 * HOUR + 1,
+		...fetchTimes(seed).flatMap((t) => [t + DAY, t + DAY + 1])
 	]);
 	return [...new Set([...edges, midnight - 1, midnight, newest, newest + 12 * HOUR])]
 		.filter((t) => t >= newest)
 		.sort((a, b) => a - b);
 }
 
-/**
- * Checks the page and /health at `now`. Returns `laterDayMissing` when the set on show has today
- * but lacks a forecast day, and the Risk Levels today's Provinces reach and the listed levels left
- * empty while Provinces have a reading.
- */
+/** Checks the page and /health at `now` and returns what the page must show. */
 function checkAt(
 	db: Db,
 	now: number,
 	context: string,
 	expected = expectedDashboard(db, now)
-): {
-	laterDayMissing: boolean;
-	trendDayFromForecastOnly: boolean;
-	levels: string[];
-	emptyLists: string[];
-	shownSlot: number | null;
-} {
+): Dashboard {
 	const shown = loadDashboard(db, () => new Date(now), FORECAST_DAYS);
 	const where = `${context}, now ${new Date(now).toISOString()}`;
 	// vitest's deep equality is slow over thousands of checks, so it only runs to print a mismatch.
@@ -168,113 +170,92 @@ function checkAt(
 	const health = healthOf(shown, new Date(now));
 	const expectedH = expectedHealth(expected, now);
 	if (!isDeepStrictEqual(health, expectedH)) expect(health, where).toEqual(expectedH);
-	const laterDayMissing =
-		expected.national.reading !== null && expected.forecast.some((day) => day.reading === null);
-	const forecastDates = new Set(
-		db.$client.prepare('SELECT DISTINCT date_bkk FROM forecast_hour').pluck().all() as string[]
-	);
-	const trendDayFromForecastOnly = expected.trend.some(
-		(day) => day.reading === null && forecastDates.has(day.date)
-	);
-	const levels = expected.provinces.flatMap((p) =>
-		p.reading ? [p.reading.riskLevel ?? 'normal'] : []
-	);
-	const emptyLists = levels.length
-		? Object.entries(expected.dangerousProvinces).flatMap(([level, list]) =>
-				list.length ? [] : [level]
-			)
-		: [];
-	const shownSlot = expected.forecastSet?.scheduledSlot.getTime() ?? null;
-	return { laterDayMissing, trendDayFromForecastOnly, levels, emptyLists, shownSlot };
+	return expected;
 }
+
+/** The situations the checks must reach, or a rule could break unseen. */
+const situations: Record<string, (shown: Dashboard, state: State, now: number) => boolean> = {
+	'today has a value and a later day has none': ({ national, forecast }) =>
+		national.reading !== null && forecast.some((day) => day.reading === null),
+	'some Points have expired and others show a value': ({ firstExpiry }, state, now) =>
+		firstExpiry !== null && seeds(state).some((s) => fetchTimes(s).some((t) => t + DAY < now)),
+	'Points are unexpired and no Province has a value': ({ fetchFailedBanner, firstExpiry }) =>
+		!fetchFailedBanner && firstExpiry === null,
+	'Points are unexpired and there is no Data Time': ({ fetchFailedBanner, dataTime }) =>
+		!fetchFailedBanner && dataTime === null,
+	'the Data Time is older than the latest run': ({ dataTime, latestRun }) =>
+		dataTime !== null && dataTime < latestRun!.scheduledSlot,
+	'the banner shows over a Data Time and a chart': ({ fetchFailedBanner, dataTime, trend }) =>
+		fetchFailedBanner && dataTime !== null && trend[4].reading !== null,
+	'the banner shows though an old khet has an unexpired forecast': (
+		{ fetchFailedBanner },
+		state,
+		now
+	) => fetchFailedBanner && state.some((v, k) => v === oldKhetOnly && slots[k] + DAY > now),
+	...Object.fromEntries(
+		['extreme-danger', 'danger', 'warning', 'watch', null].map((level) => [
+			`a Province is ${level ?? 'normal'}`,
+			({ provinces: shown }: Dashboard) => shown.some((p) => p.reading?.riskLevel === level)
+		])
+	),
+	...Object.fromEntries(
+		(['extreme-danger', 'danger'] as const).map((level) => [
+			`Provinces have values and none is ${level}`,
+			({ firstExpiry, dangerousProvinces, missingProvinces }: Dashboard) =>
+				firstExpiry !== null && missingProvinces < 77 && dangerousProvinces[level].length === 0
+		])
+	)
+};
 
 describe('what the page and /health show', () => {
 	it('follows the rules in every data state, at every instant a rule turns', () => {
 		let checks = 0;
-		let laterDayMissing = 0;
-		let forecastOnly = 0;
-		let earlierSetShown = 0;
-		let bannerOverOldKhet = 0;
-		const levelChecks = new Map<string, number>();
-		const emptyListChecks = new Map<string, number>();
-		const tally = (counts: Map<string, number>, keys: string[]) => {
-			for (const key of new Set(keys)) counts.set(key, (counts.get(key) ?? 0) + 1);
-		};
+		const reached = new Map(Object.keys(situations).map((name) => [name, 0]));
 		for (const state of states()) {
 			const db = freshDb();
-			writeSets(db, seeds(state));
 			writeHistory(db, history);
+			writeSlots(db, seeds(state));
 			// One connection for the whole timeline, so the cache carries over from one instant to the next.
 			for (const now of instants(state)) {
-				const seen = checkAt(db, now, label(state));
-				if (seen.laterDayMissing) laterDayMissing++;
-				if (seen.trendDayFromForecastOnly) forecastOnly++;
-				const oldKhetAfter = (shown: number) =>
-					state.some((variant, i) => variant === oldKhetOnly && slots[i] > shown);
-				if (seen.shownSlot === null) {
-					if (oldKhetAfter(0)) bannerOverOldKhet++;
-				} else if (oldKhetAfter(seen.shownSlot)) earlierSetShown++;
-				tally(levelChecks, seen.levels);
-				tally(emptyListChecks, seen.emptyLists);
+				const shown = checkAt(db, now, label(state));
+				for (const [name, holds] of Object.entries(situations)) {
+					if (holds(shown, state, now)) reached.set(name, reached.get(name)! + 1);
+				}
 				checks++;
 			}
 			db.$client.close();
 		}
-		console.info(
-			`${checks} checks over 216 data states, ${laterDayMissing} lack a later forecast day, ${forecastOnly} have a trend day with forecast rows and no history, ${earlierSetShown} show a set before a slot with only an old khet, ${bannerOverOldKhet} have such a slot and no set`
-		);
+		console.info(`${checks} checks: ${JSON.stringify(Object.fromEntries(reached), null, 1)}`);
 		expect(checks).toBeGreaterThan(1000);
-		expect(laterDayMissing, 'a state where the set on show lacks a later day').toBeGreaterThan(0);
-		expect(forecastOnly, 'a trend day with forecast rows but no history').toBeGreaterThan(0);
-		expect(earlierSetShown, 'a set shown before a slot with only an old khet').toBeGreaterThan(0);
-		expect(bannerOverOldKhet, 'a slot with only an old khet and no set').toBeGreaterThan(0);
-		// #21: the Province lists are checked at every Risk Level, and empty while Provinces have a reading.
-		console.info(
-			`checks reaching each level: ${JSON.stringify(Object.fromEntries(levelChecks))}, with an empty list: ${JSON.stringify(Object.fromEntries(emptyListChecks))}`
-		);
-		for (const level of ['extreme-danger', 'danger', 'warning', 'watch', 'normal']) {
-			expect(levelChecks.get(level), `a check where a Province is ${level}`).toBeGreaterThan(0);
-		}
-		for (const level of ['extreme-danger', 'danger']) {
-			expect(emptyListChecks.get(level), `a check where no Province is ${level}`).toBeGreaterThan(
-				0
-			);
+		for (const [name, count] of reached) {
+			expect(count, `a check where ${name}`).toBeGreaterThan(0);
 		}
 	}, 300_000);
 
-	it('shows a set at its expiry and no set from 1 ms after it', () => {
-		const db = freshDb();
-		const fetchedAt = slots[2] + 7 * SECOND;
-		writeSets(db, [{ slot: slots[2], fetchedAt: () => fetchedAt, humidity: 60 }]);
-		const expiry = fetchedAt + 24 * HOUR;
-		const shownAt = [0, 1, 500, 999, SECOND].filter(
-			(ms) => loadDashboard(db, () => new Date(expiry + ms), FORECAST_DAYS).fetchedAt !== null
-		);
-		expect(shownAt, 'the set shows only up to its expiry').toEqual([0]);
-		db.$client.close();
-	});
-
 	it('follows the rules when an attempt finishes between two requests', () => {
 		let checks = 0;
-		for (const before of states()) {
-			const latest = before.findLastIndex((v) => v !== null);
+		// The first test covers every variant; here a whole, a partial and a late slot are enough.
+		for (const before of states([variants[0], variants[2], variants[3]])) {
 			const newestBefore = newestFetch(before);
 			const seeded = freshDb();
-			writeSets(seeded, seeds(before));
 			writeHistory(seeded, history);
+			writeSlots(seeded, seeds(before));
 			const image = seeded.$client.serialize();
+			seeded.$client.close();
 			// The attempt writes the same rows at whichever instant it falls, so the rules answer once
 			// for each state and instant.
 			const answers = new Map<string, Dashboard>();
-			seeded.$client.close();
-			for (const { after, growth, finishedAt } of growths(before, latest)) {
-				const times = instants(after);
+			for (const { growth, seed } of growths(before)) {
+				const finishedAt = Math.max(...fetchTimes(seed), seed.slot);
+				const times = [...new Set([...instants(before), finishedAt, ...afterGrowth(seed)])].sort(
+					(a, b) => a - b
+				);
 				for (let i = 0; i < times.length; i++) {
 					if (times[i] < finishedAt) continue;
 					const db = freshDb(image);
 					const context = `${label(before)}, then ${growth}`;
 					times.forEach((now, k) => {
-						if (k === i) writeSets(db, [growthSeed(after, before)], finishedAt);
+						if (k === i) writeSlots(db, [seed]);
 						if (k >= i - 1 && k <= i + 1 && now >= newestBefore) {
 							const state = k < i ? label(before) : context;
 							const key = `${state} at ${now}`;
@@ -293,53 +274,32 @@ describe('what the page and /health show', () => {
 	}, 300_000);
 });
 
-const RETRY_FILL = 40 * MINUTE;
-
-/** The attempts that can finish next: one for the latest slot or a later one. */
-function* growths(state: State, latest: number) {
-	for (let k = Math.max(latest, 0); k < slots.length; k++) {
-		const current = state[k];
-		if (current === null || current === oldKhetOnly) {
-			// The first test covers every variant; here a complete and a partial set are enough.
-			for (const variant of [variants[0], variants[2]]) {
-				const after = state.map((v, i) => (i === k ? variant : v));
-				yield {
-					after,
-					growth: `an attempt for ${new Date(slots[k]).toISOString()} writes ${variant.name}`,
-					finishedAt: lastFetch(variant, slots[k])
-				};
-			}
-		} else if (current !== variants[0] && current.name.includes('missing')) {
-			const filled: Variant = {
-				...current,
-				name: `${current.name}, then filled at +40 min`,
-				fetchedAt: (slot) => (i) => current.fetchedAt(slot)(i) ?? slot + RETRY_FILL
-			};
-			const after = state.map((v, i) => (i === k ? filled : v));
-			yield {
-				after,
-				growth: `a retry for ${new Date(slots[k]).toISOString()} fills the Points the set lacks`,
-				finishedAt: slots[k] + RETRY_FILL
-			};
+/** The attempts that can finish next: the first of a later slot, or a retry of the latest slot. */
+function* growths(state: State): Generator<{ growth: string; seed: SlotSeed }> {
+	const latest = state.findLastIndex((variant) => variant !== null);
+	for (let k = latest + 1; k < slots.length; k++) {
+		for (const variant of [variants[0], variants[2]]) {
+			const growth = `the slot of ${new Date(slots[k]).toISOString()} gets ${variant.name}`;
+			yield { growth, seed: seedOf(variant, k) };
 		}
+	}
+	if (latest < 0) return;
+	const seed = seedOf(state[latest]!, latest);
+	const retry = { ...seed, hours: undefined, oldKhetAt: null };
+	const at = slots[latest] + 40 * MINUTE;
+	const lacked = points.filter((_, i) => seed.fetchedAt(i) === null).length;
+	if (lacked > 0) {
+		yield {
+			growth: `a retry fetches the ${lacked} Points its slot lacks`,
+			seed: { ...retry, fetchedAt: (i) => (seed.fetchedAt(i) === null ? at : null) }
+		};
+		yield { growth: 'a retry fetches nothing', seed: { ...retry, fetchedAt: () => null } };
 	}
 }
 
-const lastFetch = (variant: Variant, slot: number) =>
-	Math.max(...points.map((_, i) => variant.fetchedAt(slot)(i) ?? 0));
-
-/** The set whose rows `after` holds and `before` lacks. */
-function growthSeed(after: State, before: State): SetSeed {
-	const k = after.findIndex((v, i) => v !== before[i]);
-	const old = before[k]?.fetchedAt(slots[k]);
-	const next = after[k]!.fetchedAt(slots[k]);
-	return {
-		slot: slots[k],
-		fetchedAt: (i) => (old?.(i) == null ? next(i) : null),
-		hours: after[k]!.hours,
-		...setProfile(k)
-	};
-}
-
-const newestFetch = (state: State) =>
-	Math.max(0, ...seeds(state).flatMap((seed) => points.map((_, i) => seed.fetchedAt(i) ?? 0)));
+/** The instants at which what `seed` brought turns a rule. */
+const afterGrowth = (seed: SlotSeed) => [
+	...fetchTimes(seed).flatMap((t) => [t + DAY, t + DAY + 1]),
+	seed.slot + 13 * HOUR,
+	seed.slot + 13 * HOUR + 1
+];

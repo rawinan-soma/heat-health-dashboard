@@ -4,10 +4,10 @@
 |---|---|
 | **Document owner** | Unknown (OQ-05) |
 | **Platform** | Web: one public page, server-rendered (TRD §6) |
-| **Version** | 0.2 |
-| **Date** | 2026-12-14 |
+| **Version** | 0.3 |
+| **Date** | 2026-12-17 |
 | **Status** | Draft |
-| **Derived from** | [PRD](prd.en.md) v0.2, [SRS](srs.en.md) v0.3, [TRD](trd.en.md) v0.2 and [Backend Schema](backend-schema.en.md) v0.2, all Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Also issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype is not a decision beyond what #7 records. |
+| **Derived from** | [PRD](prd.en.md) v0.3, [SRS](srs.en.md) v0.4, [TRD](trd.en.md) v0.3 and [Backend Schema](backend-schema.en.md) v0.4, all Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Also issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype is not a decision beyond what #7 records. |
 
 > **This document owns screens, routes, user flows, state transitions and menus by role.** UI rules that are requirements, and copy that carries a decision, live in SRS §3.1. Every flow cites the US-nn and FR-nn it comes from.
 
@@ -49,7 +49,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-01 flow](diagrams/flow-check-map.png)
 
-*Source: [`diagrams/flow-check-map.drawio`](diagrams/flow-check-map.drawio). Main path, plus branches for no current set (FR-22), a partial set (FR-12), a Province with no data (FR-14) and pin and unpin (FR-14).*
+*Source: [`diagrams/flow-check-map.drawio`](diagrams/flow-check-map.drawio). Main path, plus branches for no current set (FR-22), a partial set (FR-12), a Province with no data (FR-14) and pin and unpin (FR-14). The diagram is from before #65: read "current set" in it as the unexpired Points (FR-12).*
 
 ### FL-02: Read the national picture
 
@@ -62,7 +62,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-02 flow](diagrams/flow-read-national.png)
 
-*Source: [`diagrams/flow-read-national.drawio`](diagrams/flow-read-national.drawio). Main path, plus branches for no current set (FR-15, FR-22), a forecast day missing from the current set (FR-16, OQ-25) and a trend day without history (FR-17).*
+*Source: [`diagrams/flow-read-national.drawio`](diagrams/flow-read-national.drawio). Main path, plus branches for no current set (FR-15, FR-22), a forecast day missing from the current set (FR-16, OQ-25) and a trend day without history (FR-17). The diagram is from before #65: read "current set" in it as the unexpired Points (FR-12).*
 
 ### FL-03: Find the most dangerous Provinces and locate them
 
@@ -123,7 +123,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 | **User class** | System operator |
 | **References** | US-19 · FR-01, FR-16, FR-25 |
 | **Starting point** | The operator can change the application's configuration on the host (FR-25). How the setting is stored and named: OQ-30. |
-| **Result on success** | The next slot fetches the new number of days and SC-01 shows one forecast card per day. |
+| **Result on success** | After a restart, SC-01 shows one forecast card per day, 0 to 2. A number above 2 stops the web server at start (#65). |
 
 ![FL-07 flow](diagrams/flow-set-forecast-days.png)
 
@@ -136,8 +136,8 @@ One diagram per entity that has states. Each transition on the diagram reads "ev
 **State values.** The state values come from the FRs and were checked against Backend Schema v0.2 §6 on 2026-12-14; the stored values match:
 
 - Fetch run status: `ok`, `partial`, `failed` (FR-06). "Started" is not a stored value. What a started attempt stores until it ends is open (OQ-42): `failed` with no end time under TD-19 (Proposed), or no status (NULL) under PR #25 (not merged).
-- Forecast set: Being fetched, Current, Superseded, Expired, No set stored. These are descriptive names; FR-12 derives them from the slot and the age of the data, not from a stored column.
-- History day of a Point: Incomplete, Complete, Missed. Descriptive names; FR-03 derives them from the number of stored hours.
+- Forecast set, of the WeatherAPI job until #68: Being fetched, Current, Superseded, Expired, No set stored. These are descriptive names, derived from the slot and the age of the data, not from a stored column. The page has no set since #65: a Point is live or expired by its last fetch (FR-12).
+- History day of a Point, of the WeatherAPI job until #68: Incomplete, Complete, Missed. Descriptive names; FR-03 derives them from the number of stored hours.
 - Province details on the map: Hidden, Shown, Pinned, Highlighted. Interface state only; nothing is stored.
 
 The display category of a Province on the map (one of the four Risk Levels, "ปกติ" or "ไม่มีข้อมูล") is computed on every read (FR-10, FR-13, FR-27), not a state with transitions, so it has no diagram. FL-01 shows how it is chosen.
@@ -154,6 +154,8 @@ The display category of a Province on the map (one of the four Risk Levels, "ป
 
 *Source: [`diagrams/state-forecast-set.drawio`](diagrams/state-forecast-set.drawio). From which time the 24 hours are measured: OQ-31.*
 
+Since #65 the page has no forecast set. Each Point keeps its forecast until 24 hours after its last successful fetch and is expired after that (FR-12), so the diagram describes the WeatherAPI job only, until #68 removes it.
+
 ### 5.3 Fetch run record
 
 ![State: fetch run record](diagrams/state-fetch-run.png)
@@ -164,7 +166,7 @@ The display category of a Province on the map (one of the four Risk Levels, "ป
 
 ![State: history day](diagrams/state-history-day.png)
 
-*Source: [`diagrams/state-history-day.drawio`](diagrams/state-history-day.drawio).*
+*Source: [`diagrams/state-history-day.drawio`](diagrams/state-history-day.drawio). It describes the WeatherAPI job. Since #65 the trend reads the TMD hours kept of past days (FR-17).*
 
 ## 6. Menus and actions by user class
 
@@ -184,10 +186,10 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 ## 7. Empty states, loading and notifications
 
-- **Empty state, no current set** (no forecast set under 24 hours old, including before the first fetch, #15): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the national cards show no value (FR-15); the most-dangerous list has no Province (its text: OQ-21); what the forecast cards show is open (OQ-50) and so is what the data-time line shows (OQ-45). The trend still shows the history it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
-- **Partial set:** no warning bar; only the missing Provinces, and those whose day lacks any hour from 10:00 to 18:00 (FR-08), are grey "ไม่มีข้อมูล" (FR-12, FR-22); the National Heat Index is the mean of the Provinces with data (FR-11, #19).
-- **One forecast day missing or covered only in part** (every night from 00:00 to the 06:00 run): its card shows "—" and "ไม่มีข้อมูล" until a set covers the day from 10:00 to 18:00 (FR-08, FR-16).
-- **Trend with no history** (the first days after launch): the chart has no points (FR-17); whether it shows a message is open (OQ-46).
+- **Empty state, no Point may be shown** (every Point's last successful fetch is more than 24 hours old, or there was none, #15, #65): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the national cards show no value (FR-15); the most-dangerous list has no Province (its text: OQ-21); the forecast cards show "—" and "ไม่มีข้อมูล"; the "ข้อมูลล่าสุด" line still shows the Data Time when there was one (FR-21). The trend still shows the history it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
+- **Some Points failed:** no warning bar; a Province whose Point failed keeps its values for 24 hours. Only Provinces whose Point has expired or was never fetched, and those whose day lacks any hour from 10:00 to 18:00 (FR-08), are grey "ไม่มีข้อมูล" (FR-12, FR-22; #65); the National Heat Index is the mean of the Provinces with data (FR-11, #19).
+- **One forecast day missing or covered only in part** (for example after midnight, until the next fetch): its card shows "—" and "ไม่มีข้อมูล" until a fetch covers the day from 10:00 to 18:00 (FR-08, FR-16).
+- **Trend with no history** (the day of the first TMD fetch): the five past days are empty and only today and the forecast days have values (FR-17, #65); whether it shows a message is open (OQ-46).
 - **"ปกติ" versus "ไม่มีข้อมูล":** both grey, never the same label (SRS §3.1).
 - **Loading:** the page arrives rendered from the server (TRD §6, TD-01); no source sets a spinner, skeleton or maximum wait. If the map is drawn in the browser (OQ-33), the map area renders after its script loads. Whether an open page refreshes its data at a new fetch slot or at midnight, or only on reload, is open (OQ-51).
 - **Notifications:** the public gets no notification of any kind; the system sends no mail (SRS §2.4). The system operator gets email from UptimeRobot when SC-02 answers 503 (FR-24, CI4, FL-06).
@@ -196,5 +198,6 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 | Version | Date | Author | Change |
 |---|---|---|---|
+| 0.3 | 2026-12-17 | Craftman for the repository owner | The page reads TMD data only (#65): FL-07, §5.2 and the empty and partial states of §7. The diagrams are not redrawn yet. |
 | 0.2 | 2026-12-14 | Document-writer (AI agent), for the same command | Replaced the provisional open-question IDs with OQ-43 and OQ-45 to OQ-51 of SRS §6.4 and removed the provisional list. Added public health staff to FL-03, as §6 allows, and the new PRD story US-20 to FL-01 and FL-02. Checked the state values against Backend Schema v0.2 §6; the label of the first transition in state-fetch-run now shows that the stored value is open (OQ-42). |
 | 0.1 | 2026-12-14 | Document-writer (AI agent), for the repository owner's command `complete-document heat-health-dashboard` | First draft: SC-01 and SC-02, FL-01 to FL-07, four state diagrams, sitemap; seven provisional open questions and one shared with the Backend Schema. |

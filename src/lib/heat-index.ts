@@ -42,8 +42,8 @@ export function roundHeatIndex(heatIndex: number): RoundedHeatIndex {
 }
 
 /**
- * Rounds half up to one decimal place, for values the page computes: Heat Indexes and national
- * means. Temperatures read from WeatherAPI already come in tenths and are shown as they are.
+ * Rounds half up to one decimal place, for every value the page shows. TMD gives temperatures in
+ * hundredths.
  */
 export function roundTenth(value: number): number {
 	// toPrecision drops binary noise such as 32.95 * 10 = 329.49999999999994 before rounding.

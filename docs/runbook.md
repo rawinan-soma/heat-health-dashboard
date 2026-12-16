@@ -546,7 +546,7 @@ The smoke test does not open the database. Go on only when both hold:
    )
    ```
 
-3. Remove the old version's Dashboard Image. The page has no data yet, so the job makes no image and deletes the old one. Its last line must be `dashboard-image: the page shows no Forecast Set, so no image`:
+3. Remove the old version's Dashboard Image. The page has no data yet, so the job makes no image and deletes the old one. Its log must say `dashboard-image: the page shows no Forecast Set, so no image`:
 
    ```sh
    systemctl start heat-health-dashboard-image.service

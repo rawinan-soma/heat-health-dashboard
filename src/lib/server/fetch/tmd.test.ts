@@ -6,9 +6,16 @@ import {
 	startFakeTmd,
 	type FakeTmd,
 	type FakeTmdAnswer,
-	type FakeTmdRange
+	type FakeTmdRange,
+	type RespondTmd
 } from '../testing/fake-tmd.ts';
-import { createTmdApi, planRequests, tmdApiFromEnv, type AvailableRange } from './tmd.ts';
+import {
+	createTmdApi,
+	planRequests,
+	tmdApiFromEnv,
+	type AvailableRange,
+	type TmdApi
+} from './tmd.ts';
 
 const at = { lat: 13.75542, lon: 100.4982 };
 /** 12:00 on 2026-12-16 in Asia/Bangkok. */
@@ -21,14 +28,16 @@ afterEach(() => fake?.close());
 async function tmd(
 	options: {
 		answer?: FakeTmdAnswer;
+		respond?: RespondTmd;
 		range?: FakeTmdRange;
 		token?: string;
 		timeoutMs?: number;
 	} = {}
 ) {
 	const { answer, range, token = FAKE_TMD_TOKEN, timeoutMs } = options;
+	const respond = options.respond ?? (answer && (() => answer));
 	const clock = steppedClock(noon);
-	fake = await startFakeTmd({ now: clock.now, range, respond: answer && (() => answer) });
+	fake = await startFakeTmd({ now: clock.now, range, respond });
 	const { baseUrl, requests } = fake;
 	return { api: createTmdApi({ token, baseUrl, clock, timeoutMs }), baseUrl, requests };
 }
@@ -186,12 +195,11 @@ function oneHour(data: Record<string, number>) {
 }
 
 describe.each(['availableRange', 'hourly'] as const)('%s when TMD refuses or fails', (endpoint) => {
-	const ask = async (options: Parameters<typeof tmd>[0]) => {
-		const { api } = await tmd(options);
-		return endpoint === 'availableRange'
+	const request = (api: TmdApi) =>
+		endpoint === 'availableRange'
 			? api.availableRange()
 			: api.hourly(at, { date: '2026-12-16', days: 2 });
-	};
+	const ask = async (options: Parameters<typeof tmd>[0]) => request((await tmd(options)).api);
 
 	it('tells a refused token from other failures', async () => {
 		expect(await ask({ token: 'wrong' })).toMatchObject({ kind: 'unauthorized' });
@@ -217,6 +225,25 @@ describe.each(['availableRange', 'hourly'] as const)('%s when TMD refuses or fai
 			message: 'request timed out after 50 ms'
 		});
 	});
+
+	it.each(['nothing', 'half the body'] as const)(
+		'fails when the connection drops after %s, and the next request succeeds',
+		async (after) => {
+			const { api, requests } = await tmd({
+				respond: (_, nth) => (nth === 1 ? { kind: 'drop', after } : { kind: 'sample' })
+			});
+			const dropped = await request(api);
+			expect(dropped).toEqual({
+				kind: 'failed',
+				message: expect.stringMatching(/^request failed: /)
+			});
+			expect(JSON.stringify(dropped)).not.toContain(FAKE_TMD_TOKEN);
+			expect(await request(api)).toMatchObject({
+				kind: endpoint === 'availableRange' ? 'range' : 'hours'
+			});
+			expect(requests).toHaveLength(2);
+		}
+	);
 
 	it('decides by the status alone, whatever TMD writes', async () => {
 		const message =

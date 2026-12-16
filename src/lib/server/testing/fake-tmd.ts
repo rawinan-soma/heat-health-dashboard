@@ -33,7 +33,12 @@ export type FakeTmdAnswer =
 	/** HTTP 429, with Retry-After when given. The real one was never seen, so its body is a guess. */
 	| { kind: 'rate-limited'; retryAfter?: string }
 	/** Never answers, as a request that hangs: the client's timeout must cut it off. */
-	| { kind: 'hang' };
+	| { kind: 'hang' }
+	/**
+	 * Destroys the connection before any answer, or after HTTP 200, its headers and the first half of
+	 * the sample's JSON.
+	 */
+	| { kind: 'drop'; after: 'nothing' | 'half the body' };
 
 export type FakeTmdRequest = {
 	receivedAt: Date;
@@ -97,6 +102,9 @@ export async function startFakeTmd(
 		switch (answer.kind) {
 			case 'hang':
 				return;
+			case 'drop':
+				if (answer.after === 'nothing') return req.destroy();
+				break;
 			case 'body':
 				return send(200, answer.body);
 			case 'error':
@@ -115,12 +123,19 @@ export async function startFakeTmd(
 			}
 		}
 
+		const sendSample = (body: unknown) => {
+			if (answer.kind !== 'drop') return send(200, body);
+			const json = JSON.stringify(body);
+			res.writeHead(200, { 'content-type': 'application/json' });
+			res.write(json.slice(0, json.length / 2), () => res.destroy());
+		};
+
 		const today = dateBkk(now());
 		const { min, max } = options.range ?? {
 			min: `${today}T08:00:00+07:00`,
 			max: `${addDays(today, 3)}T07:00:00+07:00`
 		};
-		if (request.endpoint === 'range') return send(200, { hourly_data: { min, max } });
+		if (request.endpoint === 'range') return sendSample({ hourly_data: { min, max } });
 
 		const refused = refusal(request, { min, max });
 		if (refused) return send(422, refused);
@@ -133,9 +148,10 @@ export async function startFakeTmd(
 				if (answer.kind === 'non-numeric') {
 					return { time, data: { rh, tc: i === times.length - 1 ? '-' : tc } };
 				}
-				return { time, data: { rh, tc: tc + (answer.tempOffsetC ?? 0) } };
+				const offsetC = answer.kind === 'sample' ? (answer.tempOffsetC ?? 0) : 0;
+				return { time, data: { rh, tc: tc + offsetC } };
 			});
-		send(200, { WeatherForecasts: [{ location: at, forecasts }] });
+		sendSample({ WeatherForecasts: [{ location: at, forecasts }] });
 	});
 
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));

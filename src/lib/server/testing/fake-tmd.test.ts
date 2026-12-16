@@ -33,6 +33,31 @@ describe('the fake TMD', () => {
 		expect(withoutLocation(await response.json())).toEqual(withoutLocation(recorded(name)));
 	});
 
+	it.each(['', `/at?${place}&date=2026-12-16&hour=0&duration=48`])(
+		'drops the connection after the headers and half the body: hourly%s',
+		async (path) => {
+			fake = await startFakeTmd({
+				now: () => recordedAt,
+				respond: (_, nth) =>
+					nth === 1 ? { kind: 'drop', after: 'half the body' } : { kind: 'sample' }
+			});
+			const ask = () =>
+				fetch(`${fake!.baseUrl}/forecast/location/hourly${path}`, {
+					headers: { authorization: `Bearer ${FAKE_TMD_TOKEN}` }
+				});
+			const dropped = await ask();
+			expect(dropped.status).toBe(200);
+			let received = '';
+			const read = async () => {
+				for await (const chunk of dropped.body!) received += Buffer.from(chunk).toString();
+			};
+			await expect(read()).rejects.toThrow();
+
+			const whole = await (await ask()).text();
+			expect(received).toBe(whole.slice(0, whole.length / 2));
+		}
+	);
+
 	it('refuses more than 48 hours with HTTP 422', async () => {
 		fake = await startFakeTmd({ now: () => recordedAt });
 		const response = await fetch(

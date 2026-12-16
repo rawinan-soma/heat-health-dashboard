@@ -27,7 +27,7 @@ export const hourlyMutants = [
 		replace: 'attempts.length > MAX_ATTEMPTS',
 		check,
 		test: twoJobs,
-		expect: /has 4 attempts, more than 3/
+		expect: /has 4 attempts, more than 3|is refused as too-soon, not no-attempt-left/
 	},
 	{
 		name: 'hourly: an attempt may start 1 ms after minute 48',
@@ -59,8 +59,8 @@ export const hourlyMutants = [
 	{
 		name: 'hourly: the five minutes hold inside one job only',
 		file: policy,
-		find: '} else if (at.getTime() < finishedAt.getTime() + RETRY_INTERVAL_MS) {',
-		replace: '} else if (at < finishedAt) {',
+		find: 'if (mayStartAt && at < mayStartAt) {',
+		replace: 'if (finishedAt && at < finishedAt) {',
 		check,
 		test: twoJobs,
 		expect: /after attempt \d ended/
@@ -72,13 +72,13 @@ export const hourlyMutants = [
 		replace: '',
 		check,
 		test: twoJobs,
-		expect: /starts though the slot has every Point|asks for a Point/
+		expect: /starts though the slot has every Point|is refused as too-soon, not complete/
 	},
 	{
 		name: 'hourly: an attempt starts while another holds the lease',
 		file: policy,
-		find: "if (holdsLease(startedAt, at)) return { refused: 'busy', attempt, startedAt };",
-		replace: '',
+		find: 'finishedAt === null && holdsLease(startedAt, at)',
+		replace: 'finishedAt === null && at < startedAt',
 		check,
 		test: twoJobs,
 		expect: /which holds the slot|asks again for|starts .* after attempt \d/
@@ -117,7 +117,7 @@ export const hourlyMutants = [
 		replace: "return { kind: 'give-up', stop: null };",
 		check,
 		test: everyAnswer,
-		expect: /asks again after HTTP 401/
+		expect: /asks again after HTTP 401|exits 0 after partial/
 	},
 	{
 		name: 'hourly: the job tries again after HTTP 401',
@@ -215,8 +215,8 @@ export const hourlyMutants = [
 		find: 'inAttemptOrder(points, slot, run.attempt)',
 		replace: 'inAttemptOrder(points, slot, 1)',
 		check: orderCheck,
-		test: 'when each request takes 12 s',
-		expect: /AssertionError: from slot number \d+/
+		test: 'every Point that answers is fetched in any two slots',
+		expect: /AssertionError: with the 20 Points from number \d+ hanging/
 	},
 	{
 		name: 'hourly: each slot starts one Point after the slot before',
@@ -363,7 +363,7 @@ export const hourlyMutants = [
 			"	if (attempts.length >= MAX_ATTEMPTS) return { refused: 'no-attempt-left' };\n	if (!isInWindow(slot, at)) return { refused: 'outside-window' };\n",
 		check,
 		test: late,
-		expect: /timer job is refused as outside-window, not busy/
+		expect: /job is refused as outside-window, not busy/
 	},
 	{
 		name: 'hourly: a refused job is told to come back after minute 48',

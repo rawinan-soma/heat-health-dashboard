@@ -107,7 +107,7 @@ describe('dashboardImageStatus', () => {
 		expect(statusAt(db, { ...oldImage, scheduledSlot: nextSlot }).state).toBe('ready');
 	});
 
-	it('names the round of its run, though that round had 66 Points and the Data Time is older', () => {
+	it('names the slot of its run, though that slot has 66 Points and the Data Time is older', () => {
 		const db = openDb(tempDbPath());
 		const pointIds = points.map((point) => point.dist_code);
 		finishRun(db, { slot, fetchedAt, pointIds });

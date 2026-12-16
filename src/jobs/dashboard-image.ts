@@ -35,7 +35,7 @@ if (image) {
 } else {
 	await prune([]);
 	// CI's image job looks for these words.
-	console.log('dashboard-image: the page shows no Forecast Set, so no image');
+	console.log('dashboard-image: the page shows no forecast, so no image');
 }
 
 function hasUnexpiredImage(): boolean {

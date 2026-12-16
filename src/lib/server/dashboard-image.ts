@@ -17,9 +17,9 @@ export type DashboardImageMeta = {
 };
 
 /**
- * The button's state. A ready image names its slot's time, HH:MM, and its file. The time is the round's,
- * which is later than the Data Time when the round fetched fewer than 67 Points. A server with no
- * image folder set makes no Dashboard Image at all, so its state is `off`.
+ * The button's state. A ready image names its slot's time, HH:MM, and its file. That time is later
+ * than the Data Time when the slot has fewer than 67 Points. A server with no image folder set makes
+ * no Dashboard Image at all, so its state is `off`.
  */
 export type DashboardImageStatus =
 	| { state: 'ready'; slotTime: string; fileName: string }

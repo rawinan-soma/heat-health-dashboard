@@ -133,8 +133,8 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # The job runs from its own image against web over a Docker network, as in compose.yaml. On an
-      # empty database the render page shows no Forecast Set, so the job must start Chromium, read
-      # the page, make no image and exit 0.
+      # empty database the render page shows no forecast, so the job must start Chromium, read the
+      # page, make no image and exit 0.
       - name: Run the dashboard-image job against web
         run: |
           docker network create image-check
@@ -148,7 +148,7 @@ jobs:
           output=$(docker run --rm --network image-check --tmpfs /images:uid=1000,gid=1000 \
             --env DASHBOARD_IMAGE_URL=http://heat-health-web:3000/dashboard-image \
             --env DASHBOARD_IMAGE_DIR=/images "$JOB_IMAGE:$TAG" 2>&1) || { echo "$output"; exit 1; }
-          grep -q 'the page shows no Forecast Set' <<<"$output" || { echo "$output"; exit 1; }
+          grep -q 'the page shows no forecast, so no image' <<<"$output" || { echo "$output"; exit 1; }
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # Only a push to main hands its images on, so publish pushes the images this job built.

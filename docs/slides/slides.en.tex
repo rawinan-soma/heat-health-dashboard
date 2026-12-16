@@ -13,7 +13,7 @@
 \subtitle{Executive summary: version 1.0.0 of the system}
 \institute[{Division of Occupational and Environmental Diseases}]{Division of Occupational and Environmental Diseases, Department of Disease Control}
 \author{Prepared by Document-writer (AI agent)}
-\date{14 December 2026}
+\date{17 December 2026}
 
 \begin{document}
 
@@ -65,14 +65,14 @@
 \begin{frame}{Objectives and scope}{What version 1.0.0 does and does not do}
   \begin{columns}[T,onlytextwidth]
     \column{0.48\textwidth}
-      \begin{mkcard}[height=56mm]
+      \begin{mkcard}[height=50mm]
         \mkh{In scope}
-        {\footnotesize One public Thai page; today's map; national figures; a short forecast; a 5-day trend; the list of the most dangerous Provinces; the Department of Health advice; the emergency number 1669.\par}
+        {\footnotesize One public Thai page; today's map; national figures; a short forecast; a 5-day trend; the list of the most dangerous Provinces; the Department of Health advice; the emergency number 1669; a button that saves the page as an image.\par}
       \end{mkcard}
     \column{0.48\textwidth}
-      \begin{mkcard}[mksoft,height=56mm]
+      \begin{mkcard}[mksoft,height=50mm]
         \mkh{Out of scope}
-        {\footnotesize Logins or staff-only tools; a separate view for each Bangkok district; saving the page as an image; zooming the map or choosing another day; a forecast further than 2 days ahead (the free plan does not allow it).\par}
+        {\footnotesize Logins or staff-only tools; a separate view for each Bangkok district; zooming the map or choosing another day; a forecast further than 2 days ahead.\par}
       \end{mkcard}
   \end{columns}
 \end{frame}
@@ -81,20 +81,20 @@
 
 \begin{frame}{How the system works}{From weather forecast to web page}
   \begin{columns}[T,onlytextwidth]
-    \column{0.25\textwidth}\mkstep{1}{Collect}{\footnotesize Hourly forecast for 126 places: main districts and Bangkok's 50 districts.}{06:00 and 18:00}
-    \column{0.25\textwidth}\mkstep{2}{Rate}{\footnotesize The day's highest heat index: watch, warning, danger or extreme danger.}{Bangkok: hottest district}
-    \column{0.25\textwidth}\mkstep{3}{Show}{\footnotesize Map by level; national average for today and 2 more days; 5-day trend.}{Each page view}
+    \column{0.25\textwidth}\mkstep{1}{Collect}{\footnotesize The Thai Meteorological Department's hourly forecast for 77 places, one in each Province.}{Every hour}
+    \column{0.25\textwidth}\mkstep{2}{Rate}{\footnotesize The day's highest heat index: watch, warning, danger or extreme danger.}{Bangkok: Phra Nakhon}
+    \column{0.25\textwidth}\mkstep{3}{Show}{\footnotesize Map by level; national average for today and 2 more days; 5-day trend from the forecasts kept.}{Each page view}
     \column{0.25\textwidth}\mkstep{4}{Advise}{\footnotesize Dangerous Provinces, advice for each level, and 1669.}{Same page}
   \end{columns}
   \vfill
-  \mknote{No data}{Shown as “no data”, never as safe, with a banner at the top.}
+  \mknote{No data}{A Province with no data says so, never “safe”. A banner shows when no recent forecast is left.}
 \end{frame}
 
 \begin{frame}{The system in numbers}{What the data covers}
   \begin{columns}[T,onlytextwidth]
     \column{0.315\textwidth}\mkkpi[mkdark,height=50mm]{77}{Provinces}{Every Province of Thailand}
-    \column{0.315\textwidth}\mkkpi[height=50mm]{126}{Places measured}{76 main districts and 50 Bangkok districts}
-    \column{0.315\textwidth}\mkkpi[height=50mm]{2}{Rounds a day}{06:00 and 18:00, Thai time}
+    \column{0.315\textwidth}\mkkpi[height=50mm]{77}{Places forecast}{One in each Province: the main town, or Phra Nakhon in Bangkok}
+    \column{0.315\textwidth}\mkkpi[height=50mm]{24}{Fetches a day}{Every hour, on the hour}
   \end{columns}
 \end{frame}
 
@@ -125,7 +125,7 @@
       \begin{mkcard}[height=50mm]
         \mknum{2}\par\vskip 1.5mm
         \mkh{Data terms}
-        {\footnotesize Forecasts are deleted after 24 hours. The page names its sources and says the values are forecasts.\par}
+        {\footnotesize A forecast shows for at most 24 hours. The page names its sources and says the values are forecasts.\par}
       \end{mkcard}
     \column{0.315\textwidth}
       \begin{mkcard}[height=50mm]
@@ -141,10 +141,10 @@
 \begin{frame}{Resources and timeline}{What it uses and the milestones}
   \begin{columns}[T,onlytextwidth]
     \column{0.40\textwidth}
-      \begin{mkcard}[mksoft,height=50mm]
+      \begin{mkcard}[mksoft,height=53mm]
         \mkh{Resources}
         \begin{itemize}\small
-          \item The weather service's free plan.
+          \item The Thai Meteorological Department's forecast service.
           \item One small server on the in-house virtual machine host.
           \item A free uptime monitor that emails operators.
         \end{itemize}
@@ -167,7 +167,7 @@
   \begin{tabular}{L{0.36\textwidth}L{0.10\textwidth}L{0.46\textwidth}}
     \mkthead \mkth{Risk} & \mkth{Level} & \mkth{Response} \\
     The setup has never run on the real server. & High & The first install follows the runbook step by step, with every check it lists. \\
-    \mkalt The free plan's monthly limit runs out. & Medium & Paced requests, asks again only for missing places, stops the round when the limit is reached. \\
+    \mkalt The forecast service stops, or its access token expires. There is no second source. & Medium & Last values stay for at most 24 hours; an alert after 3 hours without new data; the runbook says how to renew the token. \\
     Forecasts differ from real conditions. & Medium & The page says the values are forecasts and points to official announcements. \\
     \mkalt Keyboard users cannot open a Province that is not on the danger lists. & Low & Accepted for now. The owner will choose a design later. \\
   \end{tabular}

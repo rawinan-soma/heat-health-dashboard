@@ -121,7 +121,7 @@ Four properties of that position are load-bearing:
 
 | Function | Requirements |
 |---|---|
-| **Fetch weather data**: forecast every hour on the hour, Asia/Bangkok, retry failed Points, fill yesterday's history, record each attempt | FR-01, FR-02, FR-03, FR-04, FR-06 |
+| **Fetch weather data**: forecast every hour on the hour, Asia/Bangkok, retry failed Points, record each attempt. No scheduled job fills history any more (#67) | FR-01, FR-02, FR-03, FR-04, FR-06 |
 | **Keep within the provider's terms**: expire forecast data within 24 hours | FR-05 |
 | **Compute Heat Index values and Risk Levels**: hourly NWS Heat Index, Daily Max, Province and National Heat Index, Risk Level, current set, per-run cache | FR-07, FR-08, FR-09, FR-10, FR-11, FR-12, FR-27 |
 | **Show today's risk**: map, Province details, national cards, list of the most dangerous Provinces | FR-13, FR-14, FR-15, FR-18, FR-26 |
@@ -168,7 +168,7 @@ The uptime service (UptimeRobot) and the scheduler that starts the fetch job are
 | C3 | **Forecast data may be cached for at most 24 hours; history without limit** (terms, #2) | Forecast data and everything computed from it expires within 24 hours (FR-05; P3). The trend uses history only (P4). |
 | C4 | **Free-plan users must credit WeatherAPI.com by name or logo** (terms, #2, #12) | The footer names WeatherAPI.com (FR-23). |
 | C5 | **Anyone who shows the data to end users must show a disclaimer**: general information, probabilistic, not the sole basis for safety decisions, consult official meteorological services. Without it the publisher must indemnify WeatherAPI.com (terms, #2, #12) | The footer carries the disclaimer of #12 (FR-23). |
-| C6 | **100,000 calls a month and 10 requests a second per account.** Over quota: HTTP 403, code 2007, until the 1st of the next month (UTC). Over rate: HTTP 429, code 2012, not counted (#2; Ref-5) | Normal use is about 231 calls a day, about 7.2% of the quota; the worst case with every attempt retrying every Point is about 29% (#9; NFR-04). |
+| C6 | **100,000 calls a month and 10 requests a second per account.** Over quota: HTTP 403, code 2007, until the 1st of the next month (UTC). Over rate: HTTP 429, code 2012, not counted (#2; Ref-5) | No scheduled job calls WeatherAPI.com any more (#67); the limits of the TMD job are in NFR-04. The job that ran at 06:00 and 18:00 used about 231 calls a day, about 7.2% of the quota, and about 29% in the worst case (#9). |
 | C7 | **One API key or subscription serves one application** (terms; Ref-5) | The key is not shared with as-dashboard or any other service. ⚠️ Read from the terms in Ref-5; not stated in an issue. |
 | C8 | **History is archived forecast data, not observations** (#2) | The trend shows archived forecasts, and the page never claims to show observed weather (PRD §3 non-goals). |
 | C9 | **Coordinates snap to provider locations, and nearby Points can share one weather cell** (#2, #10) | All 77 Points are fetched anyway (§1.3). |
@@ -280,8 +280,8 @@ It shows the two user classes of §2.3, the two system actors (the scheduler and
 
 | Interface | Direction | Contract |
 |---|---|---|
-| **WeatherAPI.com Forecast API** | Outbound, at each fetch slot and retry | `GET forecast.json?q=<lat>,<lon>&days=<n>` with the account key. Day 1 is today (measured 2026-12-13). Each `forecastday.hour[]` carries `temp_c`, `humidity`, `heatindex_c` and other fields; `forecastday.day` has no heat-index field (#2; Ref-5). Free plan: at most 3 days (C1). ⚠️ What `days` greater than 3 returns on Free (an error or 3 days) is unverified (OQ-14). Errors: 403 / 2007 over quota, 429 / 2012 over rate (C6). |
-| **WeatherAPI.com History API** | Outbound, at each fetch slot, for Points whose yesterday is incomplete | `GET history.json?q=<lat>,<lon>&dt=<yesterday, YYYY-MM-DD>`. One date per call; Free plan: yesterday only (C2). Same hourly fields as forecast, without `wetbulb_c` (Ref-5). ⚠️ Availability at 06:00 Asia/Bangkok is unverified (A1; OQ-14). ⚠️ `dt=<today>` also returns data (measured 2026-12-13), so a 200 response alone does not prove the day is archived. |
+| **WeatherAPI.com Forecast API** | Outbound, only from `pnpm fetch`, run by hand (#67) | `GET forecast.json?q=<lat>,<lon>&days=<n>` with the account key. Day 1 is today (measured 2026-12-13). Each `forecastday.hour[]` carries `temp_c`, `humidity`, `heatindex_c` and other fields; `forecastday.day` has no heat-index field (#2; Ref-5). Free plan: at most 3 days (C1). ⚠️ What `days` greater than 3 returns on Free (an error or 3 days) is unverified (OQ-14). Errors: 403 / 2007 over quota, 429 / 2012 over rate (C6). |
+| **WeatherAPI.com History API** | Outbound, only from `pnpm fetch`, run by hand (#67), for Points whose yesterday is incomplete | `GET history.json?q=<lat>,<lon>&dt=<yesterday, YYYY-MM-DD>`. One date per call; Free plan: yesterday only (C2). Same hourly fields as forecast, without `wetbulb_c` (Ref-5). ⚠️ Availability at 06:00 Asia/Bangkok is unverified (A1; OQ-14). ⚠️ `dt=<today>` also returns data (measured 2026-12-13), so a 200 response alone does not prove the day is archived. |
 | **UptimeRobot (Free plan)** | Inbound, every 5 minutes | `GET /health`. HTTP 503 means unhealthy, 200 healthy (FR-24). UptimeRobot emails the operator when the check fails (#13). |
 | **OCHA HDX COD-AB Thailand `tha_admin1`** | Build time, not at run time | Province boundaries, simplified to about 0.5% as TopoJSON (about 78 KB, about 28 KB gzip). Join key: `adm1_srcid` (`TH10` … `TH96`), whose last two digits are the `prov_code`. ⚠️ Never join by `adm1_pcode`: it is a sequence number (`THA.001`), not a Province code (#4; Ref-7). |
 | **Point reference file** | Build time | 77 rows with `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon` (#1), kept as a JSON or TS file in the repository (#9). Source: `data/thai_mueang_and_bkk_khet_coordinates.csv` on `main` (#16; A6). |
@@ -293,7 +293,7 @@ How each interface is implemented (mechanism, retries, error handling) is in TRD
 | # | Requirement | Source |
 |---|---|---|
 | CI1 | **The page is reachable by the public only through Cloudflare Tunnel**, on a subdomain of the same domain as as-dashboard, with its own tunnel. | #1 |
-| CI2 | **Outbound HTTPS to WeatherAPI.com is the only run-time call to an outside data service.** The page makes no call to an outside site and has no outside links (X10). | #2, #12 |
+| CI2 | **Outbound HTTPS to the TMD API is the only run-time call to an outside data service.** The page makes no call to an outside site and has no outside links (X10). | #2, #12, #67 |
 | CI3 | **`/health` answers with an HTTP status that a generic monitor can read**: 503 for unhealthy, 200 for healthy, and the number of Provinces with no data in the body. | #9, #13 |
 | CI4 | **Alerts reach the operator by email from UptimeRobot.** The recipient is configured in UptimeRobot, not in the repository. | #13 |
 
@@ -304,6 +304,8 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 ### 4.1 FR-01: Fetch the forecast for every Point at each scheduled slot
 
 **Actor:** Fetch job, started by the scheduler every hour on the hour, Asia/Bangkok (#67).
+
+> ⚠️ **The scheduler now starts the TMD job, `pnpm fetch:tmd` (#67).** What FR-01 to FR-03 say about WeatherAPI.com, its quota, 4 attempts and history describes the old job, `pnpm fetch`, which runs only by hand until #68 removes it. The TMD job's limits are in NFR-04, and its schedule is in TRD TD-08.
 
 **Purpose:** Get the hourly weather that today's Risk Levels and the forecast cards are computed from.
 
@@ -374,7 +376,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 ### 4.3 FR-03: Fill yesterday's history
 
-**Actor:** Fetch job, at every slot (06:00 and 18:00 Asia/Bangkok).
+**Actor:** The old fetch job, `pnpm fetch`, run by hand. No scheduled job fills history any more (#67).
 
 **Purpose:** Keep a permanent record of each past day for the 5-day trend and for recomputing the Heat Index if the formula is corrected (ADR 0001).
 
@@ -390,7 +392,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 - **The response has fewer than 24 hours** → it is discarded; the next slot tries again (#9).
 - **The Point fails** → it stays incomplete; the next slot tries again.
-- **Yesterday is still incomplete after the 18:00 slot of today** → on the Free plan it cannot be fetched later (C2); that day has no history for that Point.
+- **Yesterday is still incomplete at the end of today** → on the Free plan it cannot be fetched later (C2); that day has no history for that Point.
 
 **Alternate conditions:**
 
@@ -1208,7 +1210,7 @@ Capacity for visitors (expected users, peak load) has no source (OQ-24).
 
 **Measure.** A secret scan of the repository finds no token; the CI configuration has no TMD secret, and CI checks that the image without a token stops with the variable's name (#67); fetch tests use recorded fixtures and a fake server (NFR-18).
 
-**Source:** S8 · #8, #10, #13, #14, #17, #23
+**Source:** S8 · #8, #10, #13, #14, #17, #23, #67
 
 #### NFR-06: The alert recipient stays out of the repository
 
@@ -1238,7 +1240,7 @@ No source sets a privacy requirement. The system has no login and no user accoun
 
 **Measure.** A test seeds fetch runs with controlled fetch times (the clock is a dependency) and checks the page before and after 24 hours.
 
-**Source:** US-11, S12 · #9, #13
+**Source:** US-11, S12 · #9, #13, #60
 
 #### NFR-09: Health is checked every 5 minutes
 
@@ -1322,7 +1324,7 @@ No source sets a privacy requirement. The system has no login and no user accoun
 
 #### NFR-18: Fetch tests without the real API
 
-**Requirement.** The fetch job must be tested with fixtures recorded from real forecast and history responses against a fake HTTP server, covering success, 3 retries, partial success and malformed responses. Playwright's global setup must run the real fetch entry point against the fake server into a temporary database. `pnpm smoke:fetch`, which calls the real API for one Point, is run by hand before a release.
+**Requirement.** The fetch job must be tested with fixtures recorded from real forecast and history responses against a fake HTTP server, covering success, 3 retries, partial success and malformed responses. Playwright's global setup must run the real fetch entry point against the fake server into a temporary database. `pnpm smoke:tmd`, which calls the real TMD API for one Point, is run by hand before a release (#61, #67).
 
 **Measure.** The four cases exist as tests and pass in CI with no network access to WeatherAPI.com.
 
@@ -1431,11 +1433,11 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | NFR-01 | Page weight | US-13, S9, S14 | | #13, #24 | TD-11, TD-12, TD-13 | TRD §5 |
 | NFR-02 | Server render time | US-13 | | #13, #24 | TD-01, TD-05 | TRD §5 |
 | NFR-03 | LCP | US-13 | | #13 | | TRD §5 |
-| NFR-04 | Provider quota and rate | S8 | | #2, #9, #10, #62 | TD-07, TD-08, TD-09, TD-10 | TRD §5 |
-| NFR-05 | API key out of repo and CI | S8 | | #8, #10, #13, #14, #17, #23 | | TRD §5 |
+| NFR-04 | Provider quota and rate | S8 | | #2, #9, #10, #60, #62, #64 | TD-07, TD-08, TD-09, TD-10 | TRD §5 |
+| NFR-05 | API key out of repo and CI | S8 | | #8, #10, #13, #14, #17, #23, #67 | | TRD §5 |
 | NFR-06 | Alert recipient out of repo | US-18 | | #13 | | TRD §5 |
 | NFR-07 | Public access only through tunnel | S1 | | #1 | TD-15 | TRD §5 |
-| NFR-08 | One missed slot does not empty the page | US-11, S12 | | #9, #13 | TD-06, TD-08 | TRD §5 |
+| NFR-08 | One missed slot does not empty the page | US-11, S12 | | #9, #13, #60 | TD-06, TD-08 | TRD §5 |
 | NFR-09 | Health checked every 5 minutes | US-18, S13 | | #13 | TD-18 | TRD §5 |
 | NFR-10 | Nightly backup | S13 | | #1, #23 | TD-02, TD-16 | TRD §5 |
 | NFR-11 | History kept, reviewed at 1 GB | S7 | | #9 | TD-06 | TRD §5 |

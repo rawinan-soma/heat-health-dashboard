@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import {
 	heatIndexC,
 	riskLevel,
@@ -98,11 +98,12 @@ export type Dashboard = {
 };
 
 /**
- * A computed Dashboard and what it was computed from: how many Fetch Runs had finished, the day,
- * and when the oldest hours of its Forecast Set expire (null with no set).
+ * A computed Dashboard and what it was computed from: how many Fetch Runs had finished, the last
+ * history row, the day, and when the oldest hours of its Forecast Set expire (null with no set).
  */
 export type DashboardCache = {
 	finishedRuns: number;
+	lastHistoryRow: number | null;
 	today: string;
 	forecastDays: number;
 	expiresAt: Date | null;
@@ -110,19 +111,21 @@ export type DashboardCache = {
 };
 
 /**
- * A cached Dashboard still holds while no Fetch Run has finished since, the day is the same, and
- * none of its forecast hours has expired. Every write to forecast and history hours happens in
- * the transaction that finishes a Fetch Run, and runs are never deleted, so the count of finished
- * runs changes whenever the data does, even when two runs overlap and finish out of order. History
- * never expires, and the trend's days move only with the day.
+ * A cached Dashboard still holds while no Fetch Run has finished and no history was added since,
+ * the day is the same, and none of its forecast hours has expired. Every write to forecast hours
+ * happens in the transaction that finishes a Fetch Run, and runs are never deleted, so the count of
+ * finished runs changes whenever the forecast does, even when two runs overlap and finish out of
+ * order. The history backfill finishes no run, so history has its own key: rows are only ever
+ * appended, so the last rowid changes with every write. The trend's days move only with the day.
  */
 export function cacheHolds(
 	cached: DashboardCache | undefined,
-	probe: { finishedRuns: number; today: string; forecastDays: number; now: Date }
+	probe: Omit<DashboardCache, 'expiresAt' | 'dashboard'> & { now: Date }
 ): cached is DashboardCache {
 	return (
 		cached !== undefined &&
 		cached.finishedRuns === probe.finishedRuns &&
+		cached.lastHistoryRow === probe.lastHistoryRow &&
 		cached.today === probe.today &&
 		cached.forecastDays === probe.forecastDays &&
 		(cached.expiresAt === null || probe.now.getTime() <= cached.expiresAt.getTime())
@@ -142,6 +145,7 @@ export function loadDashboard(db: Db, now: () => Date, forecastDays: number): Da
 	return db.transaction((tx) => {
 		const probe = {
 			finishedRuns: finishedRunCount(tx),
+			lastHistoryRow: lastHistoryRow(tx),
 			today: dateBkk(now()),
 			forecastDays,
 			now: now()
@@ -153,6 +157,7 @@ export function loadDashboard(db: Db, now: () => Date, forecastDays: number): Da
 		const dashboard = computeDashboard(tx, probe.today, forecastDays, forecastSet);
 		cache.set(db, {
 			finishedRuns: probe.finishedRuns,
+			lastHistoryRow: probe.lastHistoryRow,
 			today: probe.today,
 			forecastDays,
 			expiresAt: forecastSet?.expiresAt ?? null,
@@ -169,6 +174,14 @@ function finishedRunCount(db: Reader): number {
 		.where(isNotNull(fetchRun.status))
 		.all();
 	return finished;
+}
+
+function lastHistoryRow(db: Reader): number | null {
+	const [{ last }] = db
+		.select({ last: sql<number | null>`max(rowid)` })
+		.from(historyHour)
+		.all();
+	return last;
 }
 
 /**

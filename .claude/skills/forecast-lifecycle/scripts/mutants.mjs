@@ -252,6 +252,14 @@ const mutants = [
 		expect: /then (an attempt|a retry)/
 	},
 	{
+		name: 'the cache ignores history added without a Fetch Run',
+		file: dashboard,
+		find: 'cached.lastHistoryRow === probe.lastHistoryRow &&',
+		replace: '',
+		check: 'src/lib/server/fetch/backfill-history.test.ts',
+		expect: /FAIL .*fills every trend day on a page that was already cached/
+	},
+	{
 		name: 'the cache ignores the set expiring',
 		file: dashboard,
 		find: '(cached.expiresAt === null || probe.now.getTime() <= cached.expiresAt.getTime())',
@@ -260,14 +268,14 @@ const mutants = [
 		expect: /AssertionError: .*now/
 	},
 	{
-		name: 'the cache counts the finished runs after the read transaction',
+		name: 'the cache reads its key after the read transaction',
 		file: dashboard,
 		find: '\treturn db.transaction((tx) => {',
 		replace: '\tconst dashboard = db.transaction((tx) => {',
 		also: [
 			[
 				'\t\treturn dashboard;\n\t});\n}',
-				'\t\treturn dashboard;\n\t});\n\tcache.get(db)!.finishedRuns = finishedRunCount(db);\n\treturn dashboard;\n}'
+				'\t\treturn dashboard;\n\t});\n\tcache.get(db)!.finishedRuns = finishedRunCount(db);\n\tcache.get(db)!.lastHistoryRow = lastHistoryRow(db);\n\treturn dashboard;\n}'
 			]
 		],
 		check: readerWriter,

@@ -94,8 +94,37 @@ function refusalLine(slot: Date, refusal: Refused): string {
 	}
 }
 
+/**
+ * Paces one job's requests and waits out its 429s, counting both over the whole job. The returned
+ * function asks until the answer is not a 429 to wait on. It returns null, asking nothing, once
+ * `deadline` (epoch milliseconds) has passed.
+ */
+export function pacedAsk(clock: Clock, deadline = Infinity) {
+	let rateLimitWaits = 0;
+	let lastRequestAt: Date | null = null;
+	return async (request: () => Promise<PointAnswer>) => {
+		const once = async () => {
+			await clock.sleep(requestDelayMs(lastRequestAt, clock.now()));
+			if (clock.now().getTime() >= deadline) return null;
+			lastRequestAt = clock.now();
+			return request();
+		};
+		let answer = await once();
+		if (answer === null) return null;
+		let step = nextPointStep(answer, rateLimitWaits);
+		while (step.kind === 'wait-and-ask-again') {
+			await clock.sleep(step.ms);
+			rateLimitWaits++;
+			answer = await once();
+			if (answer === null) return null;
+			step = nextPointStep(answer, rateLimitWaits);
+		}
+		return { answer, step };
+	};
+}
+
 /** A complete history day: every hour of one Asia/Bangkok calendar day, which has no DST. */
-const HOURS_PER_DAY = 24;
+export const HOURS_PER_DAY = 24;
 
 type PointHours = { point: Point; hours: WeatherHour[] };
 
@@ -123,32 +152,8 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | Refuse
 	const forecastFetched: PointHours[] = [];
 	const historyFetched: PointHours[] = [];
 	const errors = { forecast: [] as string[], history: [] as string[] };
-	let rateLimitWaits = 0;
-	let lastRequestAt: Date | null = null;
 	const deadline = run.startedAt.getTime() + ATTEMPT_DEADLINE_MS;
-	/**
-	 * Asks until the answer is not a 429 to wait on, pacing every request of the attempt. Returns
-	 * null, asking nothing, once the attempt's deadline has passed.
-	 */
-	const ask = async (request: () => Promise<PointAnswer>) => {
-		const once = async () => {
-			await clock.sleep(requestDelayMs(lastRequestAt, clock.now()));
-			if (clock.now().getTime() >= deadline) return null;
-			lastRequestAt = clock.now();
-			return request();
-		};
-		let answer = await once();
-		if (answer === null) return null;
-		let step = nextPointStep(answer, rateLimitWaits);
-		while (step.kind === 'wait-and-ask-again') {
-			await clock.sleep(step.ms);
-			rateLimitWaits++;
-			answer = await once();
-			if (answer === null) return null;
-			step = nextPointStep(answer, rateLimitWaits);
-		}
-		return { answer, step };
-	};
+	const ask = pacedAsk(clock, deadline);
 	/**
 	 * Asks each Point in turn. `keep` takes the hours of an answer and names what is wrong with them,
 	 * or null. A failure is logged and left for a later attempt; a stop ends the requests.
@@ -282,7 +287,7 @@ function errorSummary(
 }
 
 /** The distinct hours of `date` (Asia/Bangkok) in an answer, which may hold other days too. */
-function hoursOf(hours: WeatherHour[], date: string): WeatherHour[] {
+export function hoursOf(hours: WeatherHour[], date: string): WeatherHour[] {
 	const byEpoch = new Map<number, WeatherHour>();
 	for (const hour of hours) {
 		if (dateBkk(new Date(hour.timeEpoch * 1000)) === date) byEpoch.set(hour.timeEpoch, hour);
@@ -291,7 +296,7 @@ function hoursOf(hours: WeatherHour[], date: string): WeatherHour[] {
 }
 
 /** The Points whose `date` holds every hour in `history_hour`. History is never asked for them again. */
-function pointsWithCompleteHistory(db: Db, date: string): Set<string> {
+export function pointsWithCompleteHistory(db: Db, date: string): Set<string> {
 	return new Set(
 		db
 			.select({ pointId: historyHour.pointId })
@@ -361,7 +366,7 @@ function startRun(db: Db, slot: Date, startedAt: Date) {
  * attempt that fetched it: never later than the real fetch, so a forecast hour expires no later
  * than the terms allow.
  */
-function hourRow(point: Point, fetchedAt: Date, hour: WeatherHour) {
+export function hourRow(point: Point, fetchedAt: Date, hour: WeatherHour) {
 	return {
 		pointId: point.dist_code,
 		timeEpoch: hour.timeEpoch,

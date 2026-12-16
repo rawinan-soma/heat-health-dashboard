@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { HOUR, MINUTE, SECOND } from './units.ts';
 import { describe, expect, it } from 'vitest';
 import { points, provinces } from '../../../reference/index.ts';
-import { loadDashboard } from '../../dashboard.ts';
+import { loadDashboard, type Dashboard } from '../../dashboard.ts';
 import type { Db } from '../../db/client.ts';
 import { healthOf } from '../../health.ts';
 import {
@@ -10,9 +10,11 @@ import {
 	FORECAST_DAYS,
 	expectedHealth,
 	freshDb,
+	usualHours,
 	writeHistory,
 	writeSets,
 	type HistorySeed,
+	type HoursHeld,
 	type SetSeed
 } from './data-state.ts';
 
@@ -24,38 +26,62 @@ const slots = [
 ];
 const midnight = Date.parse('2026-04-14T17:00:00Z');
 
+const provinceIndex = new Map(
+	provinces.flatMap((province, index) => province.points.map((p) => [p.dist_code, index] as const))
+);
+const provinceOf = (pointIndex: number) => provinceIndex.get(points[pointIndex].dist_code)!;
+
+/** Provinces whose Points have rows for a day that does not count: it lacks one hour (#63). */
+const lackedHour = new Map([
+	[1, 10],
+	[2, 18],
+	[3, 13]
+]);
+const shortDay: HoursHeld = (i, day) =>
+	usualHours(i, day).filter((hour) => hour !== lackedHour.get(provinceOf(i)));
+
+/** True for the Points of the first `missing` Provinces that have no row at all. */
+const isAbsent = (pointIndex: number, missing: number) =>
+	provinceOf(pointIndex) < missing && !lackedHour.has(provinceOf(pointIndex));
+
+/** The hours of a history day on which the first `missing` Provinces have no reading. */
+const hoursLacking = (missing: number) => (i: number) =>
+	isAbsent(i, missing) ? [] : shortDay(i, 0);
+
 /**
  * History in every state, around the trend windows of 2026-04-14 (04-09 to 04-13) and 04-15
  * (04-10 to 04-14): 04-10 has none, 04-11 lacks 11 Provinces (no point), 04-12 lacks 10 (a
- * point), and 04-13 and 04-14 have none
- * until an attempt appends them, though the sets hold forecast rows for those days.
+ * point), in each three of them only by one hour, and 04-13 and 04-14 have none until an attempt
+ * appends them, though the sets hold forecast rows for those days.
  */
 const history: HistorySeed[] = [
 	{ date: '2026-04-08' },
 	{ date: '2026-04-09' },
-	{ date: '2026-04-11', lacks: (i) => firstEleven.has(points[i].dist_code) },
-	{ date: '2026-04-12', lacks: (i) => firstTen.has(points[i].dist_code) }
+	{ date: '2026-04-11', hours: hoursLacking(11) },
+	{ date: '2026-04-12', hours: hoursLacking(10) }
 ];
 
-const firstTen = new Set(provinces.slice(0, 10).flatMap((p) => p.points.map((pt) => pt.dist_code)));
-const firstEleven = new Set(
-	provinces.slice(0, 11).flatMap((p) => p.points.map((pt) => pt.dist_code))
-);
+type Variant = {
+	name: string;
+	fetchedAt: (slot: number) => (index: number) => number | null;
+	hours?: HoursHeld;
+};
 
-type Variant = { name: string; fetchedAt: (slot: number) => (index: number) => number | null };
+/** The first `missing` Provinces have no reading: most have no row, three only a short day. */
+const missingProvinces = (missing: number): Variant => ({
+	name: `${missing} Provinces missing`,
+	fetchedAt: (slot) => (i) => (isAbsent(i, missing) ? null : slot + 7 * SECOND),
+	hours: shortDay
+});
+
 const variants: Variant[] = [
 	{ name: 'complete', fetchedAt: (slot) => () => slot + 7 * SECOND },
+	missingProvinces(10),
+	missingProvinces(11),
 	{
-		name: '10 Provinces missing',
-		fetchedAt: (slot) => (i) => (firstTen.has(points[i].dist_code) ? null : slot + 7 * SECOND)
-	},
-	{
-		name: '11 Provinces missing',
-		fetchedAt: (slot) => (i) => (firstEleven.has(points[i].dist_code) ? null : slot + 7 * SECOND)
-	},
-	{
-		name: 'completed by a retry 30 min later',
-		fetchedAt: (slot) => (i) => slot + 7 * SECOND + (i % 2 ? 30 * MINUTE : 0)
+		name: 'completed by a retry 30 min later, its last day ending at 07:00',
+		fetchedAt: (slot) => (i) => slot + 7 * SECOND + (i % 2 ? 30 * MINUTE : 0),
+		hours: (i, day) => (day === 2 ? [6, 7] : usualHours(i, day))
 	}
 ];
 
@@ -69,7 +95,16 @@ function* states(): Generator<State> {
 
 const seeds = (state: State): SetSeed[] =>
 	state.flatMap((variant, i) =>
-		variant ? [{ slot: slots[i], fetchedAt: variant.fetchedAt(slots[i]), ...setProfile(i) }] : []
+		variant
+			? [
+					{
+						slot: slots[i],
+						fetchedAt: variant.fetchedAt(slots[i]),
+						hours: variant.hours,
+						...setProfile(i)
+					}
+				]
+			: []
 	);
 
 /**
@@ -112,7 +147,8 @@ function instants(state: State): number[] {
 function checkAt(
 	db: Db,
 	now: number,
-	context: string
+	context: string,
+	expected = expectedDashboard(db, now)
 ): {
 	laterDayMissing: boolean;
 	trendDayFromForecastOnly: boolean;
@@ -121,7 +157,6 @@ function checkAt(
 } {
 	const shown = loadDashboard(db, () => new Date(now), FORECAST_DAYS);
 	const where = `${context}, now ${new Date(now).toISOString()}`;
-	const expected = expectedDashboard(db, now);
 	// vitest's deep equality is slow over thousands of checks, so it only runs to print a mismatch.
 	if (!isDeepStrictEqual(shown, expected)) expect(shown, where).toEqual(expected);
 	const health = healthOf(shown, new Date(now));
@@ -189,7 +224,7 @@ describe('what the page and /health show', () => {
 				0
 			);
 		}
-	}, 120_000);
+	}, 300_000);
 
 	it('shows a set at its expiry and no set from 1 ms after it', () => {
 		const db = freshDb();
@@ -212,6 +247,9 @@ describe('what the page and /health show', () => {
 			writeSets(seeded, seeds(before));
 			writeHistory(seeded, history);
 			const image = seeded.$client.serialize();
+			// The attempt writes the same rows at whichever instant it falls, so the rules answer once
+			// for each state and instant.
+			const answers = new Map<string, Dashboard>();
 			seeded.$client.close();
 			for (const { after, growth, finishedAt } of growths(before, latest)) {
 				const times = instants(after);
@@ -222,7 +260,11 @@ describe('what the page and /health show', () => {
 					times.forEach((now, k) => {
 						if (k === i) writeSets(db, [growthSeed(after, before)], finishedAt);
 						if (k >= i - 1 && k <= i + 1 && now >= newestBefore) {
-							checkAt(db, now, k < i ? label(before) : context);
+							const state = k < i ? label(before) : context;
+							const key = `${state} at ${now}`;
+							const expected = answers.get(key) ?? expectedDashboard(db, now);
+							answers.set(key, expected);
+							checkAt(db, now, state, expected);
 							checks++;
 						}
 					});
@@ -232,7 +274,7 @@ describe('what the page and /health show', () => {
 		}
 		console.info(`${checks} checks across attempts that finish between requests`);
 		expect(checks).toBeGreaterThan(1000);
-	}, 120_000);
+	}, 300_000);
 });
 
 const RETRY_FILL = 40 * MINUTE;
@@ -253,13 +295,14 @@ function* growths(state: State, latest: number) {
 			}
 		} else if (current !== variants[0] && current.name.includes('missing')) {
 			const filled: Variant = {
+				...current,
 				name: `${current.name}, then filled at +40 min`,
 				fetchedAt: (slot) => (i) => current.fetchedAt(slot)(i) ?? slot + RETRY_FILL
 			};
 			const after = state.map((v, i) => (i === k ? filled : v));
 			yield {
 				after,
-				growth: `a retry for ${new Date(slots[k]).toISOString()} fills the missing Provinces`,
+				growth: `a retry for ${new Date(slots[k]).toISOString()} fills the Points the set lacks`,
 				finishedAt: slots[k] + RETRY_FILL
 			};
 		}
@@ -277,6 +320,7 @@ function growthSeed(after: State, before: State): SetSeed {
 	return {
 		slot: slots[k],
 		fetchedAt: (i) => (old?.(i) == null ? next(i) : null),
+		hours: after[k]!.hours,
 		...setProfile(k)
 	};
 }

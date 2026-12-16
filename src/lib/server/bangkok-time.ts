@@ -35,6 +35,11 @@ export function dateBkk(instant: Date): string {
 	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/** The Asia/Bangkok hour of an instant, 0 to 23. */
+export function hourBkk(instant: Date): number {
+	return wallClockParts(instant).hour;
+}
+
 /** The calendar day `days` after `day`, both YYYY-MM-DD. */
 export function addDays(day: string, days: number): string {
 	return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);

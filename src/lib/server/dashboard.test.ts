@@ -20,12 +20,34 @@ const bkk = (day: string, hour: number) =>
 
 type Hour = { pointId: string; day: string; hour: number; tempC: number; humidity: number };
 
-function seed(db: Db, hours: Hour[], options: { slot?: Date; fetchedAt?: Date } = {}) {
+const MIDDAY = [10, 11, 12, 13, 14, 15, 16, 17, 18];
+
+/**
+ * Gives every Point-day in `hours` the hours of 10:00 to 18:00 it lacks, so it has a value. Each
+ * added hour repeats a reading of that Point-day, so its highest values stay the ones listed.
+ */
+function completeDays(hours: Hour[]): Hour[] {
+	const days = Map.groupBy(hours, (h) => `${h.pointId} ${h.day}`);
+	return [...days.values()].flatMap((day) => [
+		...day,
+		...MIDDAY.filter((hour) => day.every((h) => h.hour !== hour)).map((hour) => ({
+			...day[0],
+			hour
+		}))
+	]);
+}
+
+/** Writes `hours` as a Forecast Set, its days completed unless `exactHours` keeps them as listed. */
+function seed(
+	db: Db,
+	hours: Hour[],
+	options: { slot?: Date; fetchedAt?: Date; exactHours?: boolean } = {}
+) {
 	const runSlot = options.slot ?? slot;
 	const runFetchedAt = options.fetchedAt ?? fetchedAt;
 	db.insert(forecastHour)
 		.values(
-			hours.map((h) => ({
+			(options.exactHours ? hours : completeDays(hours)).map((h) => ({
 				pointId: h.pointId,
 				timeEpoch: bkk(h.day, h.hour),
 				dateBkk: h.day,
@@ -49,11 +71,11 @@ function seed(db: Db, hours: Hour[], options: { slot?: Date; fetchedAt?: Date } 
 		.run();
 }
 
-/** Recorded hours, written as the transaction that finishes a Fetch Run writes them. */
-function seedHistory(db: Db, hours: Hour[]) {
+/** As `seed`, for recorded hours, written as the transaction that finishes a Fetch Run writes them. */
+function seedHistory(db: Db, hours: Hour[], options: { exactHours?: boolean } = {}) {
 	db.insert(historyHour)
 		.values(
-			hours.map((h) => ({
+			(options.exactHours ? hours : completeDays(hours)).map((h) => ({
 				pointId: h.pointId,
 				timeEpoch: bkk(h.day, h.hour),
 				dateBkk: h.day,
@@ -97,6 +119,144 @@ const countryHistory = (
 	points
 		.filter((p) => !lacking.includes(p.prov_code))
 		.map((p) => ({ pointId: p.dist_code, day, hour, tempC, humidity }));
+
+/** The given hours of one Point-day, all at one reading. */
+const hoursOf = (pointId: string, day: string, hours: number[], tempC: number, humidity: number) =>
+	hours.map((hour): Hour => ({ pointId, day, hour, tempC, humidity }));
+
+const countryHours = (day: string, hours: (provCode: string) => number[]): Hour[] =>
+	points.flatMap((p) => hoursOf(p.dist_code, day, hours(p.prov_code), 34, 70));
+
+const provinceCodes = [...new Set(points.map((p) => p.prov_code))];
+
+describe('a day needs every hour from 10:00 to 18:00', () => {
+	it.each(MIDDAY)('has no reading of a Province whose day lacks %i:00', (missing) => {
+		const db = openDb(tempDbPath());
+		const lacking = MIDDAY.filter((hour) => hour !== missing);
+		const days = [today, '2026-12-14', '2026-12-15'];
+		seed(
+			db,
+			days.flatMap((day) => [
+				...hoursOf(PHITSANULOK, day, [8, 9, ...lacking, 19], 40, 70),
+				...hoursOf(CHIANG_MAI, day, MIDDAY, 34, 70)
+			]),
+			{ exactHours: true }
+		);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		expect(province(dashboard, '65')?.reading).toBeNull();
+		expect(dashboard.missingProvinces).toBe(76);
+		expect(dashboard.dangerousProvinces).toEqual({
+			'extreme-danger': [],
+			danger: [{ provCode: '50', name: 'เชียงใหม่', provinceHeatIndex: 46.8 }]
+		});
+		const chiangMaiOnly = { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 };
+		expect([dashboard.national, ...dashboard.forecast]).toEqual(
+			days.map((date) => ({ date, reading: chiangMaiOnly }))
+		);
+	});
+
+	it.each([9, 19])('takes the highest values from %i:00 when that hour is the hottest', (hour) => {
+		const db = openDb(tempDbPath());
+		seed(
+			db,
+			[
+				...hoursOf(PHITSANULOK, today, MIDDAY, 28, 60),
+				...hoursOf(PHITSANULOK, today, [hour], 34, 70)
+			],
+			{ exactHours: true }
+		);
+		expect(
+			province(
+				loadDashboard(db, () => now, FORECAST_DAYS),
+				'65'
+			)?.reading
+		).toEqual({ provinceHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 });
+	});
+
+	it('shows no data, without the banner, when no Province of the set on show has a complete day', () => {
+		const db = openDb(tempDbPath());
+		seed(
+			db,
+			countryHours(today, () => MIDDAY.slice(1)),
+			{ exactHours: true }
+		);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		expect(dashboard.fetchedAt).toEqual(fetchedAt);
+		expect(dashboard.fetchFailedBanner).toBe(false);
+		expect(dashboard.missingProvinces).toBe(77);
+		expect(dashboard.national.reading).toBeNull();
+		expect(dashboard.dangerousProvinces).toEqual({ 'extreme-danger': [], danger: [] });
+		expect(healthOf(dashboard, now)).toMatchObject({
+			httpStatus: 503,
+			body: { problems: ['missing-provinces'], missingProvinces: 77 }
+		});
+	});
+
+	it.each([
+		{ lacking: 10, httpStatus: 200 },
+		{ lacking: 11, httpStatus: 503 }
+	])(
+		'answers $httpStatus on /health when $lacking Provinces lack an hour',
+		({ lacking, httpStatus }) => {
+			const db = openDb(tempDbPath());
+			const short = new Set(provinceCodes.slice(0, lacking));
+			seed(
+				db,
+				countryHours(today, (code) => (short.has(code) ? MIDDAY.slice(0, -1) : MIDDAY)),
+				{ exactHours: true }
+			);
+			const health = healthOf(
+				loadDashboard(db, () => now, FORECAST_DAYS),
+				now
+			);
+			expect(health).toMatchObject({ httpStatus, body: { missingProvinces: lacking } });
+		}
+	);
+
+	it('gives a trend day a point while 10 Provinces lack an hour of it, and none with 11', () => {
+		const db = openDb(tempDbPath());
+		const shortIn = (lacking: number) => {
+			const short = new Set(provinceCodes.slice(0, lacking));
+			return (code: string) => (short.has(code) ? MIDDAY.filter((hour) => hour !== 14) : MIDDAY);
+		};
+		seedHistory(
+			db,
+			[...countryHours('2026-12-11', shortIn(11)), ...countryHours('2026-12-12', shortIn(10))],
+			{ exactHours: true }
+		);
+		expect(loadDashboard(db, () => now, FORECAST_DAYS).trend.slice(-2)).toEqual([
+			{ date: '2026-12-11', reading: null },
+			{
+				date: '2026-12-12',
+				reading: { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 }
+			}
+		]);
+	});
+
+	it('shows the second forecast day as no data while the set ends at 07:00, and its value once a fetch completes it', () => {
+		const db = openDb(tempDbPath());
+		const lastDay = '2026-12-15';
+		const firstDays = [today, '2026-12-14'].flatMap((day) =>
+			hoursOf(PHITSANULOK, day, MIDDAY, 28, 60)
+		);
+		const morningSlot = new Date(slot.getTime() - 12 * HOUR);
+		seed(db, [...firstDays, ...hoursOf(PHITSANULOK, lastDay, [0, 1, 2, 3, 4, 5, 6, 7], 25, 90)], {
+			slot: morningSlot,
+			fetchedAt: new Date(morningSlot.getTime() + 5 * 60_000),
+			exactHours: true
+		});
+		const secondCard = () => loadDashboard(db, () => now, FORECAST_DAYS).forecast[1];
+		expect(secondCard()).toEqual({ date: lastDay, reading: null });
+
+		seed(db, [...firstDays, ...hoursOf(PHITSANULOK, lastDay, MIDDAY, 34, 70)], {
+			exactHours: true
+		});
+		expect(secondCard()).toEqual({
+			date: lastDay,
+			reading: { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 }
+		});
+	});
+});
 
 describe('loadDashboard', () => {
 	it('gives a Province the Daily Max Heat Index of its Point, rounded and classified', () => {
@@ -331,16 +491,18 @@ describe('loadDashboard', () => {
 		).toBeNull();
 
 		db.insert(forecastHour)
-			.values({
-				pointId: NARATHIWAT,
-				timeEpoch: bkk(today, 14),
-				dateBkk: today,
-				fetchedAt,
-				scheduledSlot: slot,
-				tempC: 28,
-				humidity: 60,
-				heatindexC: 99
-			})
+			.values(
+				MIDDAY.map((hour) => ({
+					pointId: NARATHIWAT,
+					timeEpoch: bkk(today, hour),
+					dateBkk: today,
+					fetchedAt,
+					scheduledSlot: slot,
+					tempC: 28,
+					humidity: 60,
+					heatindexC: 99
+				}))
+			)
 			.run();
 		db.update(fetchRun)
 			.set({ status: 'partial', finishedAt: fetchedAt, forecastPoints: 2 })
@@ -490,7 +652,6 @@ describe('loadDashboard', () => {
 
 	it('gives the five days before today from history, oldest first, a day without history with no reading', () => {
 		const db = openDb(tempDbPath());
-		const provinceCodes = [...new Set(points.map((p) => p.prov_code))];
 		const cooler = new Set(provinceCodes.slice(0, 38));
 		seedHistory(db, [
 			...countryHistory('2026-12-08', 35.8, 79),
@@ -530,7 +691,6 @@ describe('loadDashboard', () => {
 
 	it('gives a trend day a point with 10 Provinces lacking history, over the others, and none with 11', () => {
 		const db = openDb(tempDbPath());
-		const provinceCodes = [...new Set(points.map((p) => p.prov_code))];
 		seedHistory(db, [
 			...countryHistory('2026-12-11', 34, 70, provinceCodes.slice(0, 11)),
 			...countryHistory('2026-12-12', 34, 70, provinceCodes.slice(0, 10))

@@ -14,10 +14,10 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #14, #18, #19, #20 and #21 for what the page and /health show, written from the tickets and not
- * from dashboard.ts: they read the rows straight from SQLite and share no code with the read model
- * except the Heat Index formula, the reference data and the types. The rounding and the Risk Level
- * bands are written again here from GLOSSARY.md.
+ * The rules of #14, #18, #19, #20, #21 and #63 for what the page and /health show, written from
+ * the tickets and not from dashboard.ts: they read the rows straight from SQLite and share no code
+ * with the read model except the Heat Index formula, the reference data and the types. The rounding
+ * and the Risk Level bands are written again here from GLOSSARY.md.
  */
 
 /** Half up to one decimal place. toPrecision drops binary noise such as 32.95 * 10 = 329.4999…. */
@@ -39,9 +39,13 @@ const TTL = DAY;
 export const FORECAST_DAYS = 2;
 
 /** An hour as both tables store it. */
-type HourRow = { point_id: string; date_bkk: string; temp_c: number; humidity: number };
-
-type Row = HourRow & { fetched_at: number; scheduled_slot: number };
+type HourRow = {
+	point_id: string;
+	time_epoch: number;
+	date_bkk: string;
+	temp_c: number;
+	humidity: number;
+};
 
 let migrated: Buffer | undefined;
 
@@ -63,28 +67,21 @@ export const bangkokDay = (ms: number) => new Date(ms + 7 * HOUR).toISOString().
 
 /** What the page must show at `now` for the rows in `db`. */
 export function expectedDashboard(db: Db, now: number): Dashboard {
-	const rows = db.$client
-		.prepare(
-			'SELECT point_id, date_bkk, fetched_at, scheduled_slot, temp_c, humidity FROM forecast_hour'
-		)
-		.all() as Row[];
 	// A Forecast Set is one Scheduled Slot's rows. It is as old as its oldest fetch and may be
 	// shown until that fetch is exactly 24 hours old.
-	const oldest = new Map<number, number>();
-	for (const row of rows) {
-		oldest.set(
-			row.scheduled_slot,
-			Math.min(oldest.get(row.scheduled_slot) ?? Infinity, row.fetched_at)
-		);
-	}
-	const showable = [...oldest].filter(([, fetched]) => now <= fetched * 1000 + TTL);
+	const oldest = db.$client
+		.prepare('SELECT scheduled_slot, min(fetched_at) FROM forecast_hour GROUP BY scheduled_slot')
+		.raw()
+		.all() as [number, number][];
+	const showable = oldest.filter(([, fetched]) => now <= fetched * 1000 + TTL);
 	const shown = showable.sort(([a], [b]) => b - a)[0];
 	const today = bangkokDay(now);
 
-	const setRows = shown ? rows.filter((r) => r.scheduled_slot === shown[0]) : [];
-	const history = db.$client
-		.prepare('SELECT point_id, date_bkk, temp_c, humidity FROM history_hour')
-		.all() as HourRow[];
+	const columns = 'point_id, time_epoch, date_bkk, temp_c, humidity';
+	const setRows = db.$client
+		.prepare(`SELECT ${columns} FROM forecast_hour WHERE scheduled_slot = ?`)
+		.all(shown?.[0] ?? null) as HourRow[];
+	const history = db.$client.prepare(`SELECT ${columns} FROM history_hour`).all() as HourRow[];
 	const hottestToday = hottestPerProvince(setRows, today);
 	const provincesToday = provinces.map((province, i) => {
 		const hottest = hottestToday[i];
@@ -123,9 +120,9 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 			const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + (i + 1) * DAY);
 			return { date, reading: national(hottestPerProvince(setRows, date)) };
 		}),
-		// #20: the five days before today, oldest first, from history_hour alone. A day without
-		// history, or with more than 10 Provinces missing it (the owner's rule on PR #33), has no
-		// reading, whatever forecast rows exist for it.
+		// #20: the five days before today, oldest first, from history_hour alone. A day with
+		// more than 10 Provinces without a reading in it (the owner's rule on PR #33) has no reading,
+		// whatever forecast rows exist for it.
 		trend: Array.from({ length: 5 }, (_, i) => {
 			const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) - (5 - i) * DAY);
 			const hottest = hottestPerProvince(history, date);
@@ -173,25 +170,36 @@ function listed(today: Dashboard['provinces'], at: DangerousRiskLevel) {
 		);
 }
 
+/** The Asia/Bangkok midnight that starts `date`, in epoch ms. */
+const midnightOf = (date: string) => Date.parse(`${date}T00:00:00+07:00`);
+
+/**
+ * #63: a Point's day counts only when it holds each whole hour from 10:00 to 18:00, both ends
+ * included. Its highest values are then over every hour it holds, the ones outside included.
+ */
+function dayOfPoint(rows: HourRow[], date: string) {
+	const held = rows.map((r) => (r.time_epoch * 1000 - midnightOf(date)) / HOUR);
+	for (let hour = 10; hour <= 18; hour++) if (!held.includes(hour)) return null;
+	return {
+		hi: Math.max(...rows.map((r) => heatIndexC(r.temp_c, r.humidity))),
+		temp: Math.max(...rows.map((r) => r.temp_c))
+	};
+}
+
 /**
  * For each Province, its Point with the highest Daily Max Heat Index on `date` and that Point's
- * highest temperature, or null when none of its Points has an hour that day.
+ * highest temperature, or null when none of its Points has a day that counts.
  */
 function hottestPerProvince(rows: HourRow[], date: string) {
-	const dayRows = rows.filter((r) => r.date_bkk === date);
+	const byPoint = Map.groupBy(
+		rows.filter((r) => r.date_bkk === date),
+		(r) => r.point_id
+	);
 	return provinces.map((province) => {
-		const ids = new Set(province.points.map((p) => p.dist_code));
-		const byPoint = new Map<string, { hi: number; temp: number }>();
-		for (const h of dayRows) {
-			if (!ids.has(h.point_id)) continue;
-			const seen = byPoint.get(h.point_id);
-			byPoint.set(h.point_id, {
-				hi: Math.max(seen?.hi ?? -Infinity, heatIndexC(h.temp_c, h.humidity)),
-				temp: Math.max(seen?.temp ?? -Infinity, h.temp_c)
-			});
-		}
-		if (byPoint.size === 0) return null;
-		return [...byPoint.values()].reduce((a, b) => (b.hi > a.hi ? b : a));
+		const days = province.points
+			.map((p) => dayOfPoint(byPoint.get(p.dist_code) ?? [], date))
+			.filter((day) => day !== null);
+		return days.length ? days.reduce((a, b) => (b.hi > a.hi ? b : a)) : null;
 	});
 }
 
@@ -235,67 +243,84 @@ export type SetSeed = {
 	fetchedAt: (pointIndex: number) => number | null;
 	/** Humidity of the set, so two sets never give the same reading. */
 	humidity: number;
+	/** The hours of day 0, 1 or 2 of the set a Point holds, `usualHours` when not given. */
+	hours?: HoursHeld;
 	/** Added to every temperature of the set, so a cool set can leave the highest levels empty. */
 	tempShiftC?: number;
 };
 
-/** 12:00 Asia/Bangkok on the slot's day and the `days - 1` days after it, in epoch ms. */
-export function noons(slot: number, days: number): number[] {
-	const first = Date.parse(`${bangkokDay(slot)}T12:00:00+07:00`);
-	return Array.from({ length: days }, (_, day) => first + day * DAY);
-}
+/** The Asia/Bangkok hours a Point holds on a day, the first day being 0. */
+export type HoursHeld = (pointIndex: number, day: number) => readonly number[];
+
+/** The hours a day must hold to count. */
+export const MIDDAY = [10, 11, 12, 13, 14, 15, 16, 17, 18];
+
+/**
+ * A day that counts. One Point in three also holds 09:00 and another 19:00, the hottest hours of
+ * their days, so leaving out an hour outside 10:00 to 18:00 changes what the page shows.
+ */
+export const usualHours: HoursHeld = (index) =>
+	[MIDDAY, [9, ...MIDDAY], [...MIDDAY, 19]][index % 3];
+
+const hourShiftC = (hour: number) => (hour < 10 || hour > 18 ? 0.5 : hour === 12 ? 0 : -1);
+
+/** The slot's day and the `days - 1` days after it. */
+export const daysFrom = (slot: number, days: number) =>
+	Array.from({ length: days }, (_, day) => bangkokDay(slot + day * DAY));
+
+/** The instant `hour` starts on `date`, Asia/Bangkok, in epoch ms. */
+export const hourOn = (date: string, hour: number) => midnightOf(date) + hour * HOUR;
 
 /** The temperature every seeded or faked forecast gives a Point, so Provinces differ. */
 export const pointTempC = (pointIndex: number) => 30 + (pointIndex % 11);
 
 /**
- * Rows for a set: each Point gets 12:00 Asia/Bangkok on the slot's day and the next two, a degree
- * warmer each day, so a card that reads the wrong day shows a different value.
+ * Rows for a set: each Point's hours on the slot's day and the next two, a degree warmer each day,
+ * so a card that reads the wrong day shows a different value.
  */
 export function setRows(seed: SetSeed) {
+	const { hours = usualHours } = seed;
+	const days = daysFrom(seed.slot, 3);
 	return points.flatMap((point, index) => {
 		const fetched = seed.fetchedAt(index);
 		if (fetched === null) return [];
-		return noons(seed.slot, 3).map((time, day) => {
-			return {
+		return days.flatMap((date, day) =>
+			hours(index, day).map((hour) => ({
 				point_id: point.dist_code,
-				time_epoch: time / 1000,
-				date_bkk: bangkokDay(time),
+				time_epoch: hourOn(date, hour) / 1000,
+				date_bkk: date,
 				fetched_at: fetched / 1000,
 				scheduled_slot: seed.slot / 1000,
-				temp_c: pointTempC(index) + (seed.tempShiftC ?? 0) + day,
+				temp_c: pointTempC(index) + (seed.tempShiftC ?? 0) + day + hourShiftC(hour),
 				humidity: seed.humidity,
 				heatindex_c: 0
-			};
-		});
+			}))
+		);
 	});
 }
 
-/** A day of history to seed, and which Points it lacks. */
-export type HistorySeed = { date: string; lacks?: (pointIndex: number) => boolean };
+/** A day of history to seed, and the hours each Point holds of it, `usualHours` when not given. */
+export type HistorySeed = { date: string; hours?: (pointIndex: number) => readonly number[] };
 
 /**
- * History rows for a day: 12:00 and 13:00 Asia/Bangkok for each Point it does not lack. The read
- * model takes any hours there are, so two are enough. The temperature moves with the day of the
- * month, so trend days differ from each other and from every forecast day.
+ * History rows for a day. The temperature moves with the day of the month, so trend days differ
+ * from each other and from every forecast day.
  */
-function historyRows(seed: HistorySeed) {
-	const shift = (Number(seed.date.slice(8)) % 4) - 2.5;
+function historyRows({ date, hours = (index) => usualHours(index, 0) }: HistorySeed) {
+	const shift = (Number(date.slice(8)) % 4) - 2.5;
 	return points.flatMap((point, index) =>
-		seed.lacks?.(index)
-			? []
-			: [12, 13].map((hour) => {
-					const time = Date.parse(`${seed.date}T${hour}:00:00+07:00`);
-					return {
-						point_id: point.dist_code,
-						time_epoch: time / 1000,
-						date_bkk: seed.date,
-						fetched_at: time / 1000 + DAY / 1000,
-						temp_c: pointTempC(index) + shift + (hour - 12) / 2,
-						humidity: 65,
-						heatindex_c: 0
-					};
-				})
+		hours(index).map((hour) => {
+			const time = hourOn(date, hour);
+			return {
+				point_id: point.dist_code,
+				time_epoch: time / 1000,
+				date_bkk: date,
+				fetched_at: time / 1000 + DAY / 1000,
+				temp_c: pointTempC(index) + shift + hourShiftC(hour),
+				humidity: 65,
+				heatindex_c: 0
+			};
+		})
 	);
 }
 
@@ -347,7 +372,10 @@ export function writeSets(db: Db, seeds: SetSeed[], finishedAt?: number) {
 				const yesterday = bangkokDay(seed.slot - DAY);
 				insertHistory(
 					sqlite,
-					historyRows({ date: yesterday, lacks: (index) => seed.fetchedAt(index) === null })
+					historyRows({
+						date: yesterday,
+						hours: (index) => (seed.fetchedAt(index) === null ? [] : usualHours(index, 0))
+					})
 				);
 			}
 			const started = Math.min(...rows.map((r) => r.fetched_at), seed.slot / 1000);

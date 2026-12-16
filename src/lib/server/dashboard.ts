@@ -118,8 +118,8 @@ type DashboardCache = {
 };
 
 /**
- * A cached Dashboard holds while no Fetch Run has finished since, the day is the same and no live
- * Point has expired. Every value is written in the transaction that finishes a Fetch Run, and runs
+ * A cached Dashboard holds while no Fetch Run has finished, the day is the same and no Point has
+ * expired since. Every value is written in the transaction that finishes a Fetch Run, and runs
  * finish in the order of their ids: an attempt stores nothing once another may start.
  */
 function cacheHolds(

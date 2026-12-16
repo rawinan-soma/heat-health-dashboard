@@ -112,15 +112,15 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 	const expiry = new Map(
 		fetches.filter((f) => isPoint.has(f.point_id)).map((f) => [f.point_id, f.fetched_at + DAY])
 	);
-	const isLive = (pointId: string) => now <= (expiry.get(pointId) ?? -Infinity);
+	const isUnexpired = (pointId: string) => now <= (expiry.get(pointId) ?? -Infinity);
 	const byDate = Map.groupBy(hours, (row) => row.date_bkk);
 	const heldOn = (date: string) => byDate.get(date) ?? [];
-	const liveOn = (date: string) => heldOn(date).filter((row) => isLive(row.point_id));
+	const unexpiredOn = (date: string) => heldOn(date).filter((row) => isUnexpired(row.point_id));
 
-	const todayPerProvince = dayPerProvince(liveOn(today), today);
+	const todayPerProvince = dayPerProvince(unexpiredOn(today), today);
 	const outlook = Array.from({ length: FORECAST_DAYS }, (_, i) => {
 		const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + (i + 1) * DAY);
-		return { date, days: dayPerProvince(liveOn(date), date) };
+		return { date, days: dayPerProvince(unexpiredOn(date), date) };
 	});
 	const provincesToday = provinces.map((province, i) => {
 		const day = todayPerProvince[i];
@@ -164,7 +164,7 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 			return { date, reading: missing > 10 ? null : national(days) };
 		}),
 		missingProvinces: todayPerProvince.filter((h) => h === null).length,
-		fetchFailedBanner: !points.some((point) => isLive(point.dist_code))
+		fetchFailedBanner: !points.some((point) => isUnexpired(point.dist_code))
 	};
 }
 

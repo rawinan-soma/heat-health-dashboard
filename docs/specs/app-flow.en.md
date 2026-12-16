@@ -136,7 +136,7 @@ One diagram per entity that has states. Each transition on the diagram reads "ev
 **State values.** The state values come from the FRs and were checked against Backend Schema v0.2 §6 on 2026-12-14; the stored values match:
 
 - Fetch run status: `ok`, `partial`, `failed` (FR-06). "Started" is not a stored value. What a started attempt stores until it ends is open (OQ-42): `failed` with no end time under TD-19 (Proposed), or no status (NULL) under PR #25 (not merged).
-- Forecast set, of the WeatherAPI job until #68: Being fetched, Current, Superseded, Expired, No set stored. These are descriptive names, derived from the slot and the age of the data, not from a stored column. The page has no set since #65: a Point is live or expired by its last fetch (FR-12).
+- Forecast set, of the WeatherAPI job until #68: Being fetched, Current, Superseded, Expired, No set stored. These are descriptive names, derived from the slot and the age of the data, not from a stored column. The page has no set since #65: a Point's forecast has expired or not by its last fetch (FR-12).
 - History day of a Point, of the WeatherAPI job until #68: Incomplete, Complete, Missed. Descriptive names; FR-03 derives them from the number of stored hours.
 - Province details on the map: Hidden, Shown, Pinned, Highlighted. Interface state only; nothing is stored.
 

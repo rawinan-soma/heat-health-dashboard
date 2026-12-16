@@ -17,7 +17,8 @@ export type DashboardImageMeta = {
 };
 
 /**
- * The button's state. A ready image names its slot's time, HH:MM, and its file. A server with no
+ * The button's state. A ready image names its slot's time, HH:MM, and its file. The time is the round's,
+ * which is later than the Data Time when the round fetched fewer than 67 Points. A server with no
  * image folder set makes no Dashboard Image at all, so its state is `off`.
  */
 export type DashboardImageStatus =
@@ -35,15 +36,21 @@ export function temporaryName(name: string): string {
 
 /**
  * A Dashboard Image is ready while it shows the latest Fetch Run with a status and no forecast value
- * on it has expired. The page's own first expiry does not serve here: it moves to the next Point
- * once one has expired.
+ * on it has expired. The slot must match too: ids repeat in a new or restored database, while the
+ * image folder keeps the image of the old one. The page's own first expiry does not serve here: it
+ * moves to the next Point once one has expired.
  */
 export function dashboardImageStatus(
 	meta: DashboardImageMeta | null,
 	latestRun: Dashboard['latestRun'],
 	now: Date
 ): Exclude<DashboardImageStatus, { state: 'off' }> {
-	if (meta === null || meta.fetchRunId !== latestRun?.id || now > meta.forecastExpiresAt) {
+	if (
+		meta === null ||
+		meta.fetchRunId !== latestRun?.id ||
+		meta.scheduledSlot.getTime() !== latestRun.scheduledSlot.getTime() ||
+		now > meta.forecastExpiresAt
+	) {
 		return { state: 'not-ready' };
 	}
 	return { state: 'ready', slotTime: slotTime(meta.scheduledSlot), fileName: meta.fileName };

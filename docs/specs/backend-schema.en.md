@@ -87,7 +87,7 @@ The hourly values of yesterday for each Point, written only when the provider re
 
 ### `fetch_run`
 
-One row per fetch attempt, kept without limit (#9; FR-06). The web server finds the latest successful run here to decide whether its cache is still valid (FR-27), and `/health` and the page read the age and completeness of the latest set (FR-21, FR-24). The operator reads it as the fetch log (NFR-12). Errors for single Points are not stored here: the job prints them to stdout, which the systemd journal collects (#9).
+One row per attempt of the WeatherAPI job, kept without limit (#9; FR-06). The web server does not read it since #65: the page, its cache and `/health` use `hourly_fetch_run` (FR-21, FR-24, FR-27). The operator reads it as the fetch log (NFR-12). Errors for single Points are not stored here: the job prints them to stdout, which the systemd journal collects (#9).
 
 | Column | Data type | Null | Default | Key / Constraint | Sensitivity | Description |
 |---|---|---|---|---|---|---|
@@ -171,7 +171,7 @@ SQLite has no users, roles or row-level security. Access is decided by who can o
 | `fetch` service (system process, not a user class) | `forecast_hour` | R, W, D (deletes rows older than 24 hours) | None | FR-01, FR-05 |
 | `fetch` service | `history_hour` | R, W (append only, never updates or deletes) | None | FR-03, NFR-11 |
 | `fetch` service | `fetch_run` | R, W (inserts one row per attempt and closes it) | None | FR-06, NFR-12 |
-| UptimeRobot (system actor) | All tables | None directly. Reads `/health`, which reads the latest set's age and the number of Provinces with no data | Not applicable | FR-24, NFR-09 |
+| UptimeRobot (system actor) | All tables | None directly. Reads `/health`, which reads the Data Time's age and the number of Provinces with no data | Not applicable | FR-24, NFR-09 |
 
 | Topic | Implementation in the database | Meets |
 |---|---|---|

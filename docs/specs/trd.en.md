@@ -214,7 +214,7 @@ Column-level personal data protection and row-level access are in Backend Schema
 | Metric / Log | Tool | Alert condition | Retention | NFR |
 |---|---|---|---|---|
 | `/health` status | UptimeRobot Free | 503 or no answer: email to the operator | As UptimeRobot keeps it | NFR-09 |
-| Fetch attempts (slot, attempt, start, end, status, Point counts, error) | `fetch_run` table | None automatic; `/health` reflects the age and completeness of the latest set | Without limit (#9) | NFR-12, NFR-11 |
+| Fetch attempts (slot, attempt, start, end, status, Point counts, error) | `fetch_run` table, and `hourly_fetch_run` for the TMD job | None automatic; `/health` reflects the Data Time, from `hourly_fetch_run`, and the Provinces without data | Without limit (#9) | NFR-12, NFR-11 |
 | Per-Point fetch errors | stdout of the `fetch` container, collected by the systemd journal | None automatic | Journal retention: OQ-35 | NFR-12 |
 | Database file size | Checked by hand as the runbook says (#9) | Review the history retention above 1 GB | Not applicable | NFR-11 |
 | Provider calls per day | Fetch log (NFR-04's Measure) | None | Without limit | NFR-04 (OQ-39) |

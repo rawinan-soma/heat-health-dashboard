@@ -101,7 +101,7 @@ The software does not measure or show observed weather, does not replace officia
 Four properties of that position are load-bearing:
 
 - **One weather source, no fallback.** All weather data comes from the WeatherAPI.com Free plan (S8; #5). When it fails twice in a row, the page has no current values and says so (#9).
-- **The provider's terms shape the data model.** Forecast data may be kept for at most 24 hours; history may be kept without limit; the page must credit WeatherAPI.com and show a disclaimer (#2, #12).
+- **The provider's terms shape the data model.** Forecast data may be kept for at most 24 hours; history may be kept without limit; a page that shows its data must credit WeatherAPI.com and show a disclaimer (#2, #12). The page shows none of it since #65.
 - **The public reads, nobody writes.** There is no login and no staff tool (X3). The only inputs are the scheduled fetch and the operator's configuration.
 - **The criteria are borrowed, not owned.** The Department of Health thresholds and advice are used as the mockup shows them, without change (S4; #1).
 

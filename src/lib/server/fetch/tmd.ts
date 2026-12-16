@@ -7,8 +7,8 @@
 import { addDays, dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
 import { REQUEST_TIMEOUT_MS } from './policy.ts';
+import { networkReason, retryAfterMs, type Coordinates } from './provider.ts';
 import { createRateLimiter } from './rate-limit.ts';
-import { networkReason, retryAfterMs, type Coordinates } from './weatherapi.ts';
 
 export type TmdHour = { timeEpoch: number; tempC: number; humidity: number };
 

@@ -109,7 +109,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Not covered
 
-- The HTTP client in `weatherapi.ts` (parsing, Retry-After in HTTP-date form, the request timeout): `weatherapi.test.ts` and `run-fetch.test.ts` cover it with the fake server.
+- The HTTP client in `weatherapi.ts` and `provider.ts` (parsing, Retry-After in HTTP-date form, the request timeout): `provider.test.ts` and `run-fetch.test.ts` cover it with the fake server.
 - The 10-a-second limit across two jobs: the account limit is shared, and the check holds each job to it alone.
 - Killing a job while it runs: check 3 (c) starts from the rows a killed job leaves instead. Real time drift between `nextAttemptAt` and the wake-up, two web processes, contention between two writers on `busy_timeout` (two jobs in one thread never meet inside `startRun`'s transaction; SQLite's write lock serializes them in production), and the migrations at start (`db/client.test.ts`).
 - An attempt that runs longer than the lease. Requests take no time in these checks. `run-fetch.test.ts` covers the bounds that keep a real attempt within 11.5 min: a request that hangs fails after `REQUEST_TIMEOUT_MS` (30 s), and an attempt asks nothing more `ATTEMPT_DEADLINE_MS` (10 min) after it started, a `deadline` stop that leaves the rest to the retries. Two mutants guard them. The same file covers the two-job lease on real SQLite.

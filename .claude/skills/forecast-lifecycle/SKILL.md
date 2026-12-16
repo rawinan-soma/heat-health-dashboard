@@ -160,7 +160,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Coverage record
 
-Last confirmed against the code at commit `22d9bd8a8e19291b517e919b35a24b173c84dca6` (the read model on the hourly TMD tables, #65; all 125 mutants killed in one run). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+Last confirmed against the code at commit `aa7147b996e844a7b97990f06c96ada760101507` (the read model on the hourly TMD tables, #65; all 125 mutants killed in one run). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
 
 | Code                                           | Functions                                                                                                                                                                                                                            | Checks                                                      |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |

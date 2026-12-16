@@ -4,6 +4,7 @@ import { points, type Point } from '../../reference/index.ts';
 import { steppedClock } from '../clock.ts';
 import { openDb, type Db } from '../db/client.ts';
 import { fetchRun, forecastHour, historyHour } from '../db/schema.ts';
+import { latestForecastSet } from '../forecast-set.ts';
 import {
 	FAKE_WEATHERAPI_KEY,
 	QUOTA_EXCEEDED,
@@ -12,15 +13,12 @@ import {
 	type FakeWeatherApi,
 	type Respond
 } from '../testing/fake-weatherapi.ts';
+import { OLD_KHET } from '../testing/old-khet.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
 import { jobFailed, runFetch, runFetchJob, type FetchDeps } from './run-fetch.ts';
 import { nextAttemptAt } from './policy.ts';
-import {
-	createWeatherApi,
-	type Coordinates,
-	type PointAnswer,
-	type WeatherApi
-} from './weatherapi.ts';
+import type { Coordinates } from './provider.ts';
+import { createWeatherApi, type PointAnswer, type WeatherApi } from './weatherapi.ts';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -161,14 +159,14 @@ const storedPoints = (db: Db) =>
 	);
 
 describe('runFetch', () => {
-	it('stores today and two forecast days for all 126 Points and records an ok Fetch Run', async () => {
+	it('stores today and two forecast days for all 77 Points and records an ok Fetch Run', async () => {
 		const db = openDb(tempDbPath());
 		const { deps, fake } = await setUp(db);
 		const result = await ran(deps);
 
-		expect(forecastRequests(fake)).toHaveLength(126);
+		expect(forecastRequests(fake)).toHaveLength(77);
 		expect(forecastRequests(fake).every((r) => r.days === 3 && r.keyAccepted)).toBe(true);
-		expect(result).toMatchObject({ id: 1, attempt: 1, status: 'ok', forecastPoints: 126 });
+		expect(result).toMatchObject({ id: 1, attempt: 1, status: 'ok', forecastPoints: 77 });
 		expect(db.select().from(fetchRun).all()).toEqual([
 			{
 				id: 1,
@@ -177,15 +175,48 @@ describe('runFetch', () => {
 				startedAt: start,
 				finishedAt: expect.any(Date),
 				status: 'ok',
-				forecastPoints: 126,
-				fetchedPoints: 126,
-				historyPoints: 126,
+				forecastPoints: 77,
+				fetchedPoints: 77,
+				historyPoints: 77,
 				error: null
 			}
 		]);
 		const [{ rows }] = db.select({ rows: count() }).from(forecastHour).all();
-		expect(rows).toBe(126 * 3 * SAMPLE_HOURS_PER_DAY);
+		expect(rows).toBe(77 * 3 * SAMPLE_HOURS_PER_DAY);
 	});
+
+	it.each([
+		['ok', [], 77],
+		['partial', [PHITSANULOK], 76],
+		['failed', points, 0]
+	] as const)(
+		'counts current Points only, though the slot holds rows of 49 other khet: %s',
+		async (status, failed, forecastPoints) => {
+			const db = openDb(tempDbPath());
+			db.insert(forecastHour)
+				.values(
+					Array.from({ length: 49 }, (_, i) => ({
+						pointId: String(1002 + i),
+						timeEpoch: slot.getTime() / 1000,
+						dateBkk: '2026-12-13',
+						fetchedAt: slot,
+						scheduledSlot: slot,
+						tempC: 37,
+						humidity: 79,
+						heatindexC: 0
+					}))
+				)
+				.run();
+			const { deps, fake } = await setUp(
+				db,
+				failing(() => SERVER_ERROR, ...failed)
+			);
+			const result = await ran(deps);
+
+			expect(result).toMatchObject({ status, forecastPoints });
+			expect(forecastRequests(fake)).toHaveLength(77);
+		}
+	);
 
 	it('stores each hour with its Asia/Bangkok date, the attempt start as fetchedAt and the raw provider values', async () => {
 		const db = openDb(tempDbPath());
@@ -215,8 +246,8 @@ describe('runFetch', () => {
 		const { deps, asked } = await setUp(db);
 		await ran(deps);
 		expect(asked.map((r) => r.endpoint)).toEqual([
-			...Array(126).fill('forecast'),
-			...Array(126).fill('history')
+			...Array(77).fill('forecast'),
+			...Array(77).fill('history')
 		]);
 		const gaps = asked.slice(1).map((request, i) => request.at - asked[i].at);
 		expect(Math.min(...gaps)).toBeGreaterThanOrEqual(100);
@@ -239,9 +270,9 @@ describe('runFetch', () => {
 		});
 		const result = await ran(deps);
 
-		expect(result).toMatchObject({ status: 'partial', forecastPoints: 123 });
+		expect(result).toMatchObject({ status: 'partial', forecastPoints: 74 });
 		const stored = storedPoints(db);
-		expect(stored.size).toBe(123);
+		expect(stored.size).toBe(74);
 		for (const point of [first, second, third]) expect(stored.has(point.dist_code)).toBe(false);
 		const failures = [
 			`${first.dist_code}: HTTP 500 code 0: boom`,
@@ -281,7 +312,7 @@ describe('runFetch', () => {
 		);
 		const result = await ran(deps);
 
-		expect(result).toMatchObject({ status: 'ok', forecastPoints: 126 });
+		expect(result).toMatchObject({ status: 'ok', forecastPoints: 77 });
 		const phitsanulok = asked.filter(
 			(r) => r.endpoint === 'forecast' && r.pointId === PHITSANULOK.dist_code
 		);
@@ -370,7 +401,7 @@ describe('runFetch', () => {
 		expect(result).toMatchObject({ status: 'failed', forecastPoints: 0, fetchedPoints: 0 });
 		expect(logs()).toContain(`fetch: point ${points[0].dist_code}: request timed out after 20 ms`);
 		expect(logs().filter((line) => line.endsWith('request timed out after 20 ms'))).toHaveLength(
-			126
+			77
 		);
 		expect(logs().join('\n')).not.toContain(FAKE_WEATHERAPI_KEY);
 	}, 30_000);
@@ -461,6 +492,51 @@ describe('runFetch', () => {
 		expect(clock.now().getTime()).toBe(finishedAt);
 		expect(db.select().from(forecastHour).all()).toEqual([]);
 	});
+
+	describe('with rows of a khet that is no longer a Point', () => {
+		const row = (pointId: string, fetchedAt: Date) => ({
+			pointId,
+			timeEpoch: slot.getTime() / 1000,
+			dateBkk: '2026-12-13',
+			fetchedAt,
+			scheduledSlot: new Date(start.getTime() - 25 * HOUR),
+			tempC: 30,
+			humidity: 60,
+			heatindexC: 33
+		});
+		const overADayOld = new Date(start.getTime() - 24 * HOUR - MINUTE);
+		const afterFailedAttempt = async (rows: ReturnType<typeof row>[]) => {
+			const db = openDb(tempDbPath());
+			db.insert(forecastHour).values(rows).run();
+			const { deps } = await setUp(db, () => SERVER_ERROR);
+			await ran(deps);
+			return db;
+		};
+
+		it('keeps a set the page still shows, though the khet was fetched over 24 hours ago', async () => {
+			const fetchedAt = new Date(start.getTime() - 23 * HOUR);
+			const db = await afterFailedAttempt([row(OLD_KHET, overADayOld), row('1001', fetchedAt)]);
+			expect(latestForecastSet(db, () => start)?.fetchedAt).toEqual(fetchedAt);
+		});
+
+		it('deletes a set whose Points expired, though the khet was fetched later', async () => {
+			const db = await afterFailedAttempt([
+				row('1001', overADayOld),
+				row(OLD_KHET, new Date(start.getTime() - 23.5 * HOUR))
+			]);
+			expect(db.select().from(forecastHour).all()).toEqual([]);
+		});
+
+		it('deletes a slot that holds only that khet once it is over 24 hours old', async () => {
+			const db = await afterFailedAttempt([row(OLD_KHET, overADayOld)]);
+			expect(db.select().from(forecastHour).all()).toEqual([]);
+		});
+
+		it('keeps a slot that holds only that khet while it is under 24 hours old', async () => {
+			const db = await afterFailedAttempt([row(OLD_KHET, new Date(start.getTime() - 23 * HOUR))]);
+			expect(db.select().from(forecastHour).all()).toHaveLength(1);
+		});
+	});
 });
 
 describe('runFetchJob', () => {
@@ -497,13 +573,13 @@ describe('runFetchJob', () => {
 		const { attempts: results } = await runFetchJob(deps);
 
 		expect(results.map((r) => [r.attempt, r.status, r.forecastPoints, r.fetchedPoints])).toEqual([
-			[1, 'partial', 125, 125],
-			[2, 'partial', 125, 0],
-			[3, 'ok', 126, 1]
+			[1, 'partial', 76, 76],
+			[2, 'partial', 76, 0],
+			[3, 'ok', 77, 1]
 		]);
-		expect(forecastRequests(fake)).toHaveLength(126 + 1 + 1);
+		expect(forecastRequests(fake)).toHaveLength(77 + 1 + 1);
 		const [{ rows }] = db.select({ rows: count() }).from(forecastHour).all();
-		expect(rows).toBe(126 * 3 * SAMPLE_HOURS_PER_DAY);
+		expect(rows).toBe(77 * 3 * SAMPLE_HOURS_PER_DAY);
 	});
 
 	it('gives up after four attempts within the hour of the slot, keeping the partial set', async () => {
@@ -520,7 +596,7 @@ describe('runFetchJob', () => {
 			[3, 'partial'],
 			[4, 'partial']
 		]);
-		expect(forecastRequests(fake)).toHaveLength(126 + 3);
+		expect(forecastRequests(fake)).toHaveLength(77 + 3);
 		const starts = runs(db).map((r) => r.startedAt.getTime());
 		for (let i = 1; i < starts.length; i++) {
 			expect(starts[i] - starts[i - 1]).toBeGreaterThanOrEqual(15 * MINUTE);
@@ -545,7 +621,7 @@ describe('runFetchJob', () => {
 		const { attempts: results } = await runFetchJob(deps);
 		expect(results.map((r) => [r.status, r.forecastPoints])).toEqual([
 			['failed', 0],
-			['ok', 126]
+			['ok', 77]
 		]);
 		expect(runs(db).filter((r) => r.status === 'ok')).toHaveLength(1);
 	});
@@ -555,11 +631,11 @@ describe('runFetchJob', () => {
 		const { deps, fake } = await setUp(db);
 		await runFetchJob(deps);
 		await runFetchJob(deps);
-		expect(forecastRequests(fake)).toHaveLength(126);
-		expect(historyRequests(fake)).toHaveLength(126);
+		expect(forecastRequests(fake)).toHaveLength(77);
+		expect(historyRequests(fake)).toHaveLength(77);
 		expect(db.select().from(fetchRun).where(eq(fetchRun.attempt, 2)).all()[0]).toMatchObject({
 			status: 'ok',
-			forecastPoints: 126
+			forecastPoints: 77
 		});
 	});
 
@@ -580,8 +656,8 @@ describe('runFetchJob', () => {
 		expect(runs(db).map((r) => r.status)).toEqual(['partial', 'partial', 'partial', 'partial']);
 		const forecasts = asked.filter((a) => a.endpoint === 'forecast');
 		expect(forecasts.filter((a) => a.pointId === PHITSANULOK.dist_code)).toHaveLength(4);
-		expect(new Set(forecasts.map((a) => a.pointId)).size).toBe(126);
-		expect(forecasts).toHaveLength(126 + 3);
+		expect(new Set(forecasts.map((a) => a.pointId)).size).toBe(77);
+		expect(forecasts).toHaveLength(77 + 3);
 		expect(logs()).toContain(
 			'fetch: no attempt for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T11:02:00.000Z: attempt 1, started at 2026-12-13T11:02:00.000Z, has not finished'
 		);
@@ -671,11 +747,11 @@ describe('runFetch history of yesterday', () => {
 		const { deps, fake } = await setUp(db);
 		const result = await ran(deps);
 
-		expect(historyRequests(fake)).toHaveLength(126);
+		expect(historyRequests(fake)).toHaveLength(77);
 		expect(historyRequests(fake).every((r) => r.date === YESTERDAY && r.keyAccepted)).toBe(true);
-		expect(result.historyPoints).toBe(126);
+		expect(result.historyPoints).toBe(77);
 		expect([...new Set(historyRows(db).values())]).toEqual([24]);
-		expect(historyRows(db).size).toBe(126);
+		expect(historyRows(db).size).toBe(77);
 		const [first] = db
 			.select()
 			.from(historyHour)
@@ -704,10 +780,10 @@ describe('runFetch history of yesterday', () => {
 		const result = await ran(deps);
 
 		const historyAsked = asked.filter((r) => r.endpoint === 'history').map((r) => r.pointId);
-		expect(historyAsked).toHaveLength(125);
+		expect(historyAsked).toHaveLength(76);
 		expect(historyAsked).not.toContain(PHITSANULOK.dist_code);
 		expect(historyAsked).toContain(CHIANG_MAI.dist_code);
-		expect(result.historyPoints).toBe(125);
+		expect(result.historyPoints).toBe(76);
 		const chiangMai = db
 			.select({ tempC: historyHour.tempC })
 			.from(historyHour)
@@ -733,7 +809,7 @@ describe('runFetch history of yesterday', () => {
 			clock: steppedClock(new Date(morning.getTime() + 2 * MINUTE))
 		});
 
-		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([['ok', 125]]);
+		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([['ok', 76]]);
 		expect(historyRows(db).has(PHITSANULOK.dist_code)).toBe(false);
 		const message = `history point 6501 of ${YESTERDAY}: 13 of 24 hours, dropped`;
 		expect(logs()).toEqual([`fetch: ${message}`]);
@@ -760,15 +836,15 @@ describe('runFetch history of yesterday', () => {
 		const { attempts: results } = await runFetchJob(deps);
 
 		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([
-			['partial', 125],
+			['partial', 76],
 			['ok', 1]
 		]);
-		expect(historyRequests(fake)).toHaveLength(126 + 1);
+		expect(historyRequests(fake)).toHaveLength(77 + 1);
 		expect(historyRows(db).get(PHITSANULOK.dist_code)).toBe(24);
 		await ran({ ...deps, clock: steppedClock(new Date(start.getTime() + 40 * MINUTE)) });
-		expect(historyRequests(fake)).toHaveLength(126 + 1);
+		expect(historyRequests(fake)).toHaveLength(77 + 1);
 		const [{ rows }] = db.select({ rows: count() }).from(historyHour).all();
-		expect(rows).toBe(126 * 24);
+		expect(rows).toBe(77 * 24);
 	});
 
 	it('drops an answer that has 24 hours only by counting another day', async () => {
@@ -794,7 +870,7 @@ describe('runFetch history of yesterday', () => {
 						}
 		};
 		const result = await ran({ ...deps, weatherApi });
-		expect(result.historyPoints).toBe(125);
+		expect(result.historyPoints).toBe(76);
 		expect(historyRows(db).has(PHITSANULOK.dist_code)).toBe(false);
 		expect(logs()).toEqual([`fetch: history point 6501 of ${YESTERDAY}: 23 of 24 hours, dropped`]);
 	});
@@ -806,7 +882,7 @@ describe('runFetch history of yesterday', () => {
 		);
 		const { attempts: results } = await runFetchJob(deps);
 		expect(results.map((r) => [r.status, r.historyPoints])).toEqual([
-			['partial', 125],
+			['partial', 76],
 			['partial', 0],
 			['partial', 0],
 			['partial', 0]
@@ -829,7 +905,7 @@ describe('runFetch history of yesterday', () => {
 		);
 		const { attempts: results } = await runFetchJob(deps);
 		expect(results.map((r) => [r.status, r.forecastPoints, r.historyPoints])).toEqual([
-			['ok', 126, 125]
+			['ok', 77, 76]
 		]);
 	});
 
@@ -842,12 +918,12 @@ describe('runFetch history of yesterday', () => {
 		);
 		const { attempts: results } = await runFetchJob(deps);
 
-		expect(forecastRequests(fake)).toHaveLength(126);
+		expect(forecastRequests(fake)).toHaveLength(77);
 		expect(historyRequests(fake)).toHaveLength(6);
 		expect(results).toHaveLength(1);
 		expect(results[0]).toMatchObject({
 			status: 'ok',
-			forecastPoints: 126,
+			forecastPoints: 77,
 			historyPoints: 5,
 			stoppedBy: 'quota'
 		});
@@ -869,9 +945,9 @@ describe('runFetch history of yesterday', () => {
 		const { attempts: results } = await runFetchJob(deps);
 
 		expect(results.map((r) => [r.attempt, r.status, r.forecastPoints, r.stoppedBy])).toEqual([
-			[1, 'partial', 125, 'quota']
+			[1, 'partial', 76, 'quota']
 		]);
-		expect(forecastRequests(fake)).toHaveLength(126);
+		expect(forecastRequests(fake)).toHaveLength(77);
 		expect(historyRequests(fake)).toHaveLength(2);
 		const [run] = db.select().from(fetchRun).all();
 		expect(run.error).toMatch(/^quota exceeded, attempt stopped; history point /);

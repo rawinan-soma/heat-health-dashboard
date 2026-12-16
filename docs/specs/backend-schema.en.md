@@ -32,12 +32,12 @@ The database holds hourly weather for each Point and a log of fetch attempts. `f
 
 ## 3. Table catalogue
 
-Row counts below are worked out from decided figures, not measured: 126 Points (A6), hourly data, today plus 2 forecast days (FR-25 default; TD-07), two slots a day and up to 4 attempts a slot (FR-01, FR-02). No built system exists to measure.
+Row counts below are worked out from decided figures, not measured: 77 Points (A6), hourly data, today plus 2 forecast days (FR-25 default; TD-07), two slots a day and up to 4 attempts a slot (FR-01, FR-02). No built system exists to measure.
 
 | Table | Description | Personal data | Approximate rows / growth | Used by FR |
 |---|---|---|---|---|
-| `forecast_hour` | Hourly forecast values of each Point, grouped into one set per scheduled slot. Deleted once older than 24 hours (reference time: OQ-31) | No | About 9,072 rows per complete set (126 Points × 24 hours × 3 days). Only sets under 24 hours old stay, so the table holds a few sets at most. No long-term growth | FR-01, FR-02, FR-04, FR-05, FR-07 to FR-12, FR-14 to FR-16, FR-21, FR-22, FR-24, FR-27 |
-| `history_hour` | Hourly values of complete past days of each Point. Append-only, kept without limit | No | 3,024 rows per complete day (126 Points × 24 hours), about 1.1 million a year. Retention reviewed when the database file exceeds 1 GB (NFR-11) | FR-03, FR-04, FR-17 |
+| `forecast_hour` | Hourly forecast values of each Point, grouped into one set per scheduled slot. Deleted once older than 24 hours (reference time: OQ-31) | No | About 5,544 rows per complete set (77 Points × 24 hours × 3 days). Only sets under 24 hours old stay, so the table holds a few sets at most. No long-term growth | FR-01, FR-02, FR-04, FR-05, FR-07 to FR-12, FR-14 to FR-16, FR-21, FR-22, FR-24, FR-27 |
+| `history_hour` | Hourly values of complete past days of each Point. Append-only, kept without limit | No | 1,848 rows per complete day (77 Points × 24 hours), about 0.7 million a year. Retention reviewed when the database file exceeds 1 GB (NFR-11) | FR-03, FR-04, FR-17 |
 | `fetch_run` | One row per fetch attempt: slot, attempt number, times, status, Point counts, error | No | 2 to 8 rows a day (2 slots × 1 to 4 attempts), about 730 to 2,920 a year. Kept without limit | FR-02, FR-06, FR-12, FR-21, FR-24, FR-27 |
 
 ## 4. Table details
@@ -121,7 +121,7 @@ If a Point is removed from the reference file in a later image, its rows stay in
 | `fetch_run_status` (column `fetch_run.status`) | `ok`, `partial`, `failed` | Outcome of one fetch attempt (#9, #14, #18). `ok`: every Point requested returned data. `partial`: some Points did not; the set still counts as the latest, and the missing Points show as "ไม่มีข้อมูล" (FR-12). `failed`: no usable result, or the attempt stopped, for example on a 403 quota answer (FR-01). The web cache looks for the latest run of status `ok` or `partial` (TD-05). Whether history counts toward `ok`, and how a retry that requests only the failed Points sets its status, is open (OQ-43). Value while running: OQ-42 |
 | `fetch_run.attempt` | `1`, `2`, `3`, `4` | 1 is the first try of a slot; 2 to 4 are the up to 3 retries in the same hour (#9; FR-02) |
 | Scheduled slot | 06:00 and 18:00 Asia/Bangkok of a day | The times stored in `scheduled_slot` (#9; TD-08). Stored as an instant, not as a code |
-| Point (`point_id`) | The 126 `dist_code` values of `data/thai_mueang_and_bkk_khet_coordinates.csv` | Lookup in the repository, not in the database (TD-14). Checked by the reference-data test (NFR-20) |
+| Point (`point_id`) | The 77 `dist_code` values of `src/lib/reference/points.json`, built from `data/thai_mueang_and_bkk_khet_coordinates.csv`. Older rows may hold one of the 49 other Bangkok khet, which were Points before #62: no count, value or set age uses them | Lookup in the repository, not in the database (TD-14). Checked by the reference-data test (NFR-20) |
 
 **Values that are computed, never stored.** The App Flow shows these, but no column holds them, so they need no enum here. They are listed so the App Flow can be checked against the same spelling:
 

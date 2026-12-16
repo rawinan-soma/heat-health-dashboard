@@ -65,7 +65,7 @@ jobs:
       - run: pnpm test:e2e
 
   # The quality gates of #24 on the built app: the page's gzip size, the server render time of / on
-  # all 126 Points and axe-core's WCAG 2.2 AA rules. They run in a job of their own, one test at a
+  # all 77 Points and axe-core's WCAG 2.2 AA rules. They run in a job of their own, one test at a
   # time, so no other test competes with the render-time measure.
   gates:
     runs-on: ubuntu-24.04

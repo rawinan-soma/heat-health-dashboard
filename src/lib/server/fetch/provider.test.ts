@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { retryAfterMs } from './weatherapi.ts';
+import { retryAfterMs } from './provider.ts';
 
 describe('retryAfterMs', () => {
 	it('reads whole seconds and nothing else', () => {

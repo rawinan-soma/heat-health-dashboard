@@ -10,6 +10,7 @@ import {
 	FORECAST_DAYS,
 	expectedHealth,
 	freshDb,
+	oldKhetFetch,
 	usualHours,
 	writeHistory,
 	writeSets,
@@ -27,11 +28,11 @@ const slots = [
 const midnight = Date.parse('2026-04-14T17:00:00Z');
 
 const provinceIndex = new Map(
-	provinces.flatMap((province, index) => province.points.map((p) => [p.dist_code, index] as const))
+	provinces.map((province, index) => [province.point.dist_code, index] as const)
 );
 const provinceOf = (pointIndex: number) => provinceIndex.get(points[pointIndex].dist_code)!;
 
-/** Provinces whose Points have rows for a day that does not count: it lacks one hour (#63). */
+/** Provinces whose Point has rows for a day that does not count: it lacks one hour (#63). */
 const lackedHour = new Map([
 	[1, 10],
 	[2, 18],
@@ -85,11 +86,14 @@ const variants: Variant[] = [
 	}
 ];
 
-/** A database state: for each slot, no set or one of the variants. */
+/** A slot whose only rows are those of a khet that is no longer a Point, which writeSets adds. */
+const oldKhetOnly: Variant = { name: 'only an old khet', fetchedAt: () => () => null };
+
+/** A database state: for each slot, no set, one of the variants or rows of an old khet only. */
 type State = (Variant | null)[];
 
 function* states(): Generator<State> {
-	const options = [null, ...variants];
+	const options = [null, ...variants, oldKhetOnly];
 	for (const a of options) for (const b of options) for (const c of options) yield [a, b, c];
 }
 
@@ -121,9 +125,10 @@ const label = (state: State) =>
 
 /** The instants where a rule changes its answer, for the sets in `state`, and a step on each side. */
 function instants(state: State): number[] {
-	const all = seeds(state).map((seed) =>
-		points.map((_, i) => seed.fetchedAt(i)).filter((t) => t !== null)
-	);
+	const all = seeds(state).map((seed) => {
+		const fetched = points.map((_, i) => seed.fetchedAt(i)).filter((t) => t !== null);
+		return fetched.length ? fetched : [oldKhetFetch(seed)];
+	});
 	const oldest = all.map((times) => Math.min(...times));
 	const newest = Math.max(slots[2] - HOUR, ...all.flat());
 	const edges = oldest.flatMap((t) => [
@@ -154,6 +159,7 @@ function checkAt(
 	trendDayFromForecastOnly: boolean;
 	levels: string[];
 	emptyLists: string[];
+	shownSlot: number | null;
 } {
 	const shown = loadDashboard(db, () => new Date(now), FORECAST_DAYS);
 	const where = `${context}, now ${new Date(now).toISOString()}`;
@@ -178,7 +184,8 @@ function checkAt(
 				list.length ? [] : [level]
 			)
 		: [];
-	return { laterDayMissing, trendDayFromForecastOnly, levels, emptyLists };
+	const shownSlot = expected.forecastSet?.scheduledSlot.getTime() ?? null;
+	return { laterDayMissing, trendDayFromForecastOnly, levels, emptyLists, shownSlot };
 }
 
 describe('what the page and /health show', () => {
@@ -186,6 +193,8 @@ describe('what the page and /health show', () => {
 		let checks = 0;
 		let laterDayMissing = 0;
 		let forecastOnly = 0;
+		let earlierSetShown = 0;
+		let bannerOverOldKhet = 0;
 		const levelChecks = new Map<string, number>();
 		const emptyListChecks = new Map<string, number>();
 		const tally = (counts: Map<string, number>, keys: string[]) => {
@@ -200,6 +209,11 @@ describe('what the page and /health show', () => {
 				const seen = checkAt(db, now, label(state));
 				if (seen.laterDayMissing) laterDayMissing++;
 				if (seen.trendDayFromForecastOnly) forecastOnly++;
+				const oldKhetAfter = (shown: number) =>
+					state.some((variant, i) => variant === oldKhetOnly && slots[i] > shown);
+				if (seen.shownSlot === null) {
+					if (oldKhetAfter(0)) bannerOverOldKhet++;
+				} else if (oldKhetAfter(seen.shownSlot)) earlierSetShown++;
 				tally(levelChecks, seen.levels);
 				tally(emptyListChecks, seen.emptyLists);
 				checks++;
@@ -207,11 +221,13 @@ describe('what the page and /health show', () => {
 			db.$client.close();
 		}
 		console.info(
-			`${checks} checks over 125 data states, ${laterDayMissing} lack a later forecast day, ${forecastOnly} have a trend day with forecast rows and no history`
+			`${checks} checks over 216 data states, ${laterDayMissing} lack a later forecast day, ${forecastOnly} have a trend day with forecast rows and no history, ${earlierSetShown} show a set before a slot with only an old khet, ${bannerOverOldKhet} have such a slot and no set`
 		);
 		expect(checks).toBeGreaterThan(1000);
 		expect(laterDayMissing, 'a state where the set on show lacks a later day').toBeGreaterThan(0);
 		expect(forecastOnly, 'a trend day with forecast rows but no history').toBeGreaterThan(0);
+		expect(earlierSetShown, 'a set shown before a slot with only an old khet').toBeGreaterThan(0);
+		expect(bannerOverOldKhet, 'a slot with only an old khet and no set').toBeGreaterThan(0);
 		// #21: the Province lists are checked at every Risk Level, and empty while Provinces have a reading.
 		console.info(
 			`checks reaching each level: ${JSON.stringify(Object.fromEntries(levelChecks))}, with an empty list: ${JSON.stringify(Object.fromEntries(emptyListChecks))}`
@@ -283,7 +299,7 @@ const RETRY_FILL = 40 * MINUTE;
 function* growths(state: State, latest: number) {
 	for (let k = Math.max(latest, 0); k < slots.length; k++) {
 		const current = state[k];
-		if (current === null) {
+		if (current === null || current === oldKhetOnly) {
 			// The first test covers every variant; here a complete and a partial set are enough.
 			for (const variant of [variants[0], variants[2]]) {
 				const after = state.map((v, i) => (i === k ? variant : v));

@@ -5,6 +5,7 @@
  */
 
 import { REQUEST_TIMEOUT_MS } from './policy.ts';
+import { networkReason, retryAfterMs, type Coordinates } from './provider.ts';
 
 export type WeatherHour = {
 	timeEpoch: number;
@@ -13,8 +14,6 @@ export type WeatherHour = {
 	/** The provider's own heat index: stored for comparison only, never shown or classified. */
 	heatindexC: number;
 };
-
-export type Coordinates = { lat: number; lon: number };
 
 /** What WeatherAPI answered for one Point: hourly values, forecast or history by the request. */
 export type PointAnswer =
@@ -113,13 +112,6 @@ export function createWeatherApi(options: {
 	};
 }
 
-function networkReason(error: unknown): string {
-	const cause =
-		error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
-	if (typeof cause?.code === 'string') return cause.code;
-	return error instanceof Error ? error.name : 'unknown error';
-}
-
 function providerError(body: unknown): { code: number | null; message: string | null } {
 	const error = (body as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
 	return {
@@ -154,14 +146,4 @@ function parseHour(hour: Record<string, unknown>): WeatherHour {
 		humidity: field('humidity'),
 		heatindexC: field('heatindex_c')
 	};
-}
-
-/**
- * Retry-After in milliseconds when it is whole seconds, else null (the job then waits
- * DEFAULT_RETRY_AFTER_MS). The header may also be an HTTP-date; which form WeatherAPI sends is not
- * verified against the real API.
- */
-export function retryAfterMs(header: string | null): number | null {
-	if (header === null || !/^\d+$/.test(header.trim())) return null;
-	return Number(header.trim()) * 1000;
 }

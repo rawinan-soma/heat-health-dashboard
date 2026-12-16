@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { addDays, dateBkk } from '../bangkok-time.ts';
-import type { Coordinates } from '../fetch/weatherapi.ts';
+import type { Coordinates } from '../fetch/provider.ts';
 
 /**
  * A local stand-in for WeatherAPI.com's forecast.json and history.json, so tests and CI never call

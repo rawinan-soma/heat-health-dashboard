@@ -1,10 +1,10 @@
-import { count, countDistinct, eq, gte, inArray, not } from 'drizzle-orm';
+import { and, count, countDistinct, eq, gte, inArray } from 'drizzle-orm';
 import { points, type Point } from '../../reference/index.ts';
 import { addDays, dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
 import type { Db } from '../db/client.ts';
 import { fetchRun, forecastHour, historyHour, type FetchRunStatus } from '../db/schema.ts';
-import { forecastCutoff, setFetchedSince } from '../forecast-set.ts';
+import { currentPointIds, expiredSlots } from '../forecast-set.ts';
 import {
 	attemptStatus,
 	nextAttemptAt,
@@ -213,7 +213,7 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | Refuse
 	const outcome = db.transaction(
 		(tx) => {
 			tx.delete(forecastHour)
-				.where(inArray(forecastHour.scheduledSlot, expiredSets(tx, finishedAt)))
+				.where(inArray(forecastHour.scheduledSlot, expiredSlots(tx, finishedAt)))
 				.run();
 			for (const { point, hours } of forecastFetched) {
 				tx.insert(forecastHour)
@@ -232,7 +232,9 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | Refuse
 			const [{ setPoints }] = tx
 				.select({ setPoints: countDistinct(forecastHour.pointId) })
 				.from(forecastHour)
-				.where(eq(forecastHour.scheduledSlot, slot))
+				.where(
+					and(eq(forecastHour.scheduledSlot, slot), inArray(forecastHour.pointId, currentPointIds))
+				)
 				.all();
 			// The status describes the Forecast Set, so only a quota stop in the forecasts makes it failed.
 			const status = attemptStatus({
@@ -295,13 +297,13 @@ export function hoursOf(hours: WeatherHour[], date: string): WeatherHour[] {
 	return [...byEpoch.values()];
 }
 
-/** The Points whose `date` holds every hour in `history_hour`. History is never asked for them again. */
+/** The current Points whose `date` holds every hour in `history_hour`. History is never asked for them again. */
 export function pointsWithCompleteHistory(db: Db, date: string): Set<string> {
 	return new Set(
 		db
 			.select({ pointId: historyHour.pointId })
 			.from(historyHour)
-			.where(eq(historyHour.dateBkk, date))
+			.where(and(eq(historyHour.dateBkk, date), inArray(historyHour.pointId, currentPointIds)))
 			.groupBy(historyHour.pointId)
 			.having(gte(count(), HOURS_PER_DAY))
 			.all()
@@ -318,15 +320,6 @@ function pointsInSet(db: Db, slot: Date): Set<string> {
 			.all()
 			.map((row) => row.pointId)
 	);
-}
-
-/** The slots whose Forecast Set has expired at `now`: its oldest fetch is over 24 hours old. */
-function expiredSets(db: Pick<Db, 'select'>, now: Date) {
-	return db
-		.select({ scheduledSlot: forecastHour.scheduledSlot })
-		.from(forecastHour)
-		.groupBy(forecastHour.scheduledSlot)
-		.having(not(setFetchedSince(forecastCutoff(now))));
 }
 
 /**

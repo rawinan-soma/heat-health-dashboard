@@ -5,7 +5,7 @@ This directory is the maintained source for verifying what a user of heat-health
 ## Baseline preconditions
 
 - A run launched with `C launch --run <id>` (scenario `e2e`, server clock 2026-12-13 12:00 Asia/Bangkok, fetch clock 06:01 the same day).
-- `C doctor --run <id>` passes and shows four `fetch_run` rows (attempts 1 to 4 of the 06:00 slot), each `partial` with 125 points.
+- `C doctor --run <id>` passes and shows four `fetch_run` rows (attempts 1 to 4 of the 06:00 slot), each `partial` with 76 points.
 - Never drive an instance this verification did not launch.
 - The real WeatherAPI is never called. All data comes from the fake.
 
@@ -41,4 +41,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Dashboard Image](./dashboard-image.md) covers the header button that downloads the JPG of the page and its disabled `ภาพยังไม่พร้อม` state, the download route and its 404, the render page `/dashboard-image`, and the job that photographs it, removes an image whose Forecast Set has expired and leaves a failed render's image in place.
 - [Fetch job](./fetch-job.md) covers the scheduled fetch that fills the database: retries, rate limit, quota, malformed answers, expiry, yesterday's history.
 - [Deploy](./deploy.md) covers the production Compose project: the fetch container writing the volume web serves, a refused manual fetch, the backup while writing and the restore, the timers and the secret scan.
-- [Quality gates](./quality-gates.md) covers the CI gates of #24: the page's gzip size, the render time of `/` on all 126 Points and axe-core's WCAG 2.2 AA rules.
+- [Quality gates](./quality-gates.md) covers the CI gates of #24: the page's gzip size, the render time of `/` on all 77 Points and axe-core's WCAG 2.2 AA rules.

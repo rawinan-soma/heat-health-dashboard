@@ -68,15 +68,15 @@ describe('requestDelayMs', () => {
 
 describe('attemptStatus', () => {
 	it.each([
-		[126, null, 'ok'],
-		[125, null, 'partial'],
+		[77, null, 'ok'],
+		[76, null, 'partial'],
 		[0, null, 'failed'],
-		[126, 'quota', 'failed'],
+		[77, 'quota', 'failed'],
 		[40, 'quota', 'failed'],
 		[40, 'rate-limit', 'partial'],
 		[0, 'rate-limit', 'failed']
 	] as const)('%i Points, stopped by %s: %s', (setPoints, stoppedBy, status) => {
-		expect(attemptStatus({ setPoints, totalPoints: 126, stoppedBy })).toBe(status);
+		expect(attemptStatus({ setPoints, totalPoints: 77, stoppedBy })).toBe(status);
 	});
 });
 

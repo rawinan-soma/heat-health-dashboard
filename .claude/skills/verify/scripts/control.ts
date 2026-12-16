@@ -29,7 +29,7 @@ import {
 } from '../../../../src/lib/server/testing/fake-weatherapi.ts';
 import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
 import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
-import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
+import type { Coordinates } from '../../../../src/lib/server/fetch/provider.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
 	adviceCardText,
@@ -145,16 +145,13 @@ function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 const forecastHeading = (days: number) => `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`;
 
 const MALFORMED_PROVINCES = ['95', '96'];
-const FIRST_SIX_KHET = points
-	.filter((p) => p.prov_code === '10')
-	.slice(0, 6)
-	.map((p) => p.dist_code);
+const SIX_PROVINCES_MIDWAY = ['56', '57', '58', '60', '61', '62'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
 
 const scenarios: Record<string, Scenario> = {
 	e2e: {
 		description:
-			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data (125 of 126 Points)',
+			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data (76 of 77 Points)',
 		respond: e2eRespond,
 		pinned: {
 			levels: Object.fromEntries(
@@ -177,7 +174,7 @@ const scenarios: Record<string, Scenario> = {
 	},
 	full: {
 		description:
-			'every Point answers the recorded sample, so all 126 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
+			'every Point answers the recorded sample, so all 77 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
 		respond: () => ({ kind: 'sample' }),
 		pinned: {
 			levels: { '10': 'warning' },
@@ -209,11 +206,11 @@ const scenarios: Record<string, Scenario> = {
 	},
 	'rate-limit-stop': {
 		description:
-			'six Bangkok khet answer HTTP 429 with Retry-After 1 on their first request, so attempt 1 stops at the sixth 429 and attempt 2 completes the set',
+			'the Points of six Provinces midway through the list, from Phayao to Kamphaeng Phet, answer HTTP 429 with Retry-After 1 on their first request, so attempt 1 stops at the sixth 429 and attempt 2 completes the set',
 		respond: (at, nth, endpoint) =>
 			endpoint.name === 'forecast' &&
 			nth === 1 &&
-			FIRST_SIX_KHET.includes(pointAt(at)?.dist_code ?? '')
+			SIX_PROVINCES_MIDWAY.includes(pointAt(at)?.prov_code ?? '')
 				? { kind: 'rate-limited', retryAfterS: 1 }
 				: { kind: 'sample' }
 	},

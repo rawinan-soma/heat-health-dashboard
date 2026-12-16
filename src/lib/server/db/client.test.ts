@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { describe, expect, it } from 'vitest';
 import { runNode } from '../testing/spawn.ts';
 import { APP_TABLES, appTablesIn } from '../testing/tables.ts';
@@ -9,7 +10,7 @@ import { fetchRun } from './schema.ts';
 const OPEN_DB = "import { openDb } from './src/lib/server/db/client.ts'; openDb(process.argv[1]);";
 
 describe('openDb', () => {
-	it('creates the three tables on an empty database', () => {
+	it('creates every table on an empty database', () => {
 		const path = tempDbPath();
 		openDb(path).$client.close();
 		expect(appTablesIn(path)).toEqual(APP_TABLES);
@@ -20,6 +21,40 @@ describe('openDb', () => {
 		openDb(path).$client.close();
 		openDb(path).$client.close();
 		expect(appTablesIn(path)).toEqual(APP_TABLES);
+	});
+
+	it('adds the tables of hourly forecasts and keeps every old row and table as it was', () => {
+		const path = tempDbPath();
+		const old = new Database(path);
+		old.exec(
+			'CREATE TABLE "__drizzle_migrations" (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)'
+		);
+		for (const migration of readMigrationFiles({ migrationsFolder: 'drizzle' }).slice(0, 2)) {
+			for (const statement of migration.sql) old.exec(statement);
+			old
+				.prepare('INSERT INTO "__drizzle_migrations" (hash, created_at) VALUES (?, ?)')
+				.run(migration.hash, migration.folderMillis);
+		}
+		old.exec(`
+			INSERT INTO fetch_run VALUES (7, 100, 1, 101, 102, 'partial', 76, 75, 'boom', 70), (8, 100, 2, 103, NULL, NULL, 0, 0, NULL, 0);
+			INSERT INTO forecast_hour VALUES ('1101', 3600, '1970-01-01', 101, 100, 33.5, 60.25, 41), ('1017', 3600, '1970-01-01', 101, 100, 34, 61, 42);
+			INSERT INTO history_hour VALUES ('1101', 0, '1970-01-01', 101, 31.5, 70, 39)
+		`);
+		const oldTables = ['fetch_run', 'forecast_hour', 'history_hour'];
+		const contents = (sqlite: Database.Database) =>
+			oldTables.map((table) => ({
+				schema: sqlite.prepare('SELECT sql FROM sqlite_master WHERE tbl_name = ?').all(table),
+				rows: sqlite.prepare(`SELECT * FROM ${table}`).all()
+			}));
+		const before = contents(old);
+		expect(before.map(({ rows }) => rows.length)).toEqual([2, 2, 1]);
+		old.close();
+		expect(appTablesIn(path)).toEqual(oldTables);
+
+		const { $client: migrated } = openDb(path);
+		expect(contents(migrated)).toEqual(before);
+		expect(appTablesIn(path)).toEqual(APP_TABLES);
+		migrated.close();
 	});
 
 	// Reproduces the web server and a fetch job starting together on a new file: both processes see

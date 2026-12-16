@@ -10,13 +10,16 @@ import {
 	type RoundedHeatIndex
 } from '../heat-index.ts';
 import { provinces } from '../reference/index.ts';
-import { addDays, dateBkk } from './bangkok-time.ts';
+import { addDays, dateBkk, hourBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
 import { fetchRun, forecastHour, historyHour } from './db/schema.ts';
 import { latestForecastSet, type ForecastSet } from './forecast-set.ts';
 import { MAX_MISSING_PROVINCES } from './health.ts';
 
-/** Today's values of a Province. A Province with no forecast hour today has no reading. */
+/**
+ * Today's values of a Province. A Province whose Point lacks any of MIDDAY_HOURS today has no
+ * reading.
+ */
 export type ProvinceReading = {
 	provinceHeatIndex: RoundedHeatIndex;
 	/** null below 27.0 °C: the Province is normal. */
@@ -84,8 +87,8 @@ export type Dashboard = {
 	forecast: NationalDay[];
 	/**
 	 * The TREND_DAYS days before today, oldest first, from recorded history only: never from a
-	 * forecast, so a day without history, or with more than MAX_MISSING_PROVINCES Provinces
-	 * lacking it, has no reading. Shown whether or not a set is on show.
+	 * forecast, so a day with more than MAX_MISSING_PROVINCES Provinces without a reading in history
+	 * has none itself. Shown whether or not a set is on show.
 	 */
 	trend: NationalDay[];
 	/** How many Provinces have no reading today. */
@@ -199,6 +202,12 @@ function latestFinishedRunId(db: Reader): number | null {
 	return row?.id ?? null;
 }
 
+/**
+ * A Point's day has a value only when it holds every one of these hours, 10:00 to 18:00
+ * Asia/Bangkok: the hottest hours are among them, so a day that lacks one could read too low.
+ */
+const MIDDAY_HOURS: ReadonlySet<number> = new Set([10, 11, 12, 13, 14, 15, 16, 17, 18]);
+
 type PointDay = { dailyMaxHeatIndex: number; maxTempC: number };
 
 function computeDashboard(
@@ -259,7 +268,7 @@ function dangerousProvinces(
 	>;
 }
 
-/** The day at each Province's Point, in the order of `provinces`, or null when it has no hour. */
+/** The day at each Province's Point, in the order of `provinces`, or null when it has no value. */
 function provinceDays(pointDays: Map<string, PointDay>): (PointDay | null)[] {
 	return provinces.map(({ point }) => pointDays.get(point.dist_code) ?? null);
 }
@@ -274,8 +283,8 @@ function provinceReading(day: PointDay): ProvinceReading {
 }
 
 /**
- * A trend day's reading: the national values over the Provinces with history that day, or null
- * when more than MAX_MISSING_PROVINCES lack it, so a day fetched for only part of the country
+ * A trend day's reading: the national values over the Provinces with a reading that day, or
+ * null when more than MAX_MISSING_PROVINCES lack one, so a day fetched for only part of the country
  * leaves a gap instead of a mean that cannot be compared with the other days.
  */
 function trendReading(days: (PointDay | null)[]): NationalReading | null {
@@ -333,25 +342,42 @@ function historyDailyMax(db: Reader, dates: string[]): Map<string, Map<string, P
 function hourColumns(table: typeof forecastHour | typeof historyHour) {
 	return {
 		pointId: table.pointId,
+		timeEpoch: table.timeEpoch,
 		dateBkk: table.dateBkk,
 		tempC: table.tempC,
 		humidity: table.humidity
 	};
 }
 
-type HourRow = { pointId: string; dateBkk: string; tempC: number; humidity: number };
+type HourRow = {
+	pointId: string;
+	timeEpoch: number;
+	dateBkk: string;
+	tempC: number;
+	humidity: number;
+};
 
+/** Each day's Points that hold all of MIDDAY_HOURS, with the highest values over every hour held. */
 function dailyMaxByPoint(hours: HourRow[]): Map<string, Map<string, PointDay>> {
+	// Every Point shares the same few instants, and reading the wall clock for each row is slow.
+	const hourAt = new Map(
+		Array.from(new Set(hours.map((row) => row.timeEpoch)), (epoch) => [
+			epoch,
+			hourBkk(new Date(epoch * 1000))
+		])
+	);
 	const byDate = new Map<string, Map<string, PointDay>>();
-	for (const hour of hours) {
-		let byPoint = byDate.get(hour.dateBkk);
-		if (!byPoint) byDate.set(hour.dateBkk, (byPoint = new Map()));
-		const heatIndex = heatIndexC(hour.tempC, hour.humidity);
-		const seen = byPoint.get(hour.pointId);
-		byPoint.set(hour.pointId, {
-			dailyMaxHeatIndex: Math.max(seen?.dailyMaxHeatIndex ?? -Infinity, heatIndex),
-			maxTempC: Math.max(seen?.maxTempC ?? -Infinity, hour.tempC)
-		});
+	for (const [date, dayRows] of Map.groupBy(hours, (row) => row.dateBkk)) {
+		const byPoint = new Map<string, PointDay>();
+		for (const [pointId, rows] of Map.groupBy(dayRows, (row) => row.pointId)) {
+			const held = new Set(rows.map((row) => hourAt.get(row.timeEpoch)));
+			if (!MIDDAY_HOURS.isSubsetOf(held)) continue;
+			byPoint.set(pointId, {
+				dailyMaxHeatIndex: Math.max(...rows.map((row) => heatIndexC(row.tempC, row.humidity))),
+				maxTempC: Math.max(...rows.map((row) => row.tempC))
+			});
+		}
+		byDate.set(date, byPoint);
 	}
 	return byDate;
 }

@@ -10,7 +10,7 @@ import { steppedClock } from '../../clock.ts';
 import { openDb } from '../../db/client.ts';
 import { runFetchJob } from '../../fetch/run-fetch.ts';
 import type { PointAnswer, WeatherApi } from '../../fetch/weatherapi.ts';
-import { noons, pointTempC } from './data-state.ts';
+import { daysFrom, hourOn, MIDDAY, pointTempC } from './data-state.ts';
 import { HOUR } from './units.ts';
 import { TURN, STATE, WriterState, type WriterJob } from './writer-protocol.ts';
 
@@ -39,7 +39,7 @@ async function runJob(job: WriterJob) {
 	const attempts = db.$client
 		.prepare('SELECT count(*) FROM fetch_run WHERE scheduled_slot = ?')
 		.pluck();
-	const hours = noons(job.slot, 2);
+	const hours = daysFrom(job.slot, 2).flatMap((date) => MIDDAY.map((hour) => hourOn(date, hour)));
 	const forecast = (index: number): PointAnswer => ({
 		kind: 'hours',
 		hours: hours.map((time) => ({

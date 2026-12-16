@@ -15,6 +15,7 @@ const policy = 'src/lib/server/fetch/policy.ts';
 const runFetch = 'src/lib/server/fetch/run-fetch.ts';
 const forecastSet = 'src/lib/server/forecast-set.ts';
 const dashboard = 'src/lib/server/dashboard.ts';
+const bangkokTime = 'src/lib/server/bangkok-time.ts';
 const health = 'src/lib/server/health.ts';
 const healthRoute = 'src/routes/health/+server.ts';
 const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
@@ -362,6 +363,15 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
+		name: 'a khet that is no longer a Point fills in for a Bangkok day that does not count',
+		file: dashboard,
+		find: 'pointDays.get(point.dist_code) ?? null',
+		replace:
+			"pointDays.get(point.dist_code) ?? (point.prov_code === '10' ? pointDays.get('1017') : undefined) ?? null",
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
+	},
+	{
 		name: 'the set counts rows of khet that are no longer Points',
 		file: runFetch,
 		find: 'inArray(forecastHour.pointId, currentPointIds)',
@@ -384,6 +394,72 @@ const mutants = [
 		replace: 'reading: nationalReading(days) ?? nationalReading(todayDays)\n',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'a day counts without its 10:00 hour',
+		file: dashboard,
+		find: 'new Set([10, 11, 12, 13, 14, 15, 16, 17, 18])',
+		replace: 'new Set([11, 12, 13, 14, 15, 16, 17, 18])',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'a day counts without its 18:00 hour',
+		file: dashboard,
+		find: 'new Set([10, 11, 12, 13, 14, 15, 16, 17, 18])',
+		replace: 'new Set([10, 11, 12, 13, 14, 15, 16, 17])',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'a day counts while it lacks one hour of 10:00 to 18:00',
+		file: dashboard,
+		find: 'if (!MIDDAY_HOURS.isSubsetOf(held)) continue;',
+		replace: 'if (MIDDAY_HOURS.difference(held).size > 1) continue;',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'a day counts with any nine hours',
+		file: dashboard,
+		find: 'if (!MIDDAY_HOURS.isSubsetOf(held)) continue;',
+		replace: 'if (held.size < MIDDAY_HOURS.size) continue;',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'a day needs an hour outside 10:00 to 18:00 too',
+		file: dashboard,
+		find: 'new Set([10, 11, 12, 13, 14, 15, 16, 17, 18])',
+		replace: 'new Set([10, 11, 12, 13, 14, 15, 16, 17, 18, 19])',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'the Daily Max Heat Index leaves out the hours outside 10:00 to 18:00',
+		file: dashboard,
+		find: 'dailyMaxHeatIndex: Math.max(...rows.map(',
+		replace:
+			'dailyMaxHeatIndex: Math.max(...rows.filter((row) => MIDDAY_HOURS.has(hourAt.get(row.timeEpoch)!)).map(',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*[hH]eatIndex"/
+	},
+	{
+		name: 'the highest temperature leaves out the hours outside 10:00 to 18:00',
+		file: dashboard,
+		find: 'maxTempC: Math.max(...rows.map(',
+		replace:
+			'maxTempC: Math.max(...rows.filter((row) => MIDDAY_HOURS.has(hourAt.get(row.timeEpoch)!)).map(',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"maxTempC"/
+	},
+	{
+		name: "the hour comes from the machine's time zone",
+		file: bangkokTime,
+		find: 'return wallClockParts(instant).hour;',
+		replace: 'return instant.getHours();',
+		check: data,
+		expect: /AssertionError: .*now/
 	},
 	{
 		name: 'history is asked for Points whose yesterday is complete',

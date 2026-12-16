@@ -56,12 +56,14 @@ import {
 	expectedForecastCards,
 	expectedNational,
 	expectedProvinces,
+	expectedShortDays,
 	expectedTodayCards,
 	expectedTooltip,
 	expectedTrend,
 	legendColour,
 	PARTIAL_TREND_DAY,
 	respond as e2eRespond,
+	shortDaysRespond,
 	trendRespond,
 	trendRespondLacking
 } from '../../../../tests/e2e/scenario.ts';
@@ -140,6 +142,8 @@ function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 	};
 }
 
+const forecastHeading = (days: number) => `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`;
+
 const MALFORMED_PROVINCES = ['95', '96'];
 const SIX_PROVINCES_MIDWAY = ['56', '57', '58', '60', '61', '62'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
@@ -157,7 +161,7 @@ const scenarios: Record<string, Scenario> = {
 			cards: (shown, fetched) => ({
 				stamp: `ข้อมูลล่าสุด: ${expectedNational.fetchedAt}`,
 				...expectedTodayCards(),
-				forecastHeading: `การคาดการณ์ ${shown} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`,
+				forecastHeading: forecastHeading(shown),
 				forecast: expectedForecastCards(shown, fetched)
 			}),
 			dangerous: [
@@ -238,6 +242,42 @@ const scenarios: Record<string, Scenario> = {
 				const { heatIndex, maxTemp } = expectedProvinces['65'];
 				return `นราธิวาส ดัชนีความร้อน ${heatIndex} °C ระดับ เตือนภัย อุณหภูมิสูงสุด ${maxTemp} °C`;
 			}
+		}
+	},
+	'short-days': {
+		description:
+			'every forecast ends at 07:00 on 12-15, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, so the second forecast card and Chonburi have no data (tests/e2e/scenario.ts)',
+		respond: shortDaysRespond,
+		pinned: {
+			levels: expectedShortDays.levels,
+			tooltip: (code) => expectedShortDays.tooltips[code as '20' | '50'],
+			cards: (shown) => ({
+				stamp: `ข้อมูลล่าสุด: ${expectedNational.fetchedAt}`,
+				maxTemp: expectedShortDays.maxTemp,
+				heatIndex: expectedShortDays.heatIndex,
+				forecastHeading: forecastHeading(shown),
+				forecast: expectedShortDays.forecast
+			}),
+			dangerous: expectedShortDays.dangerous.toSpliced(1, 0, 'ไม่มีจังหวัดระดับอันตรายมาก')
+		}
+	},
+	'short-today': {
+		description:
+			'every Point lacks 18:00 today, so the set is on show, without the banner, and no Province has data today',
+		respond: (_, __, endpoint) =>
+			endpoint.name === 'history'
+				? { kind: 'sample' }
+				: { kind: 'sample', hours: (time) => time !== '2026-12-13 18:00' },
+		pinned: {
+			...pinnedNoData(provinces.map((p) => p.prov_code)),
+			cards: (shown) => ({
+				stamp: `ข้อมูลล่าสุด: ${expectedNational.fetchedAt}`,
+				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				forecastHeading: forecastHeading(shown),
+				forecast: ['พรุ่งนี้ 14 ธ.ค. 38.0 °C เตือนภัย', '15 ธ.ค. 36.4 °C เตือนภัย']
+			}),
+			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
 		}
 	},
 	trend: {

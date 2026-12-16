@@ -332,7 +332,7 @@ const mutants = [
 		replace:
 			"(point.prov_code === '10' ? pointDays.get('1017') : undefined) ?? pointDays.get(point.dist_code) ?? null",
 		check: data,
-		expect: /AssertionError: .*now[\s\S]*"provinceHeatIndex"/
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
 		name: 'the set counts rows of khet that are no longer Points',

@@ -1,6 +1,13 @@
 import Database from 'better-sqlite3';
 
-export const APP_TABLES = ['fetch_run', 'forecast_hour', 'history_hour'];
+export const APP_TABLES = [
+	'fetch_run',
+	'forecast_hour',
+	'history_hour',
+	'hourly_fetch_run',
+	'point_fetch',
+	'point_hour'
+];
 
 /** The app's tables that exist in the SQLite file at `path`, sorted by name. */
 export function appTablesIn(path: string): string[] {

@@ -90,4 +90,29 @@ describe('createRateLimiter', () => {
 		expect(arrivals).toHaveLength(130);
 		expect(busiestMinute(arrivals)).toBe(60);
 	});
+
+	it('sends nothing that could not start before its deadline, and does not wait for it', async () => {
+		const clock = steppedClock(start);
+		const limited = createRateLimiter(clock);
+		const at = (ms: number) => new Date(start.getTime() + ms);
+		const send = (deadline?: Date) => limited(async () => clock.now(), deadline);
+		expect(await send(at(0))).toBe(null);
+		for (let i = 0; i < 60; i++) expect(await send(at(1))).toEqual(start);
+
+		expect(await send(at(61_000))).toBe(null);
+		expect(clock.now()).toEqual(start);
+		expect(await send(at(61_001))).toEqual(at(61_000));
+	});
+
+	it('sends nothing when its own wait ends late, past the deadline', async () => {
+		const clock = steppedClock(start);
+		const limited = createRateLimiter({
+			now: clock.now,
+			sleep: (ms) => clock.sleep(ms + 5)
+		});
+		for (let i = 0; i < 60; i++) await limited(async () => {});
+		const send = (ms: number) => limited(async () => 'sent', new Date(start.getTime() + ms));
+		expect(await send(61_005)).toBe(null);
+		expect(await send(61_011)).toBe('sent');
+	});
 });

@@ -34,6 +34,6 @@ Preconditions:
 
 ## Gotchas
 
-- The smoke fetch (`pnpm smoke:fetch`, `src/lib/server/fetch/smoke.ts`) calls the real API with the real key. It is never part of this skill. `src/lib/server/fetch/smoke.test.ts` runs it against the fake. The same holds for the TMD smoke test (`pnpm smoke:tmd`, `smoke-tmd.ts`), which `smoke-tmd.test.ts` runs against the fake TMD.
+- The smoke fetch (`pnpm smoke:fetch`, `src/lib/server/fetch/smoke.ts`) calls the real API with the real key. It is never part of this skill. `src/lib/server/fetch/smoke.test.ts` runs it against the fake. The same holds for the TMD smoke test (`pnpm smoke:tmd`, `smoke-tmd.ts`), which `smoke-tmd.test.ts` runs against the fake TMD, and for the TMD fetch (`pnpm fetch:tmd`, `fetch-tmd.ts`, #64), which `fetch-tmd.test.ts` does.
 - `C launch --target compose` rebuilds both images unless `--no-build` is given, and `--no-build` needs the run's images to exist already. Each run has its own two images, project, network and volumes, named after the run id.
 - `C backup` leaves a `verify_write` table in the run's database. It exists only in that disposable volume.

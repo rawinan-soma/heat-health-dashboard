@@ -5,8 +5,11 @@ const MAX_REQUESTS_PER_MINUTE = 60;
 /** The minute, plus 1 s in case TMD's counter keeps whole seconds or its clock runs slower than ours. */
 const WINDOW_MS = 61 * 1000;
 
-/** Runs a request once the rate limit allows it, and passes its result or error on. */
-export type RateLimiter = <T>(request: () => Promise<T>) => Promise<T>;
+/**
+ * Runs a request once the rate limit allows it, and passes its result or error on. A request that
+ * could not start before `deadline` is never sent: the result is null, without the wait.
+ */
+export type RateLimiter = <T>(request: () => Promise<T>, deadline?: Date) => Promise<T | null>;
 
 /**
  * Holds requests back so that TMD receives at most 60 of them in any 60 seconds. Requests run one at
@@ -20,12 +23,16 @@ export type RateLimiter = <T>(request: () => Promise<T>) => Promise<T>;
 export function createRateLimiter(clock: Clock): RateLimiter {
 	const ended: number[] = [];
 	let previous: Promise<unknown> = Promise.resolve();
-	return (request) => {
+	return (request, deadline) => {
 		const run = previous.then(async () => {
+			const lastStart = deadline?.getTime() ?? Infinity;
 			if (ended.length === MAX_REQUESTS_PER_MINUTE) {
-				const freeAt = ended.shift()! + WINDOW_MS;
+				const freeAt = ended[0] + WINDOW_MS;
+				if (freeAt >= lastStart) return null;
 				await clock.sleep(Math.max(0, freeAt - clock.now().getTime()));
 			}
+			if (clock.now().getTime() >= lastStart) return null;
+			if (ended.length === MAX_REQUESTS_PER_MINUTE) ended.shift();
 			try {
 				return await request();
 			} finally {

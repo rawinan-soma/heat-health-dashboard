@@ -4,8 +4,8 @@
 |---|---|
 | **Document owner** | Unknown (OQ-05) |
 | **Database** | SQLite, one file in a Docker volume, opened in WAL mode with a `busy_timeout`, accessed through `drizzle-orm` on better-sqlite3 (TD-02, TD-03). No schema name: SQLite has one schema per file. |
-| **Version** | 0.2 |
-| **Date** | 2026-12-14 |
+| **Version** | 0.3 |
+| **Date** | 2026-12-17 |
 | **Status** | Draft |
 | **Derived from** | [SRS](srs.en.md) v0.3 (Draft), [TRD](trd.en.md) v0.2 (Draft). The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Also [`GLOSSARY.md`](../../GLOSSARY.md), [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), the decisions in issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9) and [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) (schema section), and tickets #15, #17, #18 and #20 |
 
@@ -39,6 +39,9 @@ Row counts below are worked out from decided figures, not measured: 77 Points (A
 | `forecast_hour` | Hourly forecast values of each Point, grouped into one set per scheduled slot. Deleted once older than 24 hours (reference time: OQ-31) | No | About 5,544 rows per complete set (77 Points × 24 hours × 3 days). Only sets under 24 hours old stay, so the table holds a few sets at most. No long-term growth | FR-01, FR-02, FR-04, FR-05, FR-07 to FR-12, FR-14 to FR-16, FR-21, FR-22, FR-24, FR-27 |
 | `history_hour` | Hourly values of complete past days of each Point. Append-only, kept without limit | No | 1,848 rows per complete day (77 Points × 24 hours), about 0.7 million a year. Retention reviewed when the database file exceeds 1 GB (NFR-11) | FR-03, FR-04, FR-17 |
 | `fetch_run` | One row per fetch attempt: slot, attempt number, times, status, Point counts, error | No | 2 to 8 rows a day (2 slots × 1 to 4 attempts), about 730 to 2,920 a year. Kept without limit | FR-02, FR-06, FR-12, FR-21, FR-24, FR-27 |
+| `point_hour` | One hourly TMD value per Point and hour (#64). The hours from today on are the Current Forecast, those of past days History. Nothing is deleted: a past day keeps every hour it has, even with fewer than 24 | No | 1,848 rows a day (77 Points × 24 hours), about 0.7 million a year | None yet: the page reads it from #65 on |
+| `point_fetch` | Each Point's last successful TMD fetch (#64) | No | 77 rows | None yet (#65) |
+| `hourly_fetch_run` | One row per attempt of the hourly TMD fetch (#64) | No | 1 to 3 rows per slot run, at most 72 a day | None yet (#65) |
 
 ## 4. Table details
 
@@ -101,6 +104,30 @@ One row per fetch attempt, kept without limit (#9; FR-06). The web server finds 
 - **Indexes:** primary key on `id` only (PR #25, not merged). The table stays small (§3), so no other index is proposed.
 - **Check constraints:** `status` in `ok`, `partial`, `failed` (#9). PR #25 (head dc60591, not merged) adds the CHECK constraint `fetch_run_status`: `status` is NULL or one of the three values; the NULL depends on OQ-42. `attempt` has no CHECK in PR #25. Whether to keep these constraints and add one for `attempt` is part of OQ-40.
 - **No call count.** The table counts Points, not provider calls. NFR-04's Measure sums calls "recorded in the fetch log", which this table cannot give. No column is added without a decision (OQ-39).
+
+### `point_hour`, `point_fetch` and `hourly_fetch_run`
+
+The hourly TMD fetch (`pnpm fetch:tmd`, #64) writes these three tables beside the ones above, which it never touches. The values, the last fetches and the attempt's result are written in one transaction. `time_epoch` is in Unix seconds, as above. The other times are in Unix milliseconds, so that the rules on 24 hours, five minutes and the lease hold to the instant.
+
+| Table | Column | Data type | Null | Key / Constraint | Description |
+|---|---|---|---|---|---|
+| `point_hour` | point_id | TEXT | No | PK part | The Point, as its `dist_code` |
+| | time_epoch | INTEGER | No | PK part | The instant of the hour |
+| | date_bkk | TEXT | No | Indexed | Asia/Bangkok calendar date of `time_epoch` |
+| | temp_c | REAL | No | | Air temperature in °C. A later fetch that has the hour replaces it |
+| | humidity | REAL | No | | Relative humidity in %, replaced with it |
+| `point_fetch` | point_id | TEXT | No | PK | The Point |
+| | scheduled_slot | INTEGER | No | | The slot of the Point's last successful fetch. The rows of one slot are the Points that slot has |
+| | fetched_at | INTEGER | No | | When the Point's last request was answered. The Point's forecast expires 24 hours later |
+| `hourly_fetch_run` | id | INTEGER | No | PK, `AUTOINCREMENT` | Attempt id |
+| | scheduled_slot | INTEGER | No | Unique with `attempt` | The top of an Asia/Bangkok hour |
+| | attempt | INTEGER | No | Unique with `scheduled_slot` | 1 to 3 |
+| | started_at | INTEGER | No | | When the attempt started |
+| | finished_at | INTEGER | Yes | | When it stored its result. Empty while it runs, and for good when it was killed |
+| | status | TEXT | Yes | `ok`, `partial`, `failed` or NULL | The slot after the attempt: every Point, some, or none |
+| | slot_points | INTEGER | No | Default 0 | The Points the slot has after the attempt, over all its attempts |
+| | fetched_points | INTEGER | No | Default 0 | The Points this attempt fetched |
+| | error | TEXT | Yes | | Why the attempt stopped, or its first failure. Never holds the token |
 
 ## 5. Relationships
 
@@ -169,5 +196,6 @@ SQLite has no users, roles or row-level security. Access is decided by who can o
 
 | Version | Date | Migration | Change | Author |
 |---|---|---|---|---|
+| 0.3 | 2026-12-17 | `0002_hourly_forecast` | Added `point_hour`, `point_fetch` and `hourly_fetch_run` for the hourly TMD fetch (#64). No old table or row changes | Craftman for the repository owner |
 | 0.2 | 2026-12-14 | None (document only) | Replaced the provisional open-question IDs with OQ-40 to OQ-44 of SRS §6.4. The 24-hour expiry in §1 and §3 now leaves the reference time open (OQ-31), as §4 and §7 do. PR #25 moved to head dc60591, which adds a CHECK constraint on `status` (§4). | Document-writer (AI agent) for the repository owner |
 | 0.1 | 2026-12-13 | `0000_init` in PR #25 (not merged, head 4ca9a5a) | Initial tables `forecast_hour`, `history_hour` and `fetch_run`, as decided in #9 and #14 | Document-writer (AI agent) for the repository owner; migration by Craftman in PR #25 |

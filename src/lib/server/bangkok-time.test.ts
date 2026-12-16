@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dateBkk, hourBkk, scheduledSlotAt } from './bangkok-time.ts';
+import { addDays, dateBkk, hourBkk, hourlySlotAt, scheduledSlotAt } from './bangkok-time.ts';
 
 describe('dateBkk', () => {
 	it('gives the Asia/Bangkok day, which starts at 17:00 UTC', () => {
@@ -21,6 +21,16 @@ describe('addDays', () => {
 		expect(addDays('2026-12-13', 0)).toBe('2026-12-13');
 		expect(addDays('2026-12-30', 2)).toBe('2027-01-01');
 		expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
+	});
+});
+
+describe('hourlySlotAt', () => {
+	it.each([
+		['2026-12-13T16:00:00.000Z', '2026-12-13T16:00:00Z'],
+		['2026-12-13T16:59:59.999Z', '2026-12-13T16:00:00Z'],
+		['2026-12-13T17:00:00.000Z', '2026-12-13T17:00:00Z']
+	])('gives the top of the hour: %s belongs to %s', (now, slot) => {
+		expect(hourlySlotAt(new Date(now))).toEqual(new Date(slot));
 	});
 });
 

@@ -6,6 +6,7 @@
 // With words, it runs only the mutants whose name contains them.
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { hourlyMutants } from './mutants-hourly.mjs';
 
 const SCHEDULES = 'src/lib/server/testing/schedules';
 const slot = `${SCHEDULES}/slot-attempts.schedules.test.ts`;
@@ -608,7 +609,8 @@ const mutants = [
 		replace: 'missingProvinces >= MAX_MISSING_PROVINCES',
 		check: data,
 		expect: /"missing-provinces"/
-	}
+	},
+	...hourlyMutants
 ];
 
 const covered = [...new Set(mutants.map((m) => m.file))];
@@ -622,9 +624,10 @@ if (dirty.trim()) {
 
 // The check runs as a child process the script awaits, so the event loop stays free and the
 // SIGINT and SIGTERM handlers below can restore the file while a check runs.
-function vitest(file) {
+function vitest(file, test) {
 	return new Promise((resolve) => {
-		const child = spawn('pnpm', ['vitest', '--run', '--silent=true', file], {
+		const only = test ? ['-t', test] : [];
+		const child = spawn('pnpm', ['vitest', '--run', '--silent=true', file, ...only], {
 			env: { ...process.env, TZ: 'UTC' }
 		});
 		running = child;
@@ -668,7 +671,7 @@ for (const mutant of mutants.filter((m) => !only || m.name.includes(only))) {
 		mutant.file,
 		edits.reduce((text, [find, replace]) => text.replace(find, replace), original)
 	);
-	const run = await vitest(mutant.check);
+	const run = await vitest(mutant.check, mutant.test);
 	restore();
 	const output = `${run.stdout}\n${run.stderr}`;
 	const verdict =

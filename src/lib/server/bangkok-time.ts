@@ -45,6 +45,12 @@ export function addDays(day: string, days: number): string {
 	return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** The hourly Scheduled Slot a fetch started at `now` belongs to: the top of its Asia/Bangkok hour. */
+export function hourlySlotAt(now: Date): Date {
+	const { minute, second } = wallClockParts(now);
+	return new Date((Math.floor(now.getTime() / 1000) - minute * 60 - second) * 1000);
+}
+
 const SLOT_HOURS = [18, 6] as const;
 
 /** The Scheduled Slot a fetch started at `now` belongs to: the latest 06:00 or 18:00 at or before it. */

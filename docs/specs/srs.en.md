@@ -270,7 +270,7 @@ It shows the two user classes of §2.3, the two system actors (the scheduler and
 | "ปกติ" | Province Heat Index below 27.0 °C, no Risk Level (glossary; #1) |
 | "ไม่มีข้อมูล" | No data for the Province in the current set (#1, #9) |
 
-**CLI interfaces.** The fetch job is started by the scheduler, not by people (#1). `pnpm smoke:fetch` calls the real API for one Point and is run by hand before a release (#13). `pnpm smoke:tmd` calls the real TMD API for one Point by hand, while the fetch job still uses WeatherAPI (#61). All run only on the host or a developer machine, behind shell access.
+**CLI interfaces.** The fetch job is started by the scheduler, not by people (#1). `pnpm smoke:fetch` calls the real API for one Point and is run by hand before a release (#13). `pnpm smoke:tmd` calls the real TMD API for one Point by hand (#61). `pnpm fetch:tmd` fetches TMD for all 77 Points by hand, beside the scheduled fetch job, which still uses WeatherAPI; the page does not show its data yet (#64). All run only on the host or a developer machine, behind shell access.
 
 ### 3.2 Hardware interfaces
 

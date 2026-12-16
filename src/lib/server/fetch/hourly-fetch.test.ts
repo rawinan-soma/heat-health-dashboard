@@ -48,7 +48,7 @@ afterEach(async () => {
 });
 
 /** A process of its own: its TMD client, and so its rate limiter, is new. */
-async function process(options: {
+async function newProcess(options: {
 	clock: Clock;
 	respond?: RespondTmd;
 	range?: FakeTmdRange;
@@ -65,8 +65,8 @@ async function process(options: {
 }
 
 /** Runs one job that starts at `at`, on a clock that moves only when the job waits. */
-async function fetchAt(at: Date, options: Partial<Parameters<typeof process>[0]> = {}) {
-	const { start, requests } = await process({ clock: steppedClock(at), ...options });
+async function fetchAt(at: Date, options: Partial<Parameters<typeof newProcess>[0]> = {}) {
+	const { start, requests } = await newProcess({ clock: steppedClock(at), ...options });
 	const job = await start();
 	return { ...job, failed: jobFailed(job), requests };
 }
@@ -321,7 +321,7 @@ describe('the attempts of a slot', () => {
 		expect(logs.at(-1)).toContain('it had 3 attempts');
 	});
 
-	it.each<[string, Parameters<typeof process>[0]['respond'], FakeTmdRange | undefined]>([
+	it.each<[string, Parameters<typeof newProcess>[0]['respond'], FakeTmdRange | undefined]>([
 		['its range check fails', () => error500, undefined],
 		[
 			'TMD has none of the three days',
@@ -405,9 +405,9 @@ describe('the attempts of a slot', () => {
 describe('two jobs on one slot', () => {
 	it('do not run at once: the second is turned away while the first asks', async () => {
 		const clock = steppedClock(bkk('10:00:00'));
-		const manual = await process({ clock });
+		const manual = await newProcess({ clock });
 		let second: Promise<HourlyFetchJob> | undefined;
-		const timer = await process({
+		const timer = await newProcess({
 			clock,
 			respond: ({ endpoint }) => {
 				if (endpoint === 'hourly') second ??= manual.start();
@@ -430,7 +430,7 @@ describe('two jobs on one slot', () => {
 	])('share the five minutes after an attempt: a manual run %i ms later', async (ms, count) => {
 		const clock = steppedClock(bkk('10:00:00'));
 		const killedWhileWaiting: Clock = { now: clock.now, sleep: () => new Promise(() => {}) };
-		const timer = await process({ clock: killedWhileWaiting, respond: () => error500 });
+		const timer = await newProcess({ clock: killedWhileWaiting, respond: () => error500 });
 		void timer.start();
 		await vi.waitFor(() => expect(runs()[0]?.finishedAt).toBeTruthy());
 
@@ -447,7 +447,7 @@ describe('an attempt that never ends', () => {
 		['10:11:59.999', 0],
 		['10:12:00.000', 2]
 	])('holds its slot for 12 minutes and counts: a job at %s makes %i', async (time, count) => {
-		const killed = await process({
+		const killed = await newProcess({
 			clock: steppedClock(bkk('10:00:00')),
 			respond: () => ({ kind: 'hang' })
 		});
@@ -458,7 +458,7 @@ describe('an attempt that never ends', () => {
 	});
 
 	it('leaves two attempts to the slot, whichever jobs make them', async () => {
-		const killed = await process({
+		const killed = await newProcess({
 			clock: steppedClock(bkk('10:00:00')),
 			respond: () => ({ kind: 'hang' })
 		});
@@ -474,7 +474,7 @@ describe('an attempt that never ends', () => {
 	it('does not block the next slot, and stores nothing when it wakes up in it', async () => {
 		await fetchAt(bkk('09:00:00'));
 		const clock = steppedClock(bkk('10:48:00'));
-		const { start, requests } = await process({
+		const { start, requests } = await newProcess({
 			clock,
 			timeoutMs: 300,
 			respond: (request) =>
@@ -638,7 +638,7 @@ describe('the time an attempt takes', () => {
 		async (name) => {
 			const clock = steppedClock(bkk('10:48:00'));
 			const sentAt: number[] = [];
-			const { start } = await process({
+			const { start } = await newProcess({
 				clock,
 				timeoutMs: 20,
 				respond: () => {
@@ -677,7 +677,7 @@ describe('the time an attempt takes', () => {
 		};
 		for (const slot of ['10:00:00', '11:00:00']) {
 			await clock.sleep(bkk(slot).getTime() - clock.now().getTime());
-			await (await process({ clock, respond })).start();
+			await (await newProcess({ clock, respond })).start();
 		}
 		expect(runs().length).toBeGreaterThan(3);
 		expect(arrivals.length).toBeGreaterThan(390);

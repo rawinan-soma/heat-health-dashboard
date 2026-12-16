@@ -36,7 +36,7 @@ Preconditions:
 
 ## Gotchas
 
-- The pins hold for the default clocks only. With `--now` the window moves and the recipe reports a mismatch.
+- The pins hold while the server's clock stays on 2026-12-13 in Bangkok. A `--now` on a later date moves the window: launch `trend` with `--now 2026-12-14T01:00:00Z` and the recipe ends with exit 1 and a mismatch, because the first day is 12-09. That run also has an empty Outlook, since every Point has expired by then.
 - `C fetch` adds one fetch at a time: to build the trend by hand, run it with `--at` on 06:01 of each day you want (for example `2026-12-08T23:01:00Z` for 12-09). One fetch holds today and the two days after it whole, so a day you skip still has the values of an earlier forecast; the `trend` scenario answers one day per fetch to make its gap.
 - A past day holds the last TMD forecast of each hour, not observations. The fake answers the recorded hours of `src/lib/server/testing/fake-tmd.ts`, moved to the day of the fetch.
 - The chart's markers are `aria-hidden`; the legend and the table are what a screen reader reads. The `trend.aria.yml` snapshot shows them.

@@ -16,6 +16,7 @@ import {
 } from '../testing/fake-tmd.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
 import { jobFailed, runHourlyFetchJob, type HourlyFetchJob } from './hourly-fetch.ts';
+import { holdsLease, REQUEST_TIMEOUT_MS } from './hourly-policy.ts';
 import { createTmdApi } from './tmd.ts';
 
 const SECOND = 1000;
@@ -614,17 +615,26 @@ const busiestMinute = (times: number[]) =>
 	Math.max(...times.map((t) => times.filter((u) => u >= t && u < t + MINUTE).length));
 
 describe('the time an attempt takes', () => {
-	// Each pattern moves the clock as a slow TMD would: `ms` for a request, or a hang of 30 s.
-	const HANG = 30 * SECOND;
+	const LAST_END = bkk('11:00:00').getTime() - 61 * SECOND;
+	/** The timeout the client set on its last request. The test waits 20 ms instead. */
+	let timeoutMs = 0;
+
+	beforeEach(() => {
+		const timeout = AbortSignal.timeout.bind(AbortSignal);
+		vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+			timeoutMs = ms;
+			return timeout(20);
+		});
+	});
+
+	// Each pattern moves the clock as a slow TMD would: by `ms` for an answer, by the client's own
+	// timeout for a hang.
+	const hang = () => ({ ms: timeoutMs, answer: { kind: 'hang' } as const });
 	const patterns: Record<string, (nth: number) => { ms: number; answer: FakeTmdAnswer }> = {
-		'every request takes 29.999 s': () => ({ ms: 29_999, answer: sample }),
-		'every request hangs': () => ({ ms: HANG, answer: { kind: 'hang' } }),
-		'the last request starts 1 ms before the deadline and hangs': (nth) =>
-			nth === 1 ? { ms: 29_999, answer: sample } : { ms: HANG, answer: { kind: 'hang' } },
-		'a 429 wait ends 1 s before the deadline and the request hangs': (nth) =>
-			nth === 1
-				? { ms: 0, answer: { kind: 'rate-limited', retryAfter: '599' } }
-				: { ms: HANG, answer: { kind: 'hang' } },
+		'every request takes 1 ms less than the timeout': () => ({ ms: timeoutMs - 1, answer: sample }),
+		'every request hangs': hang,
+		'a 429 wait ends 1 ms before the deadline and the request hangs': (nth) =>
+			nth === 1 ? { ms: 999, answer: { kind: 'rate-limited', retryAfter: '599' } } : hang(),
 		'the rate limit would hold a request past the deadline': (nth) =>
 			nth === 1
 				? { ms: 0, answer: { kind: 'rate-limited', retryAfter: '570' } }
@@ -634,13 +644,13 @@ describe('the time an attempt takes', () => {
 	const slowest: number[] = [];
 
 	it.each(Object.keys(patterns))(
-		'leaves 61 s before the next slot when it starts at minute 48 and %s',
+		'leaves 61 s before the next slot, a wait for the write lock included, when it starts at minute 48 and %s',
 		async (name) => {
-			const clock = steppedClock(bkk('10:48:00'));
+			const start = bkk('10:48:00');
+			const clock = steppedClock(start);
 			const sentAt: number[] = [];
-			const { start } = await newProcess({
+			const job = await newProcess({
 				clock,
-				timeoutMs: 20,
 				respond: () => {
 					sentAt.push(clock.now().getTime());
 					const { ms, answer } = patterns[name](sentAt.length);
@@ -648,22 +658,18 @@ describe('the time an attempt takes', () => {
 					return answer;
 				}
 			});
-			const job = await start();
-			expect(job.attempts).toHaveLength(1);
-			const ended = clock.now().getTime();
-			expect(ended).toBeLessThanOrEqual(bkk('11:00:00').getTime() - 61 * SECOND);
+			expect((await job.start()).attempts).toHaveLength(1);
 			expect(Math.max(...sentAt)).toBeLessThan(bkk('10:58:00').getTime());
-			slowest.push(ended);
+			const lockWait = db.$client.pragma('busy_timeout', { simple: true }) as number;
+			const stored = after(clock.now(), lockWait);
+			expect(stored.getTime()).toBeLessThanOrEqual(LAST_END);
+			expect(holdsLease(start, stored)).toBe(true);
+			slowest.push(clock.now().getTime());
 		}
 	);
 
-	it('reaches its bound, 10:30 after the start, in the slowest of these', () => {
-		expect(Math.max(...slowest)).toBe(bkk('10:58:29.999').getTime());
-	});
-
-	it('leaves 61 s even when the last write also waits for the lock', () => {
-		const busyTimeout = db.$client.pragma('busy_timeout', { simple: true }) as number;
-		expect(bkk('10:58:30').getTime() + busyTimeout).toBeLessThanOrEqual(bkk('10:58:59').getTime());
+	it('is the deadline and one whole request timeout in the slowest of these', () => {
+		expect(Math.max(...slowest)).toBe(bkk('10:58:00').getTime() - 1 + REQUEST_TIMEOUT_MS);
 	});
 
 	it('keeps TMD at 60 requests in any minute over a job with retries and the next job', async () => {

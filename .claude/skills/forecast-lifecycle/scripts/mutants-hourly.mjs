@@ -7,6 +7,7 @@ const policy = 'src/lib/server/fetch/hourly-policy.ts';
 const job = 'src/lib/server/fetch/hourly-fetch.ts';
 const limiter = 'src/lib/server/fetch/rate-limit.ts';
 const tmd = 'src/lib/server/fetch/tmd.ts';
+const client = 'src/lib/server/db/client.ts';
 
 const everyStart = 'keep every rule at every start';
 const everyAnswer = 'keep every rule for every kind of answer';
@@ -160,6 +161,33 @@ export const hourlyMutants = [
 		check,
 		test: slow,
 		expect: /sends a request 10 min .* after its start|under 61 s before the next slot/
+	},
+	{
+		name: 'hourly: a request times out after 60 s',
+		file: policy,
+		find: 'REQUEST_TIMEOUT_MS = 30 * 1000',
+		replace: 'REQUEST_TIMEOUT_MS = 60 * 1000',
+		check,
+		test: slow,
+		expect: /may end at 10:59:04.999, under 61 s before the next slot/
+	},
+	{
+		name: 'hourly: the client of the entry has a timeout of its own',
+		file: tmd,
+		find: 'return createTmdApi({ token, clock,',
+		replace: 'return createTmdApi({ token, clock, timeoutMs: 60_000,',
+		check,
+		test: slow,
+		expect: /may end at 10:59:04.999, under 61 s before the next slot/
+	},
+	{
+		name: 'hourly: the result waits 60 s for the write lock',
+		file: client,
+		find: 'busy_timeout = 5000',
+		replace: 'busy_timeout = 60000',
+		check,
+		test: slow,
+		expect: /may end at \S+, under 61 s before the next slot/
 	},
 	{
 		name: 'hourly: a request is sent after the deadline',

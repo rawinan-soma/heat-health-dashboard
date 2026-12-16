@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { points } from '../../../reference/index.ts';
 import { openDb } from '../../db/client.ts';
-import { stepAfterProblem } from '../../fetch/hourly-policy.ts';
+import { REQUEST_TIMEOUT_MS, stepAfterProblem } from '../../fetch/hourly-policy.ts';
 import { explore, type Choose } from './explore.ts';
 import {
 	clockTime,
@@ -30,19 +30,22 @@ const ids = points.map((p) => p.dist_code);
 const OK: Answer = { label: 'ok', kind: 'ok' };
 const FAILED: Answer = { label: 'HTTP 500', kind: 'status', status: 500 };
 const REFUSED: Answer = { label: 'HTTP 401', kind: 'status', status: 401 };
-const HANGS: Answer = { label: 'a hang of 30 s', kind: 'timeout', takesMs: 30 * SECOND };
+const HANGS: Answer = { label: 'a hang', kind: 'hang' };
 const KILLED: Answer = { label: 'the job is killed', kind: 'killed' };
-const limited = (retryAfter?: string): Answer => ({
+const limited = (retryAfter?: string, takesMs = 0): Answer => ({
 	label: `HTTP 429 with Retry-After ${retryAfter ?? 'missing'}`,
 	kind: 'status',
 	status: 429,
-	retryAfter
+	retryAfter,
+	takesMs
 });
 
 type Scenario = Omit<Parameters<typeof simulateHourly>[0], 'db' | 'choose'>;
 
 // One database, emptied for each path: opening and migrating one takes longer than most paths.
 const db = openDb(':memory:');
+/** How long a job may wait for the write lock before it stores its result. */
+const lockWait = db.$client.pragma('busy_timeout', { simple: true }) as number;
 const empty = ['point_hour', 'point_fetch', 'hourly_fetch_run', 'sqlite_sequence'].map((table) =>
 	db.$client.prepare(`DELETE FROM ${table}`)
 );
@@ -230,11 +233,15 @@ function checkSlot(slot: number, attempts: Run[]) {
 			since >= 0 && since <= 48 * MINUTE,
 			`${name(run)} starts ${minutes(since)} after its slot`
 		);
-		const end = run.finishedAt && ms(run.finishedAt);
-		assert(
-			end === null || end <= slot + HOUR - 61 * SECOND,
-			`${name(run)} ends at ${end && clockTime(end)}, under 61 s before the next slot`
-		);
+		if (run.finishedAt) {
+			const end = ms(run.finishedAt) + lockWait;
+			assert(
+				end <= slot + HOUR - 61 * SECOND,
+				`${name(run)} may end at ${clockTime(end)}, under 61 s before the next slot`
+			);
+			const took = end - ms(run.startedAt);
+			assert(took < 12 * MINUTE, `${name(run)} may take ${minutes(took)}, past its lease`);
+		}
 		for (const earlier of attempts.slice(0, i)) {
 			assert(earlier.status !== 'ok', `${name(run)} starts though the slot has every Point`);
 			const gap = ms(run.startedAt) - ms(earlier.finishedAt ?? earlier.startedAt);
@@ -361,10 +368,9 @@ describe('the hourly attempts of one job', () => {
 				],
 				answers: ({ job, sentAt }) => {
 					if (job === 'next timer job') return [OK];
-					const left = slot + 58 * MINUTE - sentAt;
-					// The longest wait it may still take, which puts its next request 1 ms before the deadline.
-					const longest = String(Math.ceil(left / SECOND) - 1);
-					return [OK, HANGS, limited(longest)];
+					// The longest wait it may still take: its next request starts 1 ms before the deadline.
+					const left = slot + 58 * MINUTE - 1 - sentAt;
+					return [OK, HANGS, limited(String(Math.floor(left / SECOND)), left % SECOND)];
 				}
 			});
 			const [late, next] = sim.runs;
@@ -375,7 +381,7 @@ describe('the hourly attempts of one job', () => {
 			`hourly, slow from minute 48: ${runs} paths, the slowest ends ${clockTime(slowest)}`
 		);
 		expect(runs).toBeGreaterThan(100);
-		expect(slowest).toBeGreaterThanOrEqual(slot + 58 * MINUTE + 29 * SECOND);
+		expect(slowest).toBe(slot + 58 * MINUTE - 1 + REQUEST_TIMEOUT_MS);
 	}, 120_000);
 });
 

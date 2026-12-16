@@ -6,22 +6,25 @@ import type { Clock } from '../../clock.ts';
 import type { Db } from '../../db/client.ts';
 import { hourlyFetchRun, pointFetch } from '../../db/schema.ts';
 import { jobFailed, runHourlyFetchJob, type HourlyFetchJob } from '../../fetch/hourly-fetch.ts';
-import { createTmdApi } from '../../fetch/tmd.ts';
+import { tmdApiFromEnv } from '../../fetch/tmd.ts';
 import type { Choose } from './explore.ts';
 import { HOUR, MINUTE } from './units.ts';
 
 /**
- * Runs real hourly fetch jobs, each with a TMD client and rate limiter of its own as a process has,
- * on one virtual clock. Only `fetch` is replaced: it hands each request to the explorer, which picks
- * TMD's answer, how long it takes, or the job's death there. A job only ever waits on its clock or
- * on a request, so between two waits it runs alone, as one step.
+ * Runs real hourly fetch jobs, each with the TMD client of the real entry and a rate limiter of its
+ * own as a process has, on one virtual clock. `fetch` is replaced: it hands each request to the
+ * explorer, which picks TMD's answer, how long it takes, or the job's death there. So is
+ * `AbortSignal.timeout`, which here cuts a request off after the client's own timeout on the virtual
+ * clock. A job only ever waits on its clock or on a request, so between two waits it runs alone, as
+ * one step.
  */
 
 /** What TMD does with a request. `takesMs` is 0 unless given. */
 export type Answer = { label: string; takesMs?: number } & (
 	| { kind: 'ok' }
 	| { kind: 'status'; status: number; retryAfter?: string }
-	| { kind: 'timeout' }
+	/** TMD never answers, so only the client's timeout ends the request. */
+	| { kind: 'hang' }
 	/** The job is killed while it waits for this answer. */
 	| { kind: 'killed' }
 );
@@ -38,7 +41,12 @@ export type Request = {
 	sent: Map<number, number>;
 };
 
-export type JobSpec = { name: string; startsAt: number };
+export type JobSpec = {
+	name: string;
+	startsAt: number;
+	/** How late the job wakes from every wait on its clock; 0 unless given. */
+	oversleepsMs?: number;
+};
 
 export type Run = typeof hourlyFetchRun.$inferSelect & { job: string };
 
@@ -75,6 +83,7 @@ export async function simulateHourly(options: {
 	const results: Sim['results'] = new Map();
 	const stored: Sim['stored'] = [];
 	const owner = new Map<number, string>();
+	const timeouts = new WeakMap<AbortSignal, { ms: number; controller: AbortController }>();
 
 	const readRuns = () => db.select().from(hourlyFetchRun).orderBy(asc(hourlyFetchRun.id)).all();
 	// Plain statements, prepared once: these run after every step of every path.
@@ -99,7 +108,11 @@ export async function simulateHourly(options: {
 		const job = new Headers(init?.headers).get('authorization')!.replace('Bearer ', '');
 		const asks = url.pathname.endsWith('/at')
 			? {
-					pointId: points.find((p) => String(p.lat) === url.searchParams.get('lat'))!.dist_code,
+					pointId: points.find(
+						(p) =>
+							String(p.lat) === url.searchParams.get('lat') &&
+							String(p.lon) === url.searchParams.get('lon')
+					)!.dist_code,
 					date: url.searchParams.get('date')!,
 					hours: Number(url.searchParams.get('duration'))
 				}
@@ -117,9 +130,15 @@ export async function simulateHourly(options: {
 			running--;
 			return new Promise<never>(() => {});
 		}
-		if (answer.takesMs) await block(job, answer.takesMs, `${job} gets its answer`);
+		const timeout = timeouts.get(init!.signal!)!;
+		const takesMs = answer.kind === 'hang' ? Infinity : (answer.takesMs ?? 0);
+		const waitsMs = Math.min(takesMs, timeout.ms);
+		if (waitsMs > 0) await block(job, waitsMs, `${job} gets its answer`);
 		request.endedAt = time;
-		if (answer.kind === 'timeout') throw new DOMException('timed out', 'TimeoutError');
+		if (takesMs >= timeout.ms) {
+			timeout.controller.abort(new DOMException('timed out', 'TimeoutError'));
+			throw init!.signal!.reason;
+		}
 		if (answer.kind === 'status') {
 			const headers: HeadersInit =
 				answer.retryAfter === undefined ? {} : { 'retry-after': answer.retryAfter };
@@ -143,12 +162,12 @@ export async function simulateHourly(options: {
 		return Response.json({ WeatherForecasts: [{ location: {}, forecasts }] });
 	};
 
-	const startJob = (name: string) => {
+	const startJob = ({ name, oversleepsMs = 0 }: JobSpec) => {
 		const clock: Clock = {
 			now: () => new Date(time),
-			sleep: (ms) => block(name, ms, `${name} wakes after ${ms} ms`)
+			sleep: (ms) => block(name, ms + oversleepsMs, `${name} wakes after ${ms + oversleepsMs} ms`)
 		};
-		const tmd = createTmdApi({ token: name, baseUrl: 'http://tmd.invalid', clock });
+		const tmd = tmdApiFromEnv(clock, { TMD_NWP_TOKEN: name, TMD_BASE_URL: 'http://tmd.invalid' });
 		running++;
 		runHourlyFetchJob({ db, tmd, clock, slot: hourlySlotAt(clock.now()) })
 			.then((job) => results.set(name, { ...job, failed: jobFailed(job) }))
@@ -156,17 +175,22 @@ export async function simulateHourly(options: {
 			.finally(() => running--);
 	};
 
-	for (const { name, startsAt } of jobs) {
+	for (const job of jobs) {
 		waiters.push({
-			job: name,
-			wakeAt: startsAt,
-			what: `${name} starts`,
-			resume: () => startJob(name)
+			job: job.name,
+			wakeAt: job.startsAt,
+			what: `${job.name} starts`,
+			resume: () => startJob(job)
 		});
 	}
 	const notStarted = new Set(jobs.map((job) => job.name));
 
 	vi.stubGlobal('fetch', answerRequest);
+	const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+		const controller = new AbortController();
+		timeouts.set(controller.signal, { ms, controller });
+		return controller.signal;
+	});
 	try {
 		while (waiters.length > 0) {
 			const wakeAt = Math.min(...waiters.map((w) => w.wakeAt));
@@ -187,6 +211,7 @@ export async function simulateHourly(options: {
 		}
 	} finally {
 		vi.unstubAllGlobals();
+		timeoutSpy.mockRestore();
 	}
 	return {
 		requests,

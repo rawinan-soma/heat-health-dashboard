@@ -121,7 +121,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Coverage record
 
-Last confirmed against the code at commit `894b57370251b747d92c1651eb5bee7424050ddf` (#62: one Point per Province and counts of current Points only, all 55 mutants killed). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+Last confirmed against the code at commit `0d0b6f8e566b2f4774b7ff905839fc138ebb03ae` (#62: one Point per Province, and current Points alone count, choose and date a set, all 59 mutants killed in one run). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
 
 | Code                                          | Functions                                                                                                                                                                                                                                                   | Checks                                   |
 | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |

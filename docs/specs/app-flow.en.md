@@ -4,10 +4,10 @@
 |---|---|
 | **Document owner** | Unknown (OQ-05) |
 | **Platform** | Web: one public page, server-rendered (TRD §6) |
-| **Version** | 0.2 |
-| **Date** | 2026-12-14 |
+| **Version** | 0.3 |
+| **Date** | 2026-12-17 |
 | **Status** | Draft |
-| **Derived from** | [PRD](prd.en.md) v0.2, [SRS](srs.en.md) v0.3, [TRD](trd.en.md) v0.2 and [Backend Schema](backend-schema.en.md) v0.2, all Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Also issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype is not a decision beyond what #7 records. |
+| **Derived from** | [PRD](prd.en.md) v0.3, [SRS](srs.en.md) v0.4, [TRD](trd.en.md) v0.3 and [Backend Schema](backend-schema.en.md) v0.4, all Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Also issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype is not a decision beyond what #7 records. |
 
 > **This document owns screens, routes, user flows, state transitions and menus by role.** UI rules that are requirements, and copy that carries a decision, live in SRS §3.1. Every flow cites the US-nn and FR-nn it comes from.
 
@@ -49,7 +49,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-01 flow](diagrams/flow-check-map.png)
 
-*Source: [`diagrams/flow-check-map.drawio`](diagrams/flow-check-map.drawio). Main path, plus branches for no current set (FR-22), a partial set (FR-12), a Province with no data (FR-14) and pin and unpin (FR-14). The diagram is from before #65: read "current set" in it as the live Points (FR-12).*
+*Source: [`diagrams/flow-check-map.drawio`](diagrams/flow-check-map.drawio). Main path, plus branches for no current set (FR-22), a partial set (FR-12), a Province with no data (FR-14) and pin and unpin (FR-14). The diagram is from before #65: read "current set" in it as the unexpired Points (FR-12).*
 
 ### FL-02: Read the national picture
 
@@ -62,7 +62,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-02 flow](diagrams/flow-read-national.png)
 
-*Source: [`diagrams/flow-read-national.drawio`](diagrams/flow-read-national.drawio). Main path, plus branches for no current set (FR-15, FR-22), a forecast day missing from the current set (FR-16, OQ-25) and a trend day without history (FR-17). The diagram is from before #65: read "current set" in it as the live Points (FR-12).*
+*Source: [`diagrams/flow-read-national.drawio`](diagrams/flow-read-national.drawio). Main path, plus branches for no current set (FR-15, FR-22), a forecast day missing from the current set (FR-16, OQ-25) and a trend day without history (FR-17). The diagram is from before #65: read "current set" in it as the unexpired Points (FR-12).*
 
 ### FL-03: Find the most dangerous Provinces and locate them
 
@@ -154,7 +154,7 @@ The display category of a Province on the map (one of the four Risk Levels, "ป
 
 *Source: [`diagrams/state-forecast-set.drawio`](diagrams/state-forecast-set.drawio). From which time the 24 hours are measured: OQ-31.*
 
-Since #65 the page has no forecast set. Each Point is live until 24 hours after its last successful fetch and expired after that (FR-12), so the diagram describes the WeatherAPI job only, until #68 removes it.
+Since #65 the page has no forecast set. Each Point keeps its forecast until 24 hours after its last successful fetch and is expired after that (FR-12), so the diagram describes the WeatherAPI job only, until #68 removes it.
 
 ### 5.3 Fetch run record
 

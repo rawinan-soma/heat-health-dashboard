@@ -4,10 +4,10 @@
 |---|---|
 | **เจ้าของเอกสาร** | ไม่ทราบ (OQ-05) |
 | **แพลตฟอร์ม** | เว็บ: หน้าสาธารณะหนึ่งหน้า render บน server (TRD §6) |
-| **เวอร์ชัน** | 0.2 |
-| **วันที่** | 2026-12-14 |
+| **เวอร์ชัน** | 0.3 |
+| **วันที่** | 2026-12-17 |
 | **สถานะ** | Draft |
-| **มาจาก** | [PRD](prd.th.md) v0.2, [SRS](srs.th.md) v0.3, [TRD](trd.th.md) v0.2 และ [Backend Schema](backend-schema.th.md) v0.2 ทั้งหมดเป็น Draft; คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft ค่าสถานะด้านล่างนำมาจาก FR และตรวจเทียบกับ Backend Schema §6 แล้ว (ดู §5) นอกจากนี้ยังมาจาก issue #7 (การตัดสินใจเรื่องการจัดวาง), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md` และ prototype `prototypes/dashboard-layout/index.html` แบบ A ซึ่ง #7 เลือกเป็นการจัดวาง prototype ไม่ใช่การตัดสินใจเกินกว่าที่ #7 บันทึกไว้ |
+| **มาจาก** | [PRD](prd.th.md) v0.3, [SRS](srs.th.md) v0.4, [TRD](trd.th.md) v0.3 และ [Backend Schema](backend-schema.th.md) v0.4 ทั้งหมดเป็น Draft; คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft ค่าสถานะด้านล่างนำมาจาก FR และตรวจเทียบกับ Backend Schema §6 แล้ว (ดู §5) นอกจากนี้ยังมาจาก issue #7 (การตัดสินใจเรื่องการจัดวาง), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md` และ prototype `prototypes/dashboard-layout/index.html` แบบ A ซึ่ง #7 เลือกเป็นการจัดวาง prototype ไม่ใช่การตัดสินใจเกินกว่าที่ #7 บันทึกไว้ |
 
 > **เอกสารนี้เป็นเจ้าของหน้าจอ, route, user flow, การเปลี่ยนสถานะ และเมนูตามบทบาท** กฎ UI ที่เป็นความต้องการ และข้อความที่มีการตัดสินใจอยู่ในนั้น อยู่ใน SRS §3.1 ทุก flow อ้าง US-nn และ FR-nn ที่เป็นที่มา
 

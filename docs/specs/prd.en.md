@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Document owner** | Unknown (OQ-05). Repository owner: `rawinan-soma` |
-| **Version** | 0.2 |
-| **Date** | 2026-12-14 |
+| **Version** | 0.3 |
+| **Date** | 2026-12-17 |
 | **Status** | Draft |
-| **Documents derived from this one** | [SRS](srs.en.md) v0.3 (Draft) |
+| **Documents derived from this one** | [SRS](srs.en.md) v0.4 (Draft) |
 
 > **This document answers "what are we building, for whom, why, and how far does the scope go".** Testable requirements (FR, NFR), constraints, assumptions, risks and open questions live in the SRS and are not restated here.
 

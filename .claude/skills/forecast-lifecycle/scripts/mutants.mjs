@@ -363,6 +363,15 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
+		name: 'a khet that is no longer a Point fills in for a Bangkok day that does not count',
+		file: dashboard,
+		find: 'pointDays.get(point.dist_code) ?? null',
+		replace:
+			"pointDays.get(point.dist_code) ?? (point.prov_code === '10' ? pointDays.get('1017') : undefined) ?? null",
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
+	},
+	{
 		name: 'the set counts rows of khet that are no longer Points',
 		file: runFetch,
 		find: 'inArray(forecastHour.pointId, currentPointIds)',

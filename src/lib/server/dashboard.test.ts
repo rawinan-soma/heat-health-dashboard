@@ -324,6 +324,63 @@ describe('loadDashboard', () => {
 			expect(healthOf(dashboard, evening).httpStatus).toBe(200);
 		});
 
+		it('shows the earlier set by its own complete days, not those of the later slot', () => {
+			const db = openDb(tempDbPath());
+			const days = [today, '2026-12-14'];
+			seed(
+				db,
+				days.flatMap((day) => [
+					...hoursOf(PHITSANULOK, day, MIDDAY, 34, 70),
+					...hoursOf(CHIANG_MAI, day, MIDDAY.slice(0, -1), 34, 70)
+				]),
+				{ slot: morning, fetchedAt: morningFetch, exactHours: true }
+			);
+			seed(
+				db,
+				days.flatMap((day) => hoursOf(OLD_KHET, day, MIDDAY, 37, 79)),
+				{ exactHours: true }
+			);
+			const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+			expect(dashboard.fetchedAt).toEqual(morningFetch);
+			expect(dashboard.fetchFailedBanner).toBe(false);
+			expect(dashboard.missingProvinces).toBe(76);
+			expect(province(dashboard, '50')?.reading).toBeNull();
+			const phitsanulokOnly = { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 };
+			expect([dashboard.national, ...dashboard.forecast]).toEqual([
+				{ date: today, reading: phitsanulokOnly },
+				{ date: '2026-12-14', reading: phitsanulokOnly },
+				{ date: '2026-12-15', reading: null }
+			]);
+		});
+
+		it('has no data for Bangkok while its Point lacks an hour, though the khet has complete days', () => {
+			const db = openDb(tempDbPath());
+			const days = [today, '2026-12-14'];
+			const bangkok = (day: string) => [
+				...hoursOf(PHRA_NAKHON, day, MIDDAY.slice(1), 34, 70),
+				...hoursOf(OLD_KHET, day, MIDDAY, 37, 79)
+			];
+			seed(db, days.flatMap(bangkok), { exactHours: true });
+			const yesterday = '2026-12-12';
+			const othersLacking = provinceCodes.filter((code) => code !== '10').slice(0, 10);
+			seedHistory(
+				db,
+				[
+					...points
+						.filter((p) => p.prov_code !== '10' && !othersLacking.includes(p.prov_code))
+						.flatMap((p) => hoursOf(p.dist_code, yesterday, MIDDAY, 34, 70)),
+					...bangkok(yesterday)
+				],
+				{ exactHours: true }
+			);
+			const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+			expect(province(dashboard, '10')?.reading).toBeNull();
+			expect(dashboard.missingProvinces).toBe(77);
+			expect(dashboard.national.reading).toBeNull();
+			expect(dashboard.forecast[0].reading).toBeNull();
+			expect(dashboard.trend.at(-1)).toEqual({ date: yesterday, reading: null });
+		});
+
 		it('warns that fetching failed when no other set is left', () => {
 			const db = openDb(tempDbPath());
 			seed(db, [oldKhet]);

@@ -1,4 +1,4 @@
-import { count, countDistinct, eq, gte, inArray, not } from 'drizzle-orm';
+import { and, count, countDistinct, eq, gte, inArray, not } from 'drizzle-orm';
 import { points, type Point } from '../../reference/index.ts';
 import { addDays, dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
@@ -126,6 +126,9 @@ export function pacedAsk(clock: Clock, deadline = Infinity) {
 /** A complete history day: every hour of one Asia/Bangkok calendar day, which has no DST. */
 export const HOURS_PER_DAY = 24;
 
+/** What a count of stored Points goes by: a database may hold rows of Points no longer fetched. */
+const currentPointIds = points.map((point) => point.dist_code);
+
 type PointHours = { point: Point; hours: WeatherHour[] };
 
 /**
@@ -232,7 +235,9 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | Refuse
 			const [{ setPoints }] = tx
 				.select({ setPoints: countDistinct(forecastHour.pointId) })
 				.from(forecastHour)
-				.where(eq(forecastHour.scheduledSlot, slot))
+				.where(
+					and(eq(forecastHour.scheduledSlot, slot), inArray(forecastHour.pointId, currentPointIds))
+				)
 				.all();
 			// The status describes the Forecast Set, so only a quota stop in the forecasts makes it failed.
 			const status = attemptStatus({
@@ -295,13 +300,13 @@ export function hoursOf(hours: WeatherHour[], date: string): WeatherHour[] {
 	return [...byEpoch.values()];
 }
 
-/** The Points whose `date` holds every hour in `history_hour`. History is never asked for them again. */
+/** The current Points whose `date` holds every hour in `history_hour`. History is never asked for them again. */
 export function pointsWithCompleteHistory(db: Db, date: string): Set<string> {
 	return new Set(
 		db
 			.select({ pointId: historyHour.pointId })
 			.from(historyHour)
-			.where(eq(historyHour.dateBkk, date))
+			.where(and(eq(historyHour.dateBkk, date), inArray(historyHour.pointId, currentPointIds)))
 			.groupBy(historyHour.pointId)
 			.having(gte(count(), HOURS_PER_DAY))
 			.all()

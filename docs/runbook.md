@@ -1,10 +1,10 @@
 # Operator runbook
 
-This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, the Dashboard Image job that follows each fetch job, deploys and upgrades, the nightly backup, restoring a backup, the release checklist and the weekly check. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
+This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, the Dashboard Image job that follows each fetch job, deploys and upgrades, the nightly backup, restoring a backup, the release checklist, the weekly check, and [the switch from WeatherAPI to TMD](#8-switch-from-weatherapi-to-tmd) with the way back. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
 
-The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The WeatherAPI key, the TMD token, the tunnel token and the alert email never go into the repository, CI or a log.
+The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The TMD token, the tunnel token and the alert email never go into the repository, CI or a log.
 
-> ⚠️ **Not run on the real server yet.** The Compose project, the fetch job, the backup and the restore have run only on the developer's machine, against a fake WeatherAPI (the verify skill, `.claude/skills/verify/features/deploy.md`). The first install below is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
+> ⚠️ **Not run on the real server yet.** The Compose project, the fetch job, the backup and the restore have run only on the developer's machine, against a fake weather API. The first install below is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
 
 ## Names used here
 
@@ -65,14 +65,13 @@ chmod 600 .env
 
 Fill in `.env`:
 
-- `WEATHERAPI_KEY`: the WeatherAPI.com key. Type it into the file on the server only. Never paste it in a chat, an issue, a commit or a command line that the shell history keeps.
-- `TMD_NWP_TOKEN`: the access token of the TMD Weather Forecast API, created on `data.tmd.go.th/nwpapi`, which shows it only once. Type it the same way. Only [the TMD smoke test](#the-tmd-smoke-test) and [the TMD fetch](#fetching-tmd-by-hand) read it: the scheduled fetch job still reads WeatherAPI, so you may leave it empty.
-- `FORECAST_DAYS`: leave `2`. The Free plan allows 2 days after today.
+- `TMD_NWP_TOKEN`: the access token of the TMD Weather Forecast API, created on `data.tmd.go.th/nwpapi`, which shows it only once. Type it into the file on the server only. Never paste it in a chat, an issue, a commit or a command line that the shell history keeps. Only the `fetch` service gets it; `web` does not. [Changing the TMD token](#changing-the-tmd-token) says how to replace it.
+- `FORECAST_DAYS`: leave `2`. The page shows at most 2 days after today.
 - `CLOUDFLARE_TUNNEL_TOKEN`: the token from 1.5.
 - `SITE_URL`: the dashboard's public address, `https://heat.example.org`, with no trailing slash. The Dashboard Image prints it. While it is empty, no Dashboard Image is made.
 - `DATABASE_PATH` is for development only. `compose.yaml` ignores it.
 
-`.env` holds the key and the tokens, so it stays mode 600. Check with `stat -c '%a %U' .env`, which must print `600 root`.
+`.env` holds both tokens, so it stays mode 600. Check with `stat -c '%a %U' .env`, which must print `600 root`.
 
 Never paste the output of `docker compose config`: it prints the values from `.env`. To check the files, run `docker compose config --quiet`, which prints nothing when they are valid.
 
@@ -96,19 +95,19 @@ The dashboard gets its own tunnel, separate from as-dashboard's, on a subdomain 
 **LXC.**
 
 ```sh
-docker compose pull
+docker compose --profile jobs pull
 docker compose up -d
 docker compose ps -a
 ```
 
-`ps -a` must show `web` healthy and `cloudflared` healthy. `fetch`, `backup` and `dashboard-image` are not listed: they run only on demand. `docker compose pull` pulls the job image too, so the first Dashboard Image does not wait for a download. Then check:
+`ps -a` must show `web` healthy and `cloudflared` healthy. `fetch`, `backup` and `dashboard-image` are not listed: they run only on demand. `--profile jobs` pulls the job image too, which a plain `docker compose pull` leaves out. Without it, the first Dashboard Image job downloads the image and can reach its 5-minute limit. Then check:
 
 - `https://heat.example.org/` shows the page. Before the first fetch it shows the no-data banner, which is right.
 - `https://heat.example.org/health` answers 503 with `"problems":["no-forecast","missing-provinces"]` until the first fetch.
 
 ### 1.7 Install the timers and the units
 
-**LXC.** Install the two timers, the fetch at 06:00 and 18:00 Asia/Bangkok and the backup at 02:00 Asia/Bangkok, and the Dashboard Image unit, which the end of each fetch job starts.
+**LXC.** Install the two timers, the fetch every hour on the hour and the backup at 02:00 Asia/Bangkok, and the Dashboard Image unit, which the end of each fetch job starts.
 
 ```sh
 cp ops/systemd/heat-health-*.service ops/systemd/heat-health-*.timer /etc/systemd/system/
@@ -118,29 +117,27 @@ systemctl list-timers 'heat-health-*'
 systemctl show -p OnSuccess -p OnFailure heat-health-fetch.service
 ```
 
-`list-timers` must show the next fetch at 06:00 or 18:00 and the next backup at 02:00, in Thai time. `systemd-analyze calendar '*-*-* 06,18:00:00 Asia/Bangkok'` prints the next fetch times too. `systemctl show` must print `OnSuccess=heat-health-dashboard-image.service` and `OnFailure=heat-health-dashboard-image.service`. Do not enable `heat-health-dashboard-image.service`: it has no timer and no `[Install]` section, and the fetch unit starts it.
+`list-timers` must show the next fetch at the next full hour and the next backup at 02:00, in Thai time. `systemd-analyze calendar '*-*-* *:00:00 Asia/Bangkok'` prints the next fetch time too. `systemctl show` must print `OnSuccess=heat-health-dashboard-image.service` and `OnFailure=heat-health-dashboard-image.service`. Do not enable `heat-health-dashboard-image.service`: it has no timer and no `[Install]` section, and the fetch unit starts it.
 
-### 1.8 Run the smoke fetch and the first fetch
+### 1.8 Run the smoke test and the first fetch
 
-**LXC.** The smoke fetch asks WeatherAPI for one Point, forecast and yesterday's history, with the key in `.env`. It writes nothing:
+**LXC.** Do both before you leave the timer to work alone:
 
-```sh
-docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke.ts
-```
+1. Run [the TMD smoke test](#the-tmd-smoke-test). It must end with `smoke: ok`. Any other ending means that the token or the network is wrong. Fix it before you go on.
+2. Wait for the timer at the next full hour, or [run a fetch by hand](#running-a-fetch-by-hand) up to minute 48 of this one.
+3. Check that `/health` answers 200, and that the Dashboard Image followed the fetch, as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says.
 
-It prints one line for the forecast, one for the history and `smoke: ok`, and exits 0. Any other answer (`smoke: FAILED` with an HTTP error, or `WEATHERAPI_KEY is not set`) means the key or the plan is wrong. Fix it before you go on.
-
-The first real fetch comes from the timer at the next 06:00 or 18:00. A fetch started by hand outside the hour after a slot makes no attempt (see [section 3](#3-the-fetch-job)), so wait for the timer. Then check that `/health` answers 200, and that the Dashboard Image followed the fetch, as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says.
+Today shows no data, and `/health` answers 503, when TMD's forecast starts after 10:00 today: a day needs every hour from 10:00 to 18:00. The next day fills by itself.
 
 #### The TMD smoke test
 
-**LXC.** With `TMD_NWP_TOKEN` in `.env`, this asks the real TMD for the hours it has and for one Point's forecast. It writes nothing and does not change where the page's data comes from:
+**LXC.** This asks the real TMD for the hours it has and for one Point's forecast, with the token in `.env`. It writes nothing:
 
 ```sh
 docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke-tmd.ts
 ```
 
-On a developer machine, `pnpm smoke:tmd` with `TMD_NWP_TOKEN` in the shell does the same; never run it in CI. It sends three requests at most. TMD allows 60 a minute for the whole account. It prints:
+On a developer machine, `pnpm smoke:tmd` with `TMD_NWP_TOKEN` in the shell does the same; never run it in CI. It sends three requests at most. TMD allows 60 a minute for the whole account, and a fetch job uses almost all of them, so do not run the smoke test while one runs. It prints:
 
 - the first and last hour TMD has;
 - how many hours each request got. Today can have fewer than 24, because TMD's forecast starts part-way through the day;
@@ -152,31 +149,11 @@ Otherwise it exits 1 and says why, and never prints the token:
 | The output                                                         | What to do                                                                          |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | `TMD_NWP_TOKEN is not set`                                         | Put the token in `.env`.                                                            |
-| `HTTP 401: the token is wrong or expired`                          | Create a new token on the TMD site and replace the old one.                         |
+| `HTTP 401: the token is wrong or expired`                          | [Change the token](#changing-the-tmd-token).                                        |
 | `HTTP 429: over the rate limit`                                    | Something else used the account's 60 requests. Wait a minute and run it again.      |
 | `request timed out`, `request failed` or another HTTP status       | The network or TMD has a problem. Run it again later.                               |
 | `malformed response`                                               | TMD changed its answer. The client (`src/lib/server/fetch/tmd.ts`) needs a change.  |
 | `TMD has nothing for today or the next two days`, `TMD sent no hours` | TMD has not published a current forecast. Run it again later.                    |
-
-#### Fetching TMD by hand
-
-**LXC.** This fetches TMD's forecast for all 77 Points, from today to two days ahead, into tables of its own. No timer runs it yet, the page does not show its data, and it changes none of the WeatherAPI data:
-
-```sh
-docker compose run --rm --no-deps fetch node src/lib/server/fetch/fetch-tmd.ts
-```
-
-On a developer machine, `pnpm fetch:tmd` does the same with `TMD_NWP_TOKEN` and `DATABASE_PATH` in the shell. A healthy fetch takes about 2.5 minutes, because TMD allows 60 requests a minute. Do not run the TMD smoke test or a second copy with another database meanwhile: together they can pass that limit.
-
-The job belongs to the slot of the current hour. It makes at most three attempts in it, each five minutes after the last one ended, and asks again only for the Points the slot lacks. It starts none after minute 48, so it always ends before the next hour. Each attempt starts with another Point, so when TMD is too slow for all 77, the ones left over change from hour to hour. Each attempt logs `fetch: run <id> attempt <n> <ok|partial|failed>, <points> of 77 points, <points> fetched`, and each failed Point logs one line with the reason. No line holds the token.
-
-| The output                                                    | What to do                                                                                    |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `HTTP 401: the token is wrong or expired`, exit code 1        | The job stops and keeps what it had. Replace the token, then run it again after five minutes. |
-| `no attempt for the slot ...: it has every point`             | Nothing to do until the next hour.                                                            |
-| `no attempt for the slot ...: attempt <n> has just finished`  | Run it again at the time the line gives, in UTC.                                              |
-| `no attempt for the slot ...: attempt <n>, ... has not finished` | Another job is fetching. If it was killed, the slot is free 12 minutes after its start.    |
-| `no attempt for the slot ...: it had 3 attempts`, or `too late for an attempt to end before the next slot` | Run it in the next hour.                                        |
 
 ### 1.9 Schedule the nightly snapshot
 
@@ -194,8 +171,8 @@ In UptimeRobot (free plan), add a monitor:
 On a 503, read `problems` in the body, then the fetch job's log ([section 3](#3-the-fetch-job)):
 
 - **`no-forecast` or `stale`.** The fetch job has not delivered. The log says why.
-- **`missing-provinces` alone, and the slot's last `fetch: run` line says `partial` or `failed`.** Requests failed. The `fetch: point` lines give the reasons. Within the hour after the slot you can [run a fetch by hand](#running-a-fetch-by-hand); after it, the next slot fills the page.
-- **`missing-provinces` alone, and that line says `ok`.** Every request succeeded, but WeatherAPI sent days that lack hours, and the log does not name them. A fetch by hand does not help, because it does not ask again for a Point the slot already has. Wait for the next slot. If that one is short too, run the smoke fetch ([section 1.8](#18-run-the-smoke-fetch-and-the-first-fetch)): it prints how many hours WeatherAPI sends for one Point, 72 for a full forecast of 3 days.
+- **`missing-provinces` alone, and the last `fetch: run` line says `partial` or `failed`.** Requests failed. The `fetch: point` lines give the reasons. The job tries again by itself, and so does the next hour's.
+- **`missing-provinces` alone, and that line says `ok`.** Every request succeeded, but today lacks an hour from 10:00 to 18:00, as on the first day when TMD's forecast starts after 10:00. A fetch by hand does not help. Run [the smoke test](#the-tmd-smoke-test) once the job has ended: it prints the first and last hour TMD has.
 
 ## 2. Before the first release
 
@@ -203,65 +180,76 @@ Run [the release checklist](#6-release-checklist) and [a restore test](#5-restor
 
 ## 3. The fetch job
 
-`heat-health-fetch.timer` starts `heat-health-fetch.service` at 06:00 and 18:00 Asia/Bangkok. The service runs `docker compose run --rm -T fetch`: one fetch job in a new container from the image in `compose.yaml`, which exits when the job ends. Its output goes to the journal:
+`heat-health-fetch.timer` starts `heat-health-fetch.service` every hour on the hour, Asia/Bangkok. The service runs `docker compose run --rm -T fetch`: one fetch job in a new container from the image in `compose.yaml`, which exits when the job ends. Its output goes to the journal:
 
 ```sh
 journalctl -u heat-health-fetch.service --since today
 systemctl status heat-health-fetch.service
 ```
 
-A job works out its Scheduled Slot, the latest 06:00 or 18:00, and makes attempts for it:
+A job belongs to the Scheduled Slot of the hour in which it starts, and makes attempts for it:
 
-- Each attempt asks WeatherAPI for every Point the slot's Forecast Set still lacks, and logs one line when it ends: `fetch: run <id> attempt <n> <ok|partial|failed>, <points> points, history of <points> points`. Lines starting `fetch: point` or `fetch: history point` name a Point that failed and why. No line holds the key or a request URL.
-- While the set is incomplete, the job waits 15 minutes and tries again, up to four attempts in all, all starting within the hour after the slot. A job can therefore run for up to about an hour. systemd does not start a second timer job while one runs.
-- An attempt stops asking after 10 minutes, and a WeatherAPI request that has not answered in 30 seconds counts as failed (ADR 0002).
-- The job exits 0 when the set ends ok or partial. It exits 1 only when it ran the slot's last attempt and that attempt failed; `systemctl status` then shows the unit failed.
+- Each attempt asks TMD for today and the next two days of every Point the slot still lacks, and logs one line when it ends: `fetch: run <id> attempt <n> <ok|partial|failed>, <points> of 77 points, <points> fetched`. A line that starts `fetch: point` names a Point that failed and why. No line holds the token.
+- A healthy attempt takes about 2.5 minutes, because TMD allows 60 requests a minute.
+- While the slot lacks a Point, the job waits 5 minutes and tries again, up to three attempts in all. No attempt starts after minute 48, so a job always ends by minute 58:35, before the next hour.
+- A Point that failed keeps its last values on the page until they are 24 hours old. Each attempt starts with another Point, so when TMD is too slow for all 77, the ones left over change from hour to hour.
+
+### Exit codes of a fetch job
+
+This is the one place that lists them. `systemctl status` shows the unit failed after any code but 0.
+
+| Code | When                                                                                                                        |
+| ---- | --------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The slot has at least one Point when the job ends, even if others failed.                                                    |
+| 0    | The slot turned the job away, and the job had made no attempt, or another job has made a later one.                          |
+| 1    | TMD refused the token (`HTTP 401`), even if some Points were stored.                                                         |
+| 1    | The slot has no Point after its last attempt, and this job ran that attempt.                                                 |
+| 1    | The job's own attempt got no Point, its retry came too late (after minute 48), and no other job has made a later attempt.    |
+| 1    | The job stopped with an error, such as `TMD_NWP_TOKEN is not set`.                                                           |
 
 ### Running a fetch by hand
 
-**LXC.** You can start a fetch while the timer's job runs, or at any other time:
+**LXC.** To fetch what this hour's slot still lacks, start the unit. The Dashboard Image job then follows by itself:
 
 ```sh
-docker compose run --rm fetch
+systemctl start heat-health-fetch.service
+journalctl -u heat-health-fetch.service -n 20
 ```
 
-Both jobs share one rule, kept in the database, so they never make a fifth attempt or ask WeatherAPI for the same Points at once (ADR 0002). A manual run either makes the slot's next attempt or is turned away. Turned away, it calls nothing, logs exactly one line and exits 0, even when the slot's set is incomplete. The line is one of these three, with the slot and the time in UTC (06:00 Asia/Bangkok is `23:00:00.000Z` the day before, 18:00 is `11:00:00.000Z`):
+`systemctl start` returns when the job ends. If the timer's job is running, the command waits for that one and starts no second job.
 
-| When                                              | The line                                                                                                         |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Another attempt of the slot is running            | `fetch: no attempt for the slot <slot> at <now>: attempt <n>, started at <time>, has not finished`                 |
-| The slot already had four attempts                | `fetch: no attempt left for the slot <slot> at <now>: it had 4 attempts`                                         |
-| It is more than an hour after the slot            | `fetch: no attempt left for the slot <slot> at <now>: outside the hour after the slot`                           |
+`docker compose run --rm fetch` also works and shows the log in your terminal, but no image follows. Make it afterwards with `systemctl start heat-health-dashboard-image.service` ([Making the image by hand](#making-the-image-by-hand)).
 
-For example, the timer starts the 18:00 job and its first attempt at 18:00:01. A manual run at 18:10, while that attempt still runs, prints `fetch: no attempt for the slot 2026-12-13T11:00:00.000Z at 2026-12-13T11:10:00.000Z: attempt 1, started at 2026-12-13T11:00:01.000Z, has not finished` and exits 0.
+Every job shares one rule, kept in the database, so two jobs never make a fourth attempt or ask TMD for the same Points at once (ADR 0002). The slot turns a job away with one line, `fetch: no attempt for the slot <slot> at <now>: <reason>`, and the job asks TMD for nothing. The times in the line are in UTC, 7 hours behind Thai time:
+
+| The reason                                                         | What to do                                                                              |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `it has every point`                                               | Nothing until the next hour.                                                            |
+| `attempt <n> has just finished, the next may start at <time>`      | Run it again at that time.                                                              |
+| `attempt <n>, started at <time>, has not finished`                 | Another job is fetching. If it was killed, the slot is free 12 minutes after that time. |
+| `it had 3 attempts`                                                | Wait for the next hour.                                                                 |
+| `too late for an attempt to end before the next slot`              | Wait for the next hour.                                                                 |
 
 What this means in practice:
 
-- A manual run is useful only within the hour after 06:00 or 18:00, for example to fill a partial set after WeatherAPI recovers. Outside that hour it does nothing; the next slot fills the page.
-- A manual attempt counts toward the slot's four. If the timer's job is waiting between attempts and a manual run makes one, the timer's job finds fewer attempts left, or a complete set, and ends early.
-- An attempt holds the slot for at most 15 minutes from its start. If a job is killed mid-attempt, its attempt stays without a status. The slot is free again 15 minutes after that attempt started, and the killed attempt still counts toward the four.
-- The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 90 minutes, which a healthy job never reaches (it ends by about 72 minutes after the slot). On that timeout, or on `systemctl stop heat-health-fetch.service`, systemd kills the `docker compose` client, which alone would leave the container running; the unit's `ExecStopPost` then removes the container with `docker rm -f`. A manual run's container is not touched. To stop a manual run, press Ctrl-C and check `docker compose ps -a`; remove a `fetch` container it still lists as running with `docker rm -f <name>`.
-- A manual fetch does not start the Dashboard Image job; only the fetch unit does. When a manual run that made an attempt ends, make the image by hand with `systemctl start heat-health-dashboard-image.service` ([Making the image by hand](#making-the-image-by-hand)), then check it as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says. Without that step the button shows `ภาพยังไม่พร้อม` until the fetch job of the next slot ends.
+- Attempts by hand count toward the slot's three.
+- After a reboot, or when you start the timer again, systemd starts one job at once if a slot was missed. After minute 48 that job is turned away as too late.
+- The timer's job runs in a container named `heat-health-fetch-timer`. systemd stops it after 58 minutes and 45 seconds, which a job does not reach unless Docker hangs. On that timeout, or on `systemctl stop heat-health-fetch.service`, the unit removes the container. The attempt it was making stays without a status, holds the slot for 12 minutes from its start, and counts toward the three.
+- To stop a job that you started with `docker compose run`, press Ctrl-C and check `docker compose ps -a`. Remove a `fetch` container it still lists as running with `docker rm -f <name>`.
 
-### Filling the past days of the trend
+### Changing the TMD token
 
-A fetch job asks only for yesterday's history, so after a first install the trend gains one day per day. A day on which every fetch failed stays empty too. The backfill asks WeatherAPI for each of the five days before today, for every Point whose day is not complete in the database.
+Change the token before it expires, or when the log says `HTTP 401: the token is wrong or expired`. The old one may stop working as soon as you create another, so do all the steps in one go, just after a fetch job has ended.
 
-**LXC.** Run it more than an hour after a slot, so that it does not share the 10 requests a second with the fetch job:
-
-```sh
-docker compose run --rm fetch node src/lib/server/fetch/backfill-history.ts
-systemctl start heat-health-dashboard-image.service
-```
-
-- It logs `backfill: <date>: 77 of 77 points complete` for each day, newest first, and exits 0. It exits 1 when a Point of any day is still incomplete.
-- It sends at most 385 requests (five days of 77 Points), plus repeats after HTTP 429. Each Point is saved as it arrives, so run it again after a failure: it asks only for what is missing.
-- The page shows the new days on its next load. Nothing needs a restart. The second command makes the Dashboard Image again with them.
-- The WeatherAPI plan decides how far back it can go. The docs say that the Free plan gives only yesterday, so run the backfill while the account still has its trial. On 2026-12-15 the project's key still answered for all five days.
+1. Create a new token on `data.tmd.go.th/nwpapi`. The site shows it only once.
+2. **LXC.** Open `/opt/heat-health-dashboard/.env` in an editor and replace the value of `TMD_NWP_TOKEN`.
+3. **LXC.** Run [the TMD smoke test](#the-tmd-smoke-test). It must end with `smoke: ok`.
+4. If this hour's job failed on the old token, [run a fetch by hand](#running-a-fetch-by-hand) five minutes or more after it ended. Otherwise the next hour's job uses the new token. Nothing needs a restart.
+5. Delete the old token on the TMD site, and write the new one's expiry date in [Records](#tmd-token). Never write the token itself there.
 
 ### The Dashboard Image after each fetch job
 
-When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job: only a run of the job removes an image whose Forecast Set has expired, which the WeatherAPI terms require within 24 hours. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes.
+When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job, because only a run of the job removes an image whose forecast has expired. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (ข้อมูล HH:MM น.)` then downloads it. The job takes well under a minute; systemd stops it after 5 minutes. After a fetch job that ended late in its hour, it can run beside the next hour's fetch. That is harmless.
 
 Check that the image followed a fetch, for example after the first fetch and after each deploy:
 
@@ -271,8 +259,8 @@ systemctl status heat-health-dashboard-image.service
 docker compose run --rm dashboard-image ls -l /images
 ```
 
-- After the fetch's last `fetch: run` line, the image unit logs `dashboard-image: heat-health-<date>-<HHMM>.jpg of Fetch Run <id>`, with the run id of that line. `ls` shows that JPG and `dashboard-image.json`. The page then shows the button with the slot's time, and the button downloads that file.
-- `dashboard-image: the page shows no Forecast Set, so no image` means the page has no current data, as after a failed first fetch. The job exits 0 and the button offers no image.
+- After the fetch's last `fetch: run` line, the image unit logs `dashboard-image: heat-health-<date>-<HHMM>.jpg of Fetch Run <id>`, with the run id of that line. `ls` shows that JPG and `dashboard-image.json`. The page then shows the button with the time of the data, and the button downloads that file.
+- `dashboard-image: the page shows no Forecast Set, so no image` means the page has no current data, as before the first fetch. The job exits 0 and the button offers no image.
 - Any other ending, such as a Playwright error or `the render page answered 500`, exits 1, and `systemctl --failed` lists the unit. The site stays up and `/health` does not change: the button only shows that the image is not ready. `the render page answered 500` usually means `SITE_URL` is empty in `.env`.
 
 ### Making the image by hand
@@ -295,9 +283,11 @@ systemctl is-active heat-health-fetch.service heat-health-dashboard-image.servic
 docker compose run --rm dashboard-image
 ```
 
-A fetch job that ends while this runs starts the unit, and the two runs overlap. So do not run it between 06:00 and 07:30 or 18:00 and 19:30, while a fetch job may end.
+A fetch job that ends while this runs starts the unit, and the two runs overlap. So run it only after this hour's fetch job has ended, and let it finish before the next full hour.
 
 ## 4. Deploy and upgrade
+
+> ⚠️ **Not for the switch from WeatherAPI to TMD.** The first deploy of the TMD version deletes all data fetched so far. Follow [section 8](#8-switch-from-weatherapi-to-tmd) for it.
 
 To run a new version:
 
@@ -307,16 +297,16 @@ To run a new version:
 4. **LXC.** Pull and start:
 
    ```sh
-   docker compose pull
+   docker compose --profile jobs pull
    docker compose up -d
    docker compose ps -a
    ```
 
    `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job and the Dashboard Image job after it use the new images; nothing else needs restarting. To see the new version's image at once, run `systemctl start heat-health-dashboard-image.service`.
 
-Migrations only add, so an older image still runs on a database that a newer one migrated. To go back to the old version, set the old tag back in `IMAGE_TAG` in `.env` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
+Migrations only add, except the one of [the switch to TMD](#8-switch-from-weatherapi-to-tmd), so an older image still runs on a database that a newer one migrated. To go back to the old version, set the old tag back in `IMAGE_TAG` in `.env` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
 
-Avoid deploying between 06:00 and 07:00 or 18:00 and 19:00, while the timer's job may run. Deploying then is safe, since `docker compose up -d` does not touch a running fetch container, but that attempt finishes on the old image.
+Deploy after this hour's fetch job has ended (`systemctl is-active heat-health-fetch.service` prints `inactive` or `failed`). Deploying while it runs is safe, since `docker compose up -d` does not touch a running fetch container, but that attempt finishes on the old image.
 
 ## 5. Restore a backup
 
@@ -328,6 +318,8 @@ docker compose run --rm --no-deps backup ls -l /backups
 ```
 
 Each run logs a `start` line, the copy's size with its Fetch Run count, a `done` line and `backup: <file name>`. A failed run has no `done` line, and `systemctl status heat-health-backup.service` shows the unit failed.
+
+> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). If you restore such a file here, the commands below delete the TMD data, and then the running version deletes the data that you restored. Use [the way back](#after-step-5) instead, which restores it with the old version.
 
 To restore a backup into the running LXC, for example after a bad deploy or a damaged database, stop the timers first. A fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
 
@@ -348,7 +340,7 @@ systemctl start heat-health-fetch.timer heat-health-backup.timer
 
 The restore test proves that a nightly snapshot, and the backup inside it, bring the dashboard back. Run it before the first release and again after each major change. It uses a temporary LXC with a new ID, `292`, restored from the newest snapshot of `220`.
 
-The restored LXC is a copy of production, with the production tunnel token, WeatherAPI key and TMD token, and its timers enabled. Start it with its network down, and turn those off before the network comes up.
+The restored LXC is a copy of production, with the production tunnel token and TMD token, and its timers enabled. Start it with its network down, and turn those off before the network comes up.
 
 1. **host.** Restore the newest snapshot as LXC `292` with a new MAC address and its network down:
 
@@ -368,7 +360,7 @@ The restored LXC is a copy of production, with the production tunnel token, Weat
    docker compose down
    ```
 
-   In `.env`, empty `WEATHERAPI_KEY`, `TMD_NWP_TOKEN` and `CLOUDFLARE_TUNNEL_TOKEN`.
+   In `.env`, empty `TMD_NWP_TOKEN` and `CLOUDFLARE_TUNNEL_TOKEN`.
 
 3. **LXC 292.** Restore the newest nightly backup into an empty `data` volume, as above:
 
@@ -391,7 +383,7 @@ The developer's machine runs the same backup and restore, with made-up data, thr
 
 Before each GitHub Release, do these and write the results in the release notes:
 
-1. **Smoke fetch.** **LXC.** `docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke.ts` ends with `smoke: ok`. On a developer machine, `pnpm smoke:fetch` with `WEATHERAPI_KEY` in the shell does the same; never run it in CI. Record the two counts it printed, never the key.
+1. **Smoke test.** **LXC.** [The TMD smoke test](#the-tmd-smoke-test) ends with `smoke: ok`. Record the hours it printed, never the token.
 2. **Lighthouse.** In Chrome DevTools, Lighthouse, mode Navigation, device Mobile, on `https://heat.example.org/`. Record the Performance, Accessibility, Best practices and SEO scores.
 3. **Accessibility by hand.**
    - Keyboard only: Tab reaches every Province name in the dangerous-Province lists, Enter or Space pins its tooltip on the map, Escape closes it, and the focus is always visible.
@@ -406,13 +398,306 @@ Before each GitHub Release, do these and write the results in the release notes:
 Once a week. UptimeRobot alerts only on `/health`, so this check is how a failed backup or a full disk is found.
 
 1. **Timers. LXC.** `systemctl list-timers 'heat-health-*'`: both have a next and a last run. `systemctl --failed`: no `heat-health-*` unit.
-2. **Fetch log. LXC.** `journalctl -u heat-health-fetch.service --since -7d | grep 'fetch: run'`: two slots a day, most of them `ok`. `journalctl -u heat-health-dashboard-image.service --since -7d | grep 'dashboard-image:'`: one image after each fetch job.
+2. **Fetch log. LXC.** `journalctl -u heat-health-fetch.service --since -7d | grep -c 'fetch: run .* ok,'`: close to 168, one for each hour of the week. Fewer means slots that stayed short of a Point. The same command with `grep 'fetch: run'` lists every attempt. `journalctl -u heat-health-dashboard-image.service --since -7d | grep 'dashboard-image:'`: one image after each fetch job.
 3. **Backups. LXC.** `docker compose run --rm --no-deps backup ls -l /backups`: 7 copies, the newest from this morning, sizes not smaller than before without a reason.
 4. **Snapshots. host.** `pvesm list backup-store --vmid 220`: 7 snapshots, the newest from this morning.
-5. **Disk.** **LXC** `df -h /` and `docker system df`. **host** `pvesm status` for `backup-store`. Act before either passes 80% used. The database grows only by `history_hour`; review it when the file passes 1 GB (`docker compose run --rm --no-deps backup ls -l /data`).
-6. **Health. LXC.** `docker compose ps -a`: `web` and `cloudflared` healthy.
+5. **TMD token.** Compare its expiry date in [Records](#tmd-token) with today, and [change it](#changing-the-tmd-token) before that date.
+6. **Disk.** **LXC** `df -h /` and `docker system df`. **host** `pvesm status` for `backup-store`. Act before either passes 80% used. The database grows only by the hours of past days; review it when the file passes 1 GB (`docker compose run --rm --no-deps backup ls -l /data`).
+7. **Health. LXC.** `docker compose ps -a`: `web` and `cloudflared` healthy.
+
+## 8. Switch from WeatherAPI to TMD
+
+This is for a server that runs a version that fetches from WeatherAPI at 06:00 and 18:00. A new server starts with [section 1](#1-first-install). Keep the order of the steps: up to step 4 nothing is lost, and you can stop and [go back](#83-go-back-to-weatherapi) at any point.
+
+> ⚠️ **Starting the new version deletes the old data.** When `web` or a fetch job of the new version first opens the database, its migration deletes every WeatherAPI forecast, all history and the fetch log. The trend chart starts again from nothing and gains one day per day; TMD has no past days to fill it with. **Do not start without the owner's order.** The only way back is the backup of step 2, with the old image and the old files.
+
+> ⚠️ **Read this section and fill in [Records](#records) in a copy that is not on the server.** Step 3 replaces the runbook on the server, and the way back puts the old one there again, which does not have this section.
+
+How the command blocks work:
+
+- Each block works in a new shell, so you can go on after a lost connection. Where a block holds `DATE-TIME` or `sha-NEW`, put in the date and time that step 2 of the switch printed, or the new tag.
+- Paste a block whole, with its parentheses. It stops at the first error. A block has worked only when it prints its last line, such as `step 2 done`. Otherwise read the error, fix the cause and run the same block again, unless the step says something else.
+
+### 8.1 Checks before the switch
+
+The owner checks these and writes the answers in [Records](#records). The operator does not start until all are ticked.
+
+- [ ] **Token lifetime.** How long the TMD token works, from the TMD site or from TMD itself. When this was written it was not known. Write its expiry date, and who changes it before then ([Changing the TMD token](#changing-the-tmd-token)).
+- [ ] **Terms.** TMD allows its forecasts, and the Heat Index worked out from them, on a public page and in an image that staff post, and says how to name the source. No clear terms had been found when this was written, so ask TMD.
+- [ ] **The order.** The owner orders the switch, knowing that it deletes the old data.
+
+**Switch in the morning.** Start early enough that the fetch of step 6 ends before 10:00. A day has a value only with every hour from 10:00 to 18:00, and TMD sends only the hours from the start of its current forecast. After a switch later in the day those hours can be gone for good. The page then shows no data for today, and `/health` answers 503, until the next day.
+
+### 8.2 Switch
+
+Run every command on the **LXC**, as root. The whole switch takes about half an hour. The page shows the no-data banner from step 5 until step 6 ends, and UptimeRobot may send an alert meanwhile.
+
+If you stop before step 5 and go on another day, [go back](#before-step-5) first and begin again at step 1, so that the backup holds the newest data.
+
+#### Step 1: stop the timer
+
+```sh
+systemctl disable --now heat-health-fetch.timer
+systemctl is-active heat-health-fetch.service heat-health-dashboard-image.service   # both inactive or failed
+cd /opt/heat-health-dashboard && docker compose ps -a   # no fetch container
+```
+
+`disable` and not only `stop`: an enabled timer comes back with a reboot. If a unit says `activating`, wait until it ends.
+
+#### Step 2: back up the database and keep the copy apart
+
+The nightly backup keeps only the newest 7 files, so a copy that stays in the `backups` volume is gone within a week. This block keeps one outside it, together with the project folder and the units of the running version. Every run makes a new folder, so a second switch never mixes its files with those of the first:
+
+```sh
+(
+set -euo pipefail
+cd /opt/heat-health-dashboard
+# Only the old version's files belong in the folder.
+grep -q 'WEATHERAPI_KEY:' compose.yaml || { echo 'stop: compose.yaml is already the new version' >&2; exit 1; }
+grep -q '^WEATHERAPI_KEY=.' .env || { echo 'stop: .env is already changed for TMD' >&2; exit 1; }
+KEEP=/root/heat-health-before-tmd-$(date +%Y%m%d-%H%M%S)
+mkdir -m 700 $KEEP $KEEP/units
+cp -a /opt/heat-health-dashboard $KEEP/project
+cp -a /etc/systemd/system/heat-health-* $KEEP/units/
+ops/backup.sh | tee $KEEP/backup.log
+BACKUP=$(sed -n 's/^backup: //p' $KEEP/backup.log)
+docker compose run --rm --no-deps -T backup cat /backups/$BACKUP >$KEEP/$BACKUP
+# The old version shows a forecast for 24 hours after its slot's first fetch.
+docker compose run --rm --no-deps -T backup sqlite3 -readonly /backups/$BACKUP "
+  SELECT coalesce(strftime('%Y-%m-%d %H:%M', min(fetched_at) + 86400, 'unixepoch', '+7 hours'), 'no forecast')
+  FROM forecast_hour WHERE scheduled_slot = (SELECT max(scheduled_slot) FROM forecast_hour)
+" >$KEEP/forecast-shown-until
+# The checksum of the file in the volume, then the same of the copy.
+docker compose run --rm --no-deps -T backup sh -c 'cd /backups && sha256sum "$1"' sh $BACKUP >$KEEP/SHA256SUMS.partial
+(cd $KEEP && sha256sum -c SHA256SUMS.partial)
+mv $KEEP/SHA256SUMS.partial $KEEP/SHA256SUMS
+grep '^IMAGE_TAG=' .env
+echo "forecast shown until $(cat $KEEP/forecast-shown-until), Thai time"
+echo "step 2 done: $KEEP"
+)
+```
+
+- Write the folder's name, the backup file's name and the old `IMAGE_TAG` in [Records](#records). The folder's name ends with the `DATE-TIME` that the later blocks need.
+- A folder without `SHA256SUMS` is from a run that stopped part-way. Do not use it. Delete it by its exact name once another run has ended with `step 2 done`.
+- If the block says that a file is already changed, step 3 has begun. Use the folder that step 2 made before it.
+- The folder holds the old `.env` with its secrets, so it is closed to other users.
+- The old images stay on GHCR. Do not run `docker image prune -a` while you may still go back.
+
+#### Step 3: put in the new files and the token
+
+1. Copy `compose.yaml`, `.env.example`, `ops/` and this runbook of the new version into `/opt/heat-health-dashboard`, as in [1.2](#12-copy-the-project-files). Do not copy the units to `/etc/systemd/system` yet.
+2. In `.env`, add `TMD_NWP_TOKEN` with the token, remove `WEATHERAPI_KEY`, and set `FORECAST_DAYS` to `2`. **Leave `IMAGE_TAG` as it is**: the new tag is what starts the new version.
+3. Check the files:
+
+   ```sh
+   cd /opt/heat-health-dashboard
+   docker compose config --quiet   # prints nothing
+   stat -c '%a %U' .env            # 600 root
+   ```
+
+#### Step 4: run the smoke test with the new image
+
+Write the new tag on the command line and not in `.env`. It then counts for these two commands only, and the old version keeps running:
+
+```sh
+(
+set -euo pipefail
+cd /opt/heat-health-dashboard
+export IMAGE_TAG=sha-NEW
+docker compose --profile jobs pull
+docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke-tmd.ts
+)
+```
+
+The smoke test does not open the database. Go on only when both hold:
+
+- It ends with `smoke: ok`. For any other ending, see [the table](#the-tmd-smoke-test).
+- The first hour on its line `smoke: TMD has ... to ...` is today at 10:00 or earlier. If it is later, today would have no value. [Go back](#83-go-back-to-weatherapi) and switch on another morning.
+
+#### Step 5: deploy
+
+> ⚠️ **The next commands delete the old data.** Check first that you have the owner's order, that step 2 ended with `step 2 done`, and that the smoke test passed.
+
+1. In `.env`, set `IMAGE_TAG` to the new tag.
+2. Install the new units and start the new version. The block checks the copy of step 2 once more before it changes anything:
+
+   ```sh
+   (
+   set -euo pipefail
+   cd /opt/heat-health-dashboard
+   KEEP=/root/heat-health-before-tmd-DATE-TIME
+   (cd $KEEP && sha256sum -c SHA256SUMS)
+   cp ops/systemd/heat-health-*.service ops/systemd/heat-health-*.timer /etc/systemd/system/
+   systemctl daemon-reload
+   docker compose up -d
+   docker compose ps -a   # web and cloudflared healthy
+   echo 'step 5 done'
+   )
+   ```
+
+The page shows the no-data banner, and `/health` answers 503. Both are right until step 6 ends.
+
+#### Step 6: fetch once
+
+Start it before minute 48 of the hour; after that, wait for the next full hour. The command returns when the job ends, after about 3 minutes. If the connection drops, the job goes on:
+
+```sh
+systemctl start heat-health-fetch.service
+journalctl -u heat-health-fetch.service -n 20
+```
+
+The last `fetch: run` line must say at least `67 of 77 points`. The next hour's job gets the rest. With fewer, the page shows no data time; read the reasons in the log, and [go back](#83-go-back-to-weatherapi) if TMD does not recover.
+
+#### Step 7: check the page and /health
+
+- `https://heat.example.org/` shows today's values on the map and the cards, and the data time of this hour. The trend chart has no past days yet.
+- `https://heat.example.org/health` answers 200.
+- The Dashboard Image followed the fetch, as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says.
+
+#### Step 8: start the timer
+
+```sh
+systemctl enable --now heat-health-fetch.timer
+systemctl is-enabled heat-health-fetch.timer   # enabled
+systemctl list-timers 'heat-health-*'          # the next fetch at the next full hour
+```
+
+Expect one job at once. systemd counts from the last time the timer itself started the job, so the fetch of step 6 does not count. If a full hour has passed since that time, the timer has missed an hour and catches up. The job then fetches the Points that this hour still lacks, or logs one `fetch: no attempt` line. Both are right. After the next full hour, check that hour's `fetch: run` line in the journal.
+
+Keep the folder of step 2 until the owner says that there is no way back any more. The nightly snapshots hold it too. Then delete it, and delete the WeatherAPI key on weatherapi.com.
+
+### 8.3 Go back to WeatherAPI
+
+Use the folder of the last switch, `/root/heat-health-before-tmd-DATE-TIME`, from [Records](#records). This lists the folders on the server, each with the time until which the old version can show its forecast:
+
+```sh
+grep -H . /root/heat-health-before-tmd-*/forecast-shown-until
+```
+
+#### Before step 5
+
+This is for when no command of step 5 has run. Nothing has been deleted. If step 2 never ended with `step 2 done`, nothing has changed either, and `systemctl enable --now heat-health-fetch.timer` is all you need. Otherwise put the old files back and start the timer:
+
+```sh
+(
+set -euo pipefail
+cd /opt/heat-health-dashboard
+KEEP=/root/heat-health-before-tmd-DATE-TIME
+(cd $KEEP && sha256sum -c SHA256SUMS)
+cp -a $KEEP/project/. /opt/heat-health-dashboard/
+grep '^IMAGE_TAG=' .env   # the old tag
+docker compose up -d
+systemctl enable --now heat-health-fetch.timer
+echo 'the old version is back'
+)
+```
+
+#### After step 5
+
+This is for when any command of step 5 has run. The old version needs its own database, image, `compose.yaml`, `.env` and units. Put back all of them, not only the image tag.
+
+> ⚠️ **This deletes everything fetched from TMD since the switch**, the days it added to the trend chart included. The old version cannot read that data. Step 1 below keeps a copy of it. After a later switch to TMD, [a restore](#5-restore-a-backup) can bring that copy back, once the file is in the `backups` volume again as in step 3 below.
+
+**When to go back.** The old version shows the backup's forecast until the time in `forecast-shown-until`, 24 hours after it was fetched.
+
+- **Before that time**, go back now. The page shows the old forecast as soon as `web` starts. `/health` can answer 503 with `stale` until the next fetch, because its limit is shorter than 24 hours.
+- **After that time**, the page shows the no-data banner until the old version fetches, which it does only at 06:00 and 18:00. Unless the TMD version shows nothing useful either, start about half an hour before one of those.
+
+The page is down from step 2 until step 3 ends.
+
+1. Stop both timers, so that neither they nor a reboot starts a job on the half-restored data:
+
+   ```sh
+   systemctl disable --now heat-health-fetch.timer heat-health-backup.timer
+   systemctl is-active heat-health-fetch.service heat-health-dashboard-image.service heat-health-backup.service   # none activating
+   cd /opt/heat-health-dashboard && docker compose ps -a   # no fetch or backup container
+   ```
+
+   If a unit says `activating`, wait until it ends. Then check the old copy, get the old images while the page is still up, and keep a copy of the TMD data:
+
+   ```sh
+   (
+   set -euo pipefail
+   cd /opt/heat-health-dashboard
+   KEEP=/root/heat-health-before-tmd-DATE-TIME
+   (cd $KEEP && sha256sum -c SHA256SUMS)
+   (cd $KEEP/project && docker compose --profile jobs pull)
+   TMD=/root/heat-health-tmd-$(date +%Y%m%d-%H%M%S)
+   mkdir -m 700 $TMD
+   ops/backup.sh | tee $TMD/backup.log
+   BACKUP=$(sed -n 's/^backup: //p' $TMD/backup.log)
+   docker compose run --rm --no-deps -T backup cat /backups/$BACKUP >$TMD/$BACKUP
+   docker compose run --rm --no-deps -T backup sh -c 'cd /backups && sha256sum "$1"' sh $BACKUP >$TMD/SHA256SUMS.partial
+   (cd $TMD && sha256sum -c SHA256SUMS.partial)
+   mv $TMD/SHA256SUMS.partial $TMD/SHA256SUMS
+   echo "step 1 done: the TMD data is in $TMD"
+   )
+   ```
+
+   Go on only after `step 1 done`. Write the folder's name in [Records](#records). Up to here nothing is lost: to stay with TMD after all, run `systemctl enable --now heat-health-fetch.timer heat-health-backup.timer`.
+
+2. Remove the database, and put the old files and units back. After an interruption in this step or in step 3, at any point, begin again here and not at step 1. Both copies are outside the volume, so this block is safe to repeat:
+
+   ```sh
+   (
+   set -euo pipefail
+   cd /opt/heat-health-dashboard
+   KEEP=/root/heat-health-before-tmd-DATE-TIME
+   (cd $KEEP && sha256sum -c SHA256SUMS)
+   docker compose stop web
+   docker compose rm -f web
+   docker volume rm -f heat-health-dashboard_data   # deletes the TMD data
+   cp -a $KEEP/project/. /opt/heat-health-dashboard/
+   cp -a $KEEP/units/. /etc/systemd/system/
+   systemctl daemon-reload
+   grep '^IMAGE_TAG=' .env   # the old tag
+   echo 'step 2 done'
+   )
+   ```
+
+3. Put the backup file back in the `backups` volume, which may have dropped it, restore it with the old image, and start the old version:
+
+   ```sh
+   (
+   set -euo pipefail
+   cd /opt/heat-health-dashboard
+   KEEP=/root/heat-health-before-tmd-DATE-TIME
+   BACKUP=$(basename $KEEP/heat-health-*.db)
+   docker compose run --rm --no-deps -T backup sh -c 'cat >"/backups/$1"' sh $BACKUP <$KEEP/$BACKUP
+   ops/restore.sh $BACKUP   # prints restored: <n> fetch runs, <n> history hours
+   docker compose up -d
+   systemctl enable --now heat-health-fetch.timer heat-health-backup.timer
+   systemctl list-timers 'heat-health-*'   # the next fetch at 06:00 or 18:00
+   echo 'step 3 done'
+   )
+   ```
+
+4. Make the Dashboard Image again. The one in the `images` volume shows TMD data, and the old page could offer it as its own:
+
+   ```sh
+   systemctl start heat-health-dashboard-image.service
+   journalctl -u heat-health-dashboard-image.service -n 20
+   ```
+
+5. Follow the old version's own runbook, now back in the project folder. In the hour after 06:00 or 18:00, run `systemctl start heat-health-fetch.service`; it does no harm if the timer has started that fetch already. Fill the past days of the trend, then check the page and `/health`.
+
+The TMD days stay out of the old version's chart. Its backfill asks WeatherAPI for the five past days, and the WeatherAPI plan decides how many of them it answers.
 
 ## Records
+
+### TMD token
+
+Never write the token itself here.
+
+| Created | Expires | Checked by |
+| ------- | ------- | ---------- |
+
+### Switch to TMD
+
+One row for each switch and for each way back. Fill it in outside the server ([section 8](#8-switch-from-weatherapi-to-tmd)).
+
+| Date | Ordered by, and when | TMD's terms checked by, and when | Folder in `/root` | Backup file | Old `IMAGE_TAG` | Result | By |
+| ---- | -------------------- | -------------------------------- | ----------------- | ----------- | --------------- | ------ | -- |
 
 ### Restore tests
 

@@ -94,7 +94,7 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 | S4 | **Risk Level by the Department of Health criteria:** เฝ้าระวัง, เตือนภัย, อันตราย and อันตรายมาก. A value below 27.0 °C has no Risk Level and is shown in grey as "ปกติ". The criteria and the advice wording are used as the mockup shows them, without change. The mockup is not in the repository (OQ-07). | `GLOSSARY.md` (Risk Level); #1; #3; #16 |
 | S5 | **Heat Index computed by the project with the NOAA/NWS method,** the same method the Thai Meteorological Department uses. The weather provider's own heat index is kept for checking only and is never shown. | ADR 0001; #6 |
 | S6 | **Forecast for the next 2 days** (which days: OQ-10). The number of days is a setting, from 0 to 2 (#65). | #5, #65 |
-| S7 | **5-day trend from history data only.** A day with no history data has no point on the trend. #20 says the past 5 days, so today is not one of them (OQ-09, awaiting the owner's close). | #1; #9; #20 |
+| S7 | **5-day trend from history data only.** A day with no history data has no point on the trend. #20 says the past 5 days, so today is not one of them (OQ-09, awaiting the owner's close). Since #65 history is the last TMD value kept of each past hour, not an observation. | #1; #9; #20; #65 |
 | S8 | **The TMD forecast API as the only source of weather data the page shows.** | #60, #65 (replaces WeatherAPI.com of #2 and #5) |
 | S9 | **Layout for large screens and phones,** following prototype variant A ("Infographic grid"). Phones get a single column. | #7; #22 |
 | S10 | **Footer with the producer, the sources and the disclaimer,** in the wording decided in #12, with no links. | #12; #22; #65 (weather line); #4 (CC BY-IGO licence) |

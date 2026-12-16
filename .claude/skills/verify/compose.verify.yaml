@@ -2,7 +2,7 @@
 # images from this checkout as heat-health-dashboard:verify-<run> and
 # heat-health-dashboard/dashboard-image:verify-<run>, where production pulls the tags compose.yaml
 # names from GHCR. It publishes web on 127.0.0.1:<port> for the browser, lets fetch reach the fake
-# WeatherAPI on the host, and keeps cloudflared down. compose.yaml publishes nothing.
+# API on the host, and keeps cloudflared down. compose.yaml publishes nothing.
 x-verify-image: &verify-image
   image: heat-health-dashboard:verify-${VERIFY_RUN:?}
 

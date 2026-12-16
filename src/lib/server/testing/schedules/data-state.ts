@@ -347,7 +347,9 @@ function insertHistory(sqlite: Database.Database, rows: ReturnType<typeof histor
 /**
  * Writes the sets and a finished Fetch Run for each in one transaction. With `finishedAt` it is
  * an attempt finishing: it also deletes the sets expired at that instant first, and appends the
- * history of the day before each set's slot for the set's Points, as #20's attempts do.
+ * history of the day before each set's slot for the set's Points, as #20's attempts do, with the
+ * hours the set holds of its first day. So an attempt with short days can add no history row at
+ * all, and only the count of finished runs then tells the page's cache about it.
  */
 export function writeSets(db: Db, seeds: SetSeed[], finishedAt?: number) {
 	const sqlite = db.$client;
@@ -374,7 +376,8 @@ export function writeSets(db: Db, seeds: SetSeed[], finishedAt?: number) {
 					sqlite,
 					historyRows({
 						date: yesterday,
-						hours: (index) => (seed.fetchedAt(index) === null ? [] : usualHours(index, 0))
+						hours: (index) =>
+							seed.fetchedAt(index) === null ? [] : (seed.hours ?? usualHours)(index, 0)
 					})
 				);
 			}

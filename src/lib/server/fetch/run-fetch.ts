@@ -1,10 +1,10 @@
-import { and, count, countDistinct, eq, gte, inArray, not } from 'drizzle-orm';
+import { and, count, countDistinct, eq, gte, inArray } from 'drizzle-orm';
 import { points, type Point } from '../../reference/index.ts';
 import { addDays, dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
 import type { Db } from '../db/client.ts';
 import { fetchRun, forecastHour, historyHour, type FetchRunStatus } from '../db/schema.ts';
-import { forecastCutoff, setFetchedSince } from '../forecast-set.ts';
+import { currentPointIds, expiredSlots } from '../forecast-set.ts';
 import {
 	attemptStatus,
 	nextAttemptAt,
@@ -126,9 +126,6 @@ export function pacedAsk(clock: Clock, deadline = Infinity) {
 /** A complete history day: every hour of one Asia/Bangkok calendar day, which has no DST. */
 export const HOURS_PER_DAY = 24;
 
-/** What a count of stored Points goes by: a database may hold rows of Points no longer fetched. */
-const currentPointIds = points.map((point) => point.dist_code);
-
 type PointHours = { point: Point; hours: WeatherHour[] };
 
 /**
@@ -216,7 +213,7 @@ export async function runFetch(deps: FetchDeps): Promise<FetchRunResult | Refuse
 	const outcome = db.transaction(
 		(tx) => {
 			tx.delete(forecastHour)
-				.where(inArray(forecastHour.scheduledSlot, expiredSets(tx, finishedAt)))
+				.where(inArray(forecastHour.scheduledSlot, expiredSlots(tx, finishedAt)))
 				.run();
 			for (const { point, hours } of forecastFetched) {
 				tx.insert(forecastHour)
@@ -323,15 +320,6 @@ function pointsInSet(db: Db, slot: Date): Set<string> {
 			.all()
 			.map((row) => row.pointId)
 	);
-}
-
-/** The slots whose Forecast Set has expired at `now`: its oldest fetch is over 24 hours old. */
-function expiredSets(db: Pick<Db, 'select'>, now: Date) {
-	return db
-		.select({ scheduledSlot: forecastHour.scheduledSlot })
-		.from(forecastHour)
-		.groupBy(forecastHour.scheduledSlot)
-		.having(not(setFetchedSince(forecastCutoff(now))));
 }
 
 /**

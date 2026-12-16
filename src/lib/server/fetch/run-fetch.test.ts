@@ -4,6 +4,7 @@ import { points, type Point } from '../../reference/index.ts';
 import { steppedClock } from '../clock.ts';
 import { openDb, type Db } from '../db/client.ts';
 import { fetchRun, forecastHour, historyHour } from '../db/schema.ts';
+import { latestForecastSet } from '../forecast-set.ts';
 import {
 	FAKE_WEATHERAPI_KEY,
 	QUOTA_EXCEEDED,
@@ -12,6 +13,7 @@ import {
 	type FakeWeatherApi,
 	type Respond
 } from '../testing/fake-weatherapi.ts';
+import { OLD_KHET } from '../testing/old-khet.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
 import { jobFailed, runFetch, runFetchJob, type FetchDeps } from './run-fetch.ts';
 import { nextAttemptAt } from './policy.ts';
@@ -493,6 +495,51 @@ describe('runFetch', () => {
 
 		expect(clock.now().getTime()).toBe(finishedAt);
 		expect(db.select().from(forecastHour).all()).toEqual([]);
+	});
+
+	describe('with rows of a khet that is no longer a Point', () => {
+		const row = (pointId: string, fetchedAt: Date) => ({
+			pointId,
+			timeEpoch: slot.getTime() / 1000,
+			dateBkk: '2026-12-13',
+			fetchedAt,
+			scheduledSlot: new Date(start.getTime() - 25 * HOUR),
+			tempC: 30,
+			humidity: 60,
+			heatindexC: 33
+		});
+		const overADayOld = new Date(start.getTime() - 24 * HOUR - MINUTE);
+		const afterFailedAttempt = async (rows: ReturnType<typeof row>[]) => {
+			const db = openDb(tempDbPath());
+			db.insert(forecastHour).values(rows).run();
+			const { deps } = await setUp(db, () => SERVER_ERROR);
+			await ran(deps);
+			return db;
+		};
+
+		it('keeps a set the page still shows, though the khet was fetched over 24 hours ago', async () => {
+			const fetchedAt = new Date(start.getTime() - 23 * HOUR);
+			const db = await afterFailedAttempt([row(OLD_KHET, overADayOld), row('1001', fetchedAt)]);
+			expect(latestForecastSet(db, () => start)?.fetchedAt).toEqual(fetchedAt);
+		});
+
+		it('deletes a set whose Points expired, though the khet was fetched later', async () => {
+			const db = await afterFailedAttempt([
+				row('1001', overADayOld),
+				row(OLD_KHET, new Date(start.getTime() - 23.5 * HOUR))
+			]);
+			expect(db.select().from(forecastHour).all()).toEqual([]);
+		});
+
+		it('deletes a slot that holds only that khet once it is over 24 hours old', async () => {
+			const db = await afterFailedAttempt([row(OLD_KHET, overADayOld)]);
+			expect(db.select().from(forecastHour).all()).toEqual([]);
+		});
+
+		it('keeps a slot that holds only that khet while it is under 24 hours old', async () => {
+			const db = await afterFailedAttempt([row(OLD_KHET, new Date(start.getTime() - 23 * HOUR))]);
+			expect(db.select().from(forecastHour).all()).toHaveLength(1);
+		});
 	});
 });
 

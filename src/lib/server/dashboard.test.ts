@@ -5,6 +5,7 @@ import { loadDashboard, type Dashboard } from './dashboard.ts';
 import { openDb, type Db } from './db/client.ts';
 import { fetchRun, forecastHour, historyHour } from './db/schema.ts';
 import { healthOf } from './health.ts';
+import { OLD_KHET } from './testing/old-khet.ts';
 import { tempDbPath } from './testing/temp-db.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -85,8 +86,6 @@ const NARATHIWAT = '9601';
 const CHONBURI = '2001';
 const NAKHON_RATCHASIMA = '3001';
 const PHRA_NAKHON = '1001';
-/** A Bangkok khet that was a Point before #62, so a database may still hold its rows. */
-const OLD_KHET = '1017';
 
 /** One hour at every Point on `day` at one reading, except the Points of the `lacking` Provinces. */
 const countryHistory = (
@@ -146,12 +145,52 @@ describe('loadDashboard', () => {
 		expect(dashboard.trend.at(-1)).toEqual({ date: yesterday, reading: phraNakhon });
 	});
 
-	it('has no data for Bangkok when only other khet have rows', () => {
-		const db = openDb(tempDbPath());
-		seed(db, [{ pointId: OLD_KHET, day: today, hour: 14, tempC: 37, humidity: 79 }]);
-		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
-		expect(province(dashboard, '10')?.reading).toBeNull();
-		expect(dashboard.missingProvinces).toBe(77);
+	describe('with rows of a khet that is no longer a Point', () => {
+		const morning = new Date('2026-12-12T23:00:00Z');
+		const morningFetch = new Date('2026-12-12T23:05:00Z');
+		const country = countryHistory(today, 34, 70);
+		const oldKhet: Hour = { pointId: OLD_KHET, day: today, hour: 14, tempC: 37, humidity: 79 };
+
+		it('shows the earlier set when the latest slot holds only that khet', () => {
+			const db = openDb(tempDbPath());
+			seed(db, country, { slot: morning, fetchedAt: morningFetch });
+			seed(db, [oldKhet]);
+			const evening = new Date('2026-12-13T11:30:00Z');
+			const dashboard = loadDashboard(db, () => evening, FORECAST_DAYS);
+			expect(dashboard.fetchedAt).toEqual(morningFetch);
+			expect(dashboard.fetchFailedBanner).toBe(false);
+			expect(dashboard.missingProvinces).toBe(0);
+			expect(province(dashboard, '10')?.reading?.provinceHeatIndex).toBe(46.8);
+			expect(healthOf(dashboard, evening).httpStatus).toBe(200);
+		});
+
+		it('warns that fetching failed when no other set is left', () => {
+			const db = openDb(tempDbPath());
+			seed(db, [oldKhet]);
+			const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+			expect(dashboard.fetchFailedBanner).toBe(true);
+			expect(dashboard.fetchedAt).toBeNull();
+			expect(healthOf(dashboard, now)).toMatchObject({
+				httpStatus: 503,
+				body: { problems: ['no-forecast', 'missing-provinces'], missingProvinces: 77 }
+			});
+		});
+
+		it('dates and expires a set by its Points, though the khet was fetched before them', () => {
+			const db = openDb(tempDbPath());
+			seed(db, [oldKhet], { fetchedAt: slot });
+			seed(db, country);
+			const at = (hours: number, ms = 0) => {
+				const instant = new Date(fetchedAt.getTime() + hours * HOUR + ms);
+				const dashboard = loadDashboard(db, () => instant, FORECAST_DAYS);
+				return { dashboard, health: healthOf(dashboard, instant) };
+			};
+			expect(at(0).dashboard.fetchedAt).toEqual(fetchedAt);
+			expect(at(13).health.body.problems).not.toContain('stale');
+			expect(at(13, 1000).health.body.problems).toContain('stale');
+			expect(at(24).dashboard.fetchFailedBanner).toBe(false);
+			expect(at(24, 1).dashboard.fetchFailedBanner).toBe(true);
+		});
 	});
 
 	it('keeps a Province below 27.0 normal and a Province without data apart', () => {

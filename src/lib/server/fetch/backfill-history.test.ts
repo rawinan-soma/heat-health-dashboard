@@ -11,6 +11,7 @@ import {
 	type Respond
 } from '../testing/fake-weatherapi.ts';
 import { runNode } from '../testing/spawn.ts';
+import { OLD_KHET } from '../testing/old-khet.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
 
 const now = new Date('2026-12-15T02:30:00Z');
@@ -76,7 +77,7 @@ describe('history backfill entry', () => {
 			.insert(historyHour)
 			.values(
 				Array.from({ length: 24 }, (_, hour) => ({
-					pointId: '1017',
+					pointId: OLD_KHET,
 					timeEpoch: Date.parse(`${day}T00:00:00+07:00`) / 1000 + hour * 3600,
 					dateBkk: day,
 					fetchedAt: now,

@@ -10,11 +10,7 @@ export const E2E_URL = `http://127.0.0.1:${E2E_PORT}`;
  */
 export const E2E_IMAGE_DIR = resolve('.e2e/empty-image');
 
-/**
- * The global setup fills this database with the real TMD fetch entry against the fake, after the
- * WeatherAPI job filled it with hotter values for every Point. So each value the tests pin also
- * shows that nothing on the page comes from WeatherAPI.
- */
+/** The global setup fills this database with the real TMD fetch entry against the fake. */
 export const FETCHED_DATABASE_PATH = resolve('.e2e/fetched.db');
 export const FETCHED_PORT = 4174;
 export const FETCHED_URL = `http://127.0.0.1:${FETCHED_PORT}`;

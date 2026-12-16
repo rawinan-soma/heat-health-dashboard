@@ -2,7 +2,7 @@
  * A stateless explorer: it runs a scenario again and again, and each run takes a different path
  * through the scenario's choices, until every path has run. A scenario calls `choose` with the
  * labels of its options wherever more than one thing could happen next (which process goes, what
- * WeatherAPI answers, when a request comes). A path is the list of options taken, so a failing
+ * TMD answers, when a request comes). A path is the list of options taken, so a failing
  * run is reported as that list, in the scenario's own words.
  */
 

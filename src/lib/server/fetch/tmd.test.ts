@@ -216,6 +216,8 @@ describe.each(['availableRange', 'hourly'] as const)('%s when TMD refuses or fai
 	it.each([
 		['2', 2000],
 		[undefined, null],
+		[' 10 ', 10_000],
+		['soon', null],
 		['Wed, 16 Dec 2026 05:01:00 GMT', null]
 	])('reads a 429 with Retry-After %s as a wait of %s ms', async (retryAfter, retryAfterMs) => {
 		const answer = { kind: 'rate-limited', retryAfter } as const;

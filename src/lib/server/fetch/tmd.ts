@@ -7,8 +7,9 @@
 import { addDays, dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
 import { REQUEST_TIMEOUT_MS } from './hourly-policy.ts';
-import { networkReason, retryAfterMs, type Coordinates } from './provider.ts';
 import { createRateLimiter } from './rate-limit.ts';
+
+export type Coordinates = { lat: number; lon: number };
 
 export type TmdHour = { timeEpoch: number; tempC: number; humidity: number };
 
@@ -161,6 +162,23 @@ function problem(response: Response): TmdProblem {
 		};
 	}
 	return { kind: 'failed', message: `HTTP ${status}` };
+}
+
+/** Why a request got no answer, without its URL or headers. */
+function networkReason(error: unknown): string {
+	const cause =
+		error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+	if (typeof cause?.code === 'string') return cause.code;
+	return error instanceof Error ? error.name : 'unknown error';
+}
+
+/**
+ * Retry-After in milliseconds when it is whole seconds, else null. The header may also be an
+ * HTTP-date. Which form TMD sends is not verified against the real API.
+ */
+function retryAfterMs(header: string | null): number | null {
+	if (header === null || !/^\d+$/.test(header.trim())) return null;
+	return Number(header.trim()) * 1000;
 }
 
 const malformed = (what: string): TmdProblem => ({

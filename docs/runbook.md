@@ -330,7 +330,7 @@ docker compose run --rm --no-deps backup ls -l /backups
 
 Each run logs a `start` line, the copy's size with its Fetch Run count, a `done` line and `backup: <file name>`. A failed run has no `done` line, and `systemctl status heat-health-backup.service` shows the unit failed.
 
-> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). If you restore such a file here, the commands below delete the TMD data, and then the running version deletes the data that you restored. Use [the way back](#after-step-5) instead, which restores it with the old version.
+> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). If you restore such a file here, the commands below delete the TMD data, and then `ops/restore.sh` refuses the file, because this version would delete all it holds. Use [the way back](#after-step-5) instead, which restores it with the old version.
 
 To restore a backup into the running LXC, for example after a bad deploy or a damaged database, stop the timers first. A fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
 
@@ -345,7 +345,7 @@ docker compose up -d
 systemctl start heat-health-fetch.timer heat-health-backup.timer
 ```
 
-`ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints one line that starts with `restored:` and counts the Fetch Runs in the copy. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), or while the `data` volume holds a database. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
+`ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints one line that starts with `restored:` and counts the Fetch Runs and the hours in the copy. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), while the `data` volume holds a database, or when the copy is from before the switch to TMD. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
 
 ### Restore test
 
@@ -654,7 +654,7 @@ The page is down from step 2 until step 3 ends.
    )
    ```
 
-   If `ops/backup.sh` stops with `no such table: hourly_fetch_run`, the new version has never opened the database. Nothing has been deleted and there is no TMD data to keep. Put the old units back, and then do [Before step 5](#before-step-5) instead of the steps below:
+   If the log of `ops/backup.sh` says `no TMD data, from before the switch`, the new version has never opened the database. Nothing has been deleted, and the copy in the new folder holds only WeatherAPI data. Put the old units back, and then do [Before step 5](#before-step-5) instead of the steps below:
 
    ```sh
    (
@@ -666,7 +666,7 @@ The page is down from step 2 until step 3 ends.
    )
    ```
 
-   Otherwise go on only after `step 1 done`. Write the folder's name in [Records](#records). Up to here nothing is lost: to stay with TMD after all, run `systemctl enable --now heat-health-fetch.timer heat-health-backup.timer`.
+   If the log gives a number of fetch runs, go on, but only after `step 1 done`. Write the folder's name in [Records](#records). Up to here nothing is lost: to stay with TMD after all, run `systemctl enable --now heat-health-fetch.timer heat-health-backup.timer`.
 
 2. Remove the database, and put the old files and units back. After an interruption in this step or in step 3, at any point, begin again here and not at step 1. Both copies are outside the volume, so this block is safe to repeat:
 

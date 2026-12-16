@@ -72,7 +72,9 @@ type Sim = SimResult & {
  * 12 h before stays valid through the slot's hour. The one fetched exactly 24 h before the slot
  * expires at slot + 0, so an attempt that starts at the slot finishes a fraction of a second past it.
  * Its slot is 25 h before, an hour ahead of its fetch, because the set from 24 h before holds the
- * slot 24 h before.
+ * slot 24 h before. writeSets adds rows of an old khet to each (#62). In the set from 24.5 h before
+ * they are over 24 hours old at the slot while its Points stay valid until slot + 15 min. Two more
+ * slots hold only that khet, one expired already and one valid.
  */
 const earlierSets: SetSeed[] = [
 	...[36, 24, 12].map((hoursBefore) => ({
@@ -80,7 +82,18 @@ const earlierSets: SetSeed[] = [
 		fetchedAt: () => slot.getTime() - hoursBefore * HOUR + 7 * SECOND,
 		humidity: 50
 	})),
-	{ slot: slot.getTime() - 25 * HOUR, fetchedAt: () => slot.getTime() - 24 * HOUR, humidity: 50 }
+	{ slot: slot.getTime() - 25 * HOUR, fetchedAt: () => slot.getTime() - 24 * HOUR, humidity: 50 },
+	{
+		slot: slot.getTime() - 24.5 * HOUR,
+		fetchedAt: () => slot.getTime() - 23.75 * HOUR,
+		oldKhetAt: slot.getTime() - 24.5 * HOUR,
+		humidity: 50
+	},
+	...[26, 10].map((hoursBefore) => ({
+		slot: slot.getTime() - hoursBefore * HOUR,
+		fetchedAt: () => null,
+		humidity: 50
+	}))
 ];
 
 /** The slot's yesterday, whose history its attempts complete, and an older recorded day. */

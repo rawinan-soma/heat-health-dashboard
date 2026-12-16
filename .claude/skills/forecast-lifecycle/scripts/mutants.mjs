@@ -184,8 +184,8 @@ const mutants = [
 	{
 		name: 'an attempt keeps the sets that have expired',
 		file: runFetch,
-		find: '\t\t\ttx.delete(forecastHour)\n\t\t\t\t.where(inArray(forecastHour.scheduledSlot, expiredSets(tx, finishedAt)))\n\t\t\t\t.run();\n',
-		replace: '\t\t\tvoid inArray, expiredSets;\n',
+		find: '\t\t\ttx.delete(forecastHour)\n\t\t\t\t.where(inArray(forecastHour.scheduledSlot, expiredSlots(tx, finishedAt)))\n\t\t\t\t.run();\n',
+		replace: '\t\t\tvoid inArray, expiredSlots;\n',
 		check: slot,
 		expect: /left the set of .*, expired since/
 	},
@@ -208,8 +208,8 @@ const mutants = [
 	{
 		name: 'a set expires at its fetch + 24 h instead of after it',
 		file: forecastSet,
-		find: 'min(${forecastHour.fetchedAt}) >= ${',
-		replace: 'min(${forecastHour.fetchedAt}) > ${',
+		find: '${fetchedAt} >= ${',
+		replace: '${fetchedAt} > ${',
 		check: data,
 		expect: /AssertionError: .*now/
 	},
@@ -223,26 +223,53 @@ const mutants = [
 	},
 	{
 		name: 'the expiry delete keeps a set up to 999 ms past its expiry',
-		file: runFetch,
-		find: '.having(not(setFetchedSince(forecastCutoff(now))));',
+		file: forecastSet,
+		find: '.having(not(since(slotFetchedAt, forecastCutoff(now))));',
 		replace:
-			'.having(not(setFetchedSince(new Date(Math.floor(forecastCutoff(now).getTime() / 1000) * 1000))));',
+			'.having(not(since(slotFetchedAt, new Date(Math.floor(forecastCutoff(now).getTime() / 1000) * 1000))));',
 		check: slot,
 		expect: /left the set of .*, expired since slot \+ 0 min(?! \d)/
 	},
 	{
 		name: 'a retry makes the set as new as its newest fetch',
 		file: forecastSet,
-		find: 'fetchedAt: min(forecastHour.fetchedAt)',
-		replace: 'fetchedAt: max(forecastHour.fetchedAt)',
-		also: [
-			[
-				"import { desc, min, sql, type SQL } from 'drizzle-orm';",
-				"import { desc, max, min, sql, type SQL } from 'drizzle-orm';"
-			]
-		],
+		find: 'min(${forecastHour.fetchedAt}) filter',
+		replace: 'max(${forecastHour.fetchedAt}) filter',
 		check: data,
 		expect: /completed by a retry 30 min later.*now/
+	},
+	{
+		name: 'the read model shows a slot that holds only khet that are no longer Points',
+		file: forecastSet,
+		find: 'const setFetchedAt: SQL<Date | null> =\n\tsql`min(${forecastHour.fetchedAt}) filter (where ${inArray(forecastHour.pointId, currentPointIds)})`',
+		replace:
+			'const setFetchedAt: SQL<Date | null> =\n\tsql`coalesce(min(${forecastHour.fetchedAt}) filter (where ${inArray(forecastHour.pointId, currentPointIds)}), min(${forecastHour.fetchedAt}))`',
+		check: data,
+		expect: /AssertionError: .*only an old khet.*now/
+	},
+	{
+		name: 'rows of khet that are no longer Points date the set on show',
+		file: forecastSet,
+		find: ' filter (where ${inArray(forecastHour.pointId, currentPointIds)})',
+		replace: '',
+		check: data,
+		expect: /AssertionError: .*complete, now[\s\S]*"fetchedAt"/
+	},
+	{
+		name: 'the expiry delete goes by rows of khet that are no longer Points',
+		file: forecastSet,
+		find: 'coalesce(${setFetchedAt}, min(${forecastHour.fetchedAt}))',
+		replace: 'min(${forecastHour.fetchedAt})',
+		check: slot,
+		expect: /deleted rows of the set of 2026-04-12T22:30:00.000Z, which had not expired/
+	},
+	{
+		name: 'the expiry delete keeps a slot that holds only khet that are no longer Points',
+		file: forecastSet,
+		find: 'coalesce(${setFetchedAt}, min(${forecastHour.fetchedAt}))',
+		replace: '${setFetchedAt}',
+		check: slot,
+		expect: /left the set of 2026-04-12T21:00:00.000Z, expired since/
 	},
 	{
 		name: 'the cache ignores finished Fetch Runs',

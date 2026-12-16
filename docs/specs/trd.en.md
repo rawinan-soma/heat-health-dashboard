@@ -32,9 +32,9 @@ The system is one SvelteKit application built with `adapter-node` and pnpm, ship
 
 *Source: [`diagrams/class.drawio`](diagrams/class.drawio).*
 
-- **End-to-end sequences:** one fetch attempt (FR-01 to FR-06), and a page read and a health check (FR-07 to FR-27).
+- **End-to-end sequences:** the fetch job of one slot (FR-01 to FR-06), and a page read and a health check (FR-07 to FR-27).
 
-![Sequence: one fetch attempt](diagrams/sequence-fetch.png)
+![Sequence: the fetch job of one slot](diagrams/sequence-fetch.png)
 
 *Source: [`diagrams/sequence-fetch.drawio`](diagrams/sequence-fetch.drawio).*
 

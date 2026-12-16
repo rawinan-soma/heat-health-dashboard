@@ -28,7 +28,6 @@ import {
 } from '../../../../src/lib/server/testing/fake-tmd.ts';
 import {
 	QUOTA_EXCEEDED,
-	startFakeWeatherApi,
 	type FakeAnswer,
 	type Respond
 } from '../../../../src/lib/server/testing/fake-weatherapi.ts';

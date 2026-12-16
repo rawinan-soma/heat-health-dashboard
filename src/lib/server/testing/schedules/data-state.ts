@@ -245,7 +245,7 @@ function national(days: ({ hi: number; temp: number } | null)[]) {
 }
 
 /**
- * What /health must answer for that page at `now`: 503 with no live Point, a Data Time over 13 hours
+ * What /health must answer for that page at `now`: 503 with no unexpired Point, a Data Time over 13 hours
  * old or missing, or more than 10 Provinces without a reading.
  */
 export function expectedHealth(dashboard: Dashboard, now: number): Health {

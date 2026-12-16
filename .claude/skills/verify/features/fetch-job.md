@@ -65,5 +65,5 @@ Preconditions:
 ## Gotchas
 
 - A fetch at the default clock lands in the same slot as the launch fetch, as a later attempt of it. After an `ok` attempt it calls nothing.
-- An hour's `fetched_at` is the start of the attempt that fetched it. The page judges a Point by its last fetch, and nothing deletes `point_hour` rows when a Point expires, so check the page for expiry (see `no-data-banner.md`), not the row count.
+- A Point's `fetched_at` in `point_fetch` is when its last TMD answer arrived, and `point_hour` has no such column. In the old job's `forecast_hour` and `history_hour`, `fetched_at` is the start of the attempt. The page judges a Point by its last fetch, and nothing deletes `point_hour` rows when a Point expires, so check the page for expiry (see `no-data-banner.md`), not the row count.
 - An old-job scenario's answer applies to a Point's forecast and history alike unless its `respond` reads the endpoint.

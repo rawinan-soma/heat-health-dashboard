@@ -179,16 +179,19 @@ const situations: Record<string, (shown: Dashboard, state: State, now: number) =
 		national.reading !== null && forecast.some((day) => day.reading === null),
 	'some Points have expired and others show a value': ({ firstExpiry }, state, now) =>
 		firstExpiry !== null && seeds(state).some((s) => fetchTimes(s).some((t) => t + DAY < now)),
-	'Points are live and no Province has a value': ({ fetchFailedBanner, firstExpiry }) =>
+	'Points are unexpired and no Province has a value': ({ fetchFailedBanner, firstExpiry }) =>
 		!fetchFailedBanner && firstExpiry === null,
-	'Points are live and there is no Data Time': ({ fetchFailedBanner, dataTime }) =>
+	'Points are unexpired and there is no Data Time': ({ fetchFailedBanner, dataTime }) =>
 		!fetchFailedBanner && dataTime === null,
 	'the Data Time is older than the latest run': ({ dataTime, latestRun }) =>
 		dataTime !== null && dataTime < latestRun!.scheduledSlot,
 	'the banner shows over a Data Time and a chart': ({ fetchFailedBanner, dataTime, trend }) =>
 		fetchFailedBanner && dataTime !== null && trend[4].reading !== null,
-	'the banner shows though an old khet is live': ({ fetchFailedBanner }, state, now) =>
-		fetchFailedBanner && state.some((v, k) => v === oldKhetOnly && slots[k] + DAY > now),
+	'the banner shows though an old khet has an unexpired forecast': (
+		{ fetchFailedBanner },
+		state,
+		now
+	) => fetchFailedBanner && state.some((v, k) => v === oldKhetOnly && slots[k] + DAY > now),
 	...Object.fromEntries(
 		['extreme-danger', 'danger', 'warning', 'watch', null].map((level) => [
 			`a Province is ${level ?? 'normal'}`,

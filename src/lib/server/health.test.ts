@@ -32,7 +32,7 @@ describe('healthOf', () => {
 		});
 	});
 
-	it('answers 503 when Points are live and no slot has set a Data Time', () => {
+	it('answers 503 when Points are unexpired and no slot has set a Data Time', () => {
 		expect(healthOf({ ...well, dataTime: null }, now)).toMatchObject({
 			httpStatus: 503,
 			body: { problems: ['stale'], dataTime: null }

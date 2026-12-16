@@ -53,7 +53,7 @@ export type NationalReading = {
 
 /**
  * A day's national values, or null when no Province has a reading that day. Today and the Outlook
- * take them from the Current Forecast of live Points, the trend from History.
+ * take them from the Current Forecast of unexpired Points, the trend from History.
  */
 export type NationalDay = { date: string; reading: NationalReading | null };
 
@@ -101,7 +101,7 @@ export type Dashboard = {
 	/** How many Provinces have no reading today. */
 	missingProvinces: number;
 	/**
-	 * The page warns that fetching failed only when every Point has expired. Live Points whose days
+	 * The page warns that fetching failed only when every Point has expired. Unexpired Points whose days
 	 * lack hours show no data, without it.
 	 */
 	fetchFailedBanner: boolean;
@@ -112,7 +112,7 @@ type DashboardCache = {
 	latestRunId: number | null;
 	today: string;
 	forecastDays: number;
-	/** When the next live Point expires, with or without a value; null when none is live. */
+	/** When the next unexpired Point expires, with or without a value; null when there is none. */
 	holdsUntil: Date | null;
 	dashboard: Dashboard;
 };
@@ -152,7 +152,7 @@ export function loadDashboard(db: Db, clock: () => Date, forecastDays: number): 
 		const cached = cache.get(db);
 		if (cacheHolds(cached, probe, now)) return cached.dashboard;
 
-		const expiries = livePoints(tx, now);
+		const expiries = unexpiredPoints(tx, now);
 		const dashboard: Dashboard = {
 			today: probe.today,
 			dataTime: latestDataTime(tx),
@@ -187,10 +187,10 @@ function latestDataTime(db: Reader): Date | null {
 	return run?.scheduledSlot ?? null;
 }
 
-/** When each live Point expires, by Point. An expired Point is not in it. */
+/** When each unexpired Point expires, by Point. An expired Point is not in it. */
 type Expiries = ReadonlyMap<string, Date>;
 
-function livePoints(db: Reader, now: Date): Expiries {
+function unexpiredPoints(db: Reader, now: Date): Expiries {
 	const fetches = db
 		.select()
 		.from(pointFetch)

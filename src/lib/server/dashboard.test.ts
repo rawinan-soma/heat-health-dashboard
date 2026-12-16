@@ -131,7 +131,7 @@ describe('a day needs every hour from 10:00 to 18:00', () => {
 		).toEqual({ provinceHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 });
 	});
 
-	it('shows no data, without the banner, when all 77 Points are live and none has a complete day', () => {
+	it('shows no data, without the banner, when none of the 77 Points has expired and none has a complete day', () => {
 		const db = openDb(tempDbPath());
 		seed(
 			db,
@@ -294,7 +294,7 @@ describe('loadDashboard', () => {
 			expect(dashboard.trend.at(-1)).toEqual({ date: yesterday, reading: null });
 		});
 
-		it('warns that fetching failed when only that khet is live', () => {
+		it('warns that fetching failed when only that khet has an unexpired forecast', () => {
 			const db = openDb(tempDbPath());
 			seed(db, [oldKhet]);
 			const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
@@ -759,7 +759,7 @@ describe('24 hours after a Point was last fetched, with no new Fetch Run', () =>
 		});
 	});
 
-	it('the first expiry is of a Point with a value, while the banner waits for every live Point', () => {
+	it('the first expiry is of a Point with a value, while the banner waits for every unexpired Point', () => {
 		const db = openDb(tempDbPath());
 		const hourLater = new Date(fetchedAt.getTime() + HOUR);
 		finishRun(db, { slot, fetchedAt, pointIds: [first.dist_code] });

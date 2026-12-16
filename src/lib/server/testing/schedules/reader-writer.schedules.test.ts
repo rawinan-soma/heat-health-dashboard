@@ -319,7 +319,7 @@ describe.each(['page', 'health'] as const)('%s reading while the fetch job write
 	}, 120_000);
 
 	// The Points of the day before expire between the two requests. Before the commit /health answers
-	// 503 (the Data Time is over 13 h old, then no Point is live), after it 200 with the new values.
+	// 503 (the Data Time is over 13 h old, then no Point has an unexpired forecast), after it 200 with the new values.
 	it('answers as a committed state when the old values expire as an attempt brings new ones', async () => {
 		const { runs, statuses } = await exploreStatuses({
 			before: [wholeSlot(slot - DAY)],

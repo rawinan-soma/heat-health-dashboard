@@ -276,7 +276,7 @@ const mutants = [
 		expect: /AssertionError: .*now/
 	},
 	{
-		name: 'the cache ignores a live Point without a value expiring',
+		name: 'the cache ignores an unexpired Point without a value expiring',
 		file: dashboard,
 		find: 'holdsUntil: earliest(expiries.values())',
 		replace: 'holdsUntil: dashboard.firstExpiry',
@@ -380,7 +380,7 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"fetchFailedBanner"/
 	},
 	{
-		name: 'the banner shows when live Points have no value',
+		name: 'the banner shows when unexpired Points have no value',
 		file: dashboard,
 		find: '\t\tcache.set(db, {',
 		replace:
@@ -389,7 +389,7 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"fetchFailedBanner"/
 	},
 	{
-		name: 'a live khet that is no longer a Point keeps the banner away',
+		name: 'an unexpired khet that is no longer a Point keeps the banner away',
 		file: dashboard,
 		find: '\t\t.where(\n\t\t\tinArray(\n\t\t\t\tpointFetch.pointId,\n\t\t\t\tpoints.map((point) => point.dist_code)\n\t\t\t)\n\t\t)\n',
 		replace: '',
@@ -397,7 +397,7 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"fetchFailedBanner"/
 	},
 	{
-		name: 'the first expiry counts a live Point without a value',
+		name: 'the first expiry counts an unexpired Point without a value',
 		file: dashboard,
 		find: 'firstExpiry: earliest(withValue.map(({ point }) => expiries.get(point.dist_code)!))',
 		replace: 'firstExpiry: earliest(expiries.values())',

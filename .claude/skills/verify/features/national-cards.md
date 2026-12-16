@@ -10,7 +10,7 @@ Under the heading, the page shows the Data Time: the latest hour whose fetch got
 - `forecast-days-refused` stops the server at start when `FORECAST_DAYS` is above 2.
 - `forecast-day-short` shows a day with hours only to 07:00 as `—` and `ไม่มีข้อมูล`, and its value again once a fetch completes it.
 - `today-short` shows today's cards as `—` and `ไม่มีข้อมูล`, with the data time and without the banner, when every Province's day lacks an hour.
-- `no-data-cards` shows `—` and `ไม่มีข้อมูล` on every card when no Point is live.
+- `no-data-cards` shows `—` and `ไม่มีข้อมูล` on every card when no Point has an unexpired forecast.
 - `badge-text` gives every badge a level name, never colour alone.
 
 ## How to get to it (user POV)

@@ -122,12 +122,12 @@ describe('the 24-hour edge of the first Point on the image', () => {
 		return { db, run };
 	}
 
-	it('is the expiry the page gives while both Points are live', () => {
+	it('is the expiry the page gives while neither Point has expired', () => {
 		const { db } = twoPoints();
 		expect(loadDashboard(db, () => now, FORECAST_DAYS).firstExpiry).toEqual(expiry);
 	});
 
-	it('leaves the image ready at that instant, and not 1 ms later, though another Point is live', () => {
+	it('leaves the image ready at that instant, and not 1 ms later, though another Point has not expired', () => {
 		const { db, run } = twoPoints();
 		expect(statusAt(db, imageOf(run), expiry).state).toBe('ready');
 		const late = new Date(expiry.getTime() + 1);

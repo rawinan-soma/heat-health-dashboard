@@ -1,11 +1,11 @@
 # Health endpoint
 
-`/health` tells an uptime monitor whether the site has data worth showing. It answers 503 when no Point is live (`no-forecast`), when a Point is live but the Data Time is more than 13 hours old or absent (`stale`), or when more than 10 Provinces have no data today, a Province whose day lacks any hour from 10:00 to 18:00 included (`missing-provinces`). Otherwise it answers 200. The JSON body is always `{status, problems, dataTime, missingProvinces}`: `status` is `ok` or `unavailable`, and `problems` lists the causes that apply. It reads the same values as the page.
+`/health` tells an uptime monitor whether the site has data worth showing. It answers 503 when no Point has an unexpired forecast (`no-forecast`), when one has but the Data Time is more than 13 hours old or absent (`stale`), or when more than 10 Provinces have no data today, a Province whose day lacks any hour from 10:00 to 18:00 included (`missing-provinces`). Otherwise it answers 200. The JSON body is always `{status, problems, dataTime, missingProvinces}`: `status` is `ok` or `unavailable`, and `problems` lists the causes that apply. It reads the same values as the page.
 
 ## Sub-features
 
 - `health-ok` answers 200 with the Data Time and the count of Provinces without data.
-- `health-no-forecast` answers 503 when no Point is live, with the Data Time when there was one.
+- `health-no-forecast` answers 503 when no Point has an unexpired forecast, with the Data Time when there was one.
 - `health-stale` answers 503 when the Data Time is more than 13 hours old, or there is none.
 - `health-missing` answers 503 when more than 10 Provinces have no data.
 

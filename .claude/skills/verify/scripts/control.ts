@@ -303,7 +303,7 @@ const scenarios: Record<string, Scenario> = {
 	},
 	'short-today': {
 		description:
-			'every Point lacks 18:00 today, so no Province has data today, without the banner, as every Point is live',
+			'every Point lacks 18:00 today, so no Province has data today, without the banner, as no Point has expired',
 		fetch: {
 			tmd: () => () => ({ kind: 'sample', hours: (time) => time !== '2026-12-13T18:00:00+07:00' })
 		},

@@ -79,7 +79,7 @@ function fetchesDaysBefore(days: number[]): Date[] {
 /**
  * The quality gates' full page: the global setup fills this database with a fetch at 06:01
  * Asia/Bangkok on each of the five days up to FETCHED_NOW, every Point answering the recorded
- * sample. Its set holds all 126 Points and its trend has all five days of history, so the server
+ * sample. Its set holds all 77 Points and its trend has all five days of history, so the server
  * renders the most the page can show.
  */
 export const FULL_DATABASE_PATH = resolve('.e2e/full.db');

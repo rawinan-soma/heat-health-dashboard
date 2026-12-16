@@ -41,7 +41,7 @@ During hot weather, people and public health staff have no single place to see, 
 **Primary users:** the general public, and public health staff who need to explain a level.
 Operators keep it running.
 
-1. Twice a day, at 06:00 and 18:00 Thai time, the system collects the hourly weather forecast for 126 places: the main district of each Province and the 50 districts of Bangkok.
+1. Twice a day, at 06:00 and 18:00 Thai time, the system collects the hourly weather forecast for 77 places, one in each Province: the main town, or for Bangkok the centre of Phra Nakhon district.
 2. It works out each Province's highest heat index of the day and gives it one of four levels: watch, warning, danger and extreme danger. Below the lowest level, the Province shows as normal. Bangkok takes its hottest district.
 3. The page colours the map by level and shows the national average for today and the next 2 days. It also shows a 5-day trend from recorded weather, not forecasts.
 4. It lists the Provinces at danger and extreme danger, and shows the advice for each level and the number 1669.

@@ -201,8 +201,8 @@ docker compose run --rm fetch node src/lib/server/fetch/backfill-history.ts
 systemctl start heat-health-dashboard-image.service
 ```
 
-- It logs `backfill: <date>: 126 of 126 points complete` for each day, newest first, and exits 0. It exits 1 when a Point of any day is still incomplete.
-- It sends at most 630 requests (five days of 126 Points), plus repeats after HTTP 429. Each Point is saved as it arrives, so run it again after a failure: it asks only for what is missing.
+- It logs `backfill: <date>: 77 of 77 points complete` for each day, newest first, and exits 0. It exits 1 when a Point of any day is still incomplete.
+- It sends at most 385 requests (five days of 77 Points), plus repeats after HTTP 429. Each Point is saved as it arrives, so run it again after a failure: it asks only for what is missing.
 - The page shows the new days on its next load. Nothing needs a restart. The second command makes the Dashboard Image again with them.
 - The WeatherAPI plan decides how far back it can go. The docs say that the Free plan gives only yesterday, so run the backfill while the account still has its trial. On 2026-12-15 the project's key still answered for all five days.
 

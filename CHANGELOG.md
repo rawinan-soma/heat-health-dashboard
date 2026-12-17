@@ -4,6 +4,30 @@
 
 ## Unreleased
 
+### 2026-12-17 · [#79](https://github.com/rawinan-soma/heat-health-dashboard/pull/79) · ปิด / closes #76
+
+**ภาษาไทย**
+
+มีผลเฉพาะกับนักพัฒนา หน้าเว็บและงานของผู้ดูแลระบบไม่เปลี่ยน
+
+Changed
+
+- push ไปที่ branch งานที่มี PR เปิดอยู่ ได้ CI ชุดเดียว เดิมได้สองชุดบน commit เดียวกัน จึงรอนานขึ้นและเสี่ยงเจอเทสต์ที่ล้มแบบสุ่มเป็นสองเท่า
+- CI รันกับทุก PR และทุก push ไปที่ `main`, `dev` และ `spec/**` ส่วน branch งานที่ยังไม่มี PR และการ push tag ไม่รัน CI แล้ว ถ้าอยากให้ CI ตรวจ ให้เปิด PR
+- push ไปที่ `dev` หรือ `spec/**` ขณะที่มี PR เปิดจาก branch นั้น ยังได้สองชุด
+- สิ่งที่ CI ตรวจ และการเผยแพร่ image จาก `main` เหมือนเดิม
+
+**English**
+
+This affects developers only. The page and the operator's work do not change.
+
+Changed
+
+- A push to a work branch with an open PR now starts one CI run. Before, it started two on the same commit, which meant a longer wait and twice the chance of a random test failure.
+- CI runs on every PR, and on every push to `main`, `dev` and `spec/**`. It no longer runs on a work branch without a PR, or on a pushed tag. To have CI check your work, open a PR.
+- A push to `dev` or `spec/**` while a PR from that branch is open still starts two runs.
+- What CI checks, and how images are published from `main`, stay the same.
+
 ### 2026-12-17 · [#78](https://github.com/rawinan-soma/heat-health-dashboard/pull/78) · ปิด / closes #60, #61, #62, #63, #64, #65, #66, #67, #68
 
 **ภาษาไทย**

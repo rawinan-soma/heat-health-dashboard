@@ -4,7 +4,7 @@
 |---|---|
 | **เจ้าของเอกสาร** | ไม่ทราบ (OQ-05) |
 | **ผู้ทบทวน** | ไม่ทราบ (OQ-05) |
-| **เวอร์ชัน** | 0.5 |
+| **เวอร์ชัน** | 0.6 |
 | **วันที่** | 2026-12-17 |
 | **สถานะ** | Draft |
 | **มาจาก** | [SRS](srs.th.md) v0.6 (Draft) และ [PRD](prd.th.md) v0.4 (Draft); คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft นอกจากนี้ยังมาจาก [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), [`GLOSSARY.md`](../../GLOSSARY.md), บันทึกการค้นคว้าใน [`docs/research/`](../research/) และ issues [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) ถึง [#24](https://github.com/rawinan-soma/heat-health-dashboard/issues/24) โดยหลักคือ spec ของเวอร์ชันแรก [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) และ ticket #15 ถึง #24 ของ spec นั้น; การเปลี่ยนมาใช้ TMD [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60) ถึง [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68); และ ADR [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0003](../adr/0003-jobs-as-compose-services-on-systemd-timers.md), [0005](../adr/0005-dashboard-image-made-by-its-own-job.md) และ [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md) |
@@ -208,7 +208,7 @@ TD-01 ถึง TD-18 บันทึกการตัดสินใจที�
 
 ## 10. CI/CD
 
-- **Pipeline:** CI รันด้วย `TZ=UTC` (ทุกการ push และ pull request แบบเดียวกับ as-dashboard): `pnpm check` (svelte-check), `pnpm lint` (prettier และ eslint), `pnpm test` (Vitest บนไฟล์ SQLite ชั่วคราว), `pnpm test:e2e` (Playwright บน build จริง Chromium, Firefox และ WebKit พร้อม profile ของ iPhone) และ `pnpm test:gates` ซึ่งมี axe-core, งบประมาณ JavaScript และขนาดหน้าเว็บ และการตรวจการ render บน server (#13, #14, #15, #24) CI build ทั้งสอง image และตรวจว่างานใน image เริ่มได้ด้วย แล้ว push ไปที่ GHCR เฉพาะเมื่อทุกขั้นผ่านและเฉพาะจาก `main` แบบเดียวกับ as-dashboard CI ไม่เคย deploy และไม่มี credential ของ server (#1, #14)
+- **Pipeline:** CI รันด้วย `TZ=UTC` (ทุก pull request และทุกการ push ไปที่ `main`, `dev` และ `spec/**`; #76): `pnpm check` (svelte-check), `pnpm lint` (prettier และ eslint), `pnpm test` (Vitest บนไฟล์ SQLite ชั่วคราว), `pnpm test:e2e` (Playwright บน build จริง Chromium, Firefox และ WebKit พร้อม profile ของ iPhone) และ `pnpm test:gates` ซึ่งมี axe-core, งบประมาณ JavaScript และขนาดหน้าเว็บ และการตรวจการ render บน server (#13, #14, #15, #24) CI build ทั้งสอง image และตรวจว่างานใน image เริ่มได้ด้วย แล้ว push ไปที่ GHCR เฉพาะเมื่อทุกขั้นผ่านและเฉพาะจาก `main` แบบเดียวกับ as-dashboard CI ไม่เคย deploy และไม่มี credential ของ server (#1, #14)
 - **Branching และ image:** `main` เป็น base branch ทุก commit บน `main` ที่ผ่าน CI เผยแพร่ image ของแอปพลิเคชันและ image ของงานภาพแดชบอร์ดไปที่ GHCR ทั้งสองมี tag เป็น `sha-` ตามด้วยเจ็ดตัวแรกของ commit (#23, #52)
 - **Deploy:** ผู้ดูแลระบบทำด้วยมือตาม runbook: ใส่ tag ของ image ใน `.env` pull image จาก GHCR และรันด้วย Docker Compose (#1, #14, #23) ทั้งสอง service รัน migration เมื่อเริ่ม migration มีแต่การเพิ่ม การรัน `fetch` ตัวเก่ากับ `web` ตัวใหม่จึงใช้ฐานข้อมูลร่วมกันได้ระหว่างการ deploy และผู้ดูแลระบบย้อนกลับได้โดยใส่ tag ก่อนหน้า (TD-03; runbook ส่วนที่ 4) ข้อยกเว้นคือ `0003_drop_weatherapi`: การย้อนกลับข้าม migration นี้ต้องใช้ไฟล์สำรองที่ทำไว้ก่อนสลับ (runbook ส่วนที่ 8)
 - **ก่อน deploy ขึ้น production:** สำหรับเวอร์ชันที่เปลี่ยน UI หรืองานดึงข้อมูล ต้องทำ checklist ใน runbook (smoke test ของ TMD, Lighthouse, การตรวจการเข้าถึงได้ด้วยมือ) และบันทึกใน GitHub Release ของเวอร์ชันนั้น (NFR-13)
@@ -246,6 +246,7 @@ NFR-16 ไม่ได้กำหนดเปอร์เซ็นต์ covera
 
 | เวอร์ชัน | วันที่ | ผู้เขียน | การเปลี่ยนแปลง |
 |---|---|---|---|
+| 0.6 | 2026-12-17 | Craftman ในนามเจ้าของ repository | CI รันเมื่อ push ไปที่ `main`, `dev` และ `spec/**` เท่านั้น และรันทุก pull request (#76): pipeline ใน §10 |
 | 0.5 | 2026-12-17 | Craftman ในนามเจ้าของ repository | TMD เป็นผู้ให้บริการเพียงรายเดียว (#60, #61, #64, #67, #68): §1, ตารางองค์ประกอบ, §3, TD-03 ถึง TD-09, TD-16, TD-17, §5, §7 ถึง §12 ตอนนี้เอกสารอธิบายระบบที่สร้างแล้ว: เวอร์ชัน `cloudflared` การสำรองข้อมูล และงานภาพแดชบอร์ดตรงกับใน repository TD-19 และ TD-20 บอกสิ่งที่โค้ดทำ TD-11, TD-13, §5 และ §12 ให้คำตอบของ OQ-12, OQ-33 และ OQ-34 |
 | 0.4 | 2026-12-17 | Craftman ในนามเจ้าของ repository | `/health` ไม่ผ่านเมื่อข้อมูลเก่ากว่า 3 ชั่วโมง และระบุแต่ละเหตุ (#66): TD-18, route `/health` ใน §6 และการทดสอบใน §12 |
 | 0.3 | 2026-12-17 | Craftman ในนามเจ้าของ repository | หน้าเว็บและ `/health` อ่านเฉพาะตาราง TMD (#65): read model, cache, TD-05, TD-06, TD-18 และ route `/health` |

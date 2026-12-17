@@ -1,6 +1,11 @@
-import Database from 'better-sqlite3';
-import { readMigrationFiles } from 'drizzle-orm/migrator';
+import type Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
+import {
+	databaseAt,
+	databaseOfWeatherApi,
+	WEATHERAPI_ROWS,
+	WEATHERAPI_TABLES
+} from '../testing/old-database.ts';
 import { runNode } from '../testing/spawn.ts';
 import { APP_TABLES, appTablesIn } from '../testing/tables.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
@@ -8,27 +13,6 @@ import { databasePath, openDb } from './client.ts';
 import { hourlyFetchRun } from './schema.ts';
 
 const OPEN_DB = "import { openDb } from './src/lib/server/db/client.ts'; openDb(process.argv[1]);";
-
-/** A new database at `path` as the app left it when it had only the first `count` migrations. */
-function databaseAt(path: string, count: number) {
-	const sqlite = new Database(path);
-	sqlite.exec(
-		'CREATE TABLE "__drizzle_migrations" (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)'
-	);
-	for (const migration of readMigrationFiles({ migrationsFolder: 'drizzle' }).slice(0, count)) {
-		for (const statement of migration.sql) sqlite.exec(statement);
-		sqlite
-			.prepare('INSERT INTO "__drizzle_migrations" (hash, created_at) VALUES (?, ?)')
-			.run(migration.hash, migration.folderMillis);
-	}
-	return sqlite;
-}
-
-const WEATHERAPI_TABLES = ['fetch_run', 'forecast_hour', 'history_hour'];
-const WEATHERAPI_ROWS = `
-	INSERT INTO fetch_run VALUES (7, 100, 1, 101, 102, 'partial', 76, 75, 'boom', 70), (8, 100, 2, 103, NULL, NULL, 0, 0, NULL, 0);
-	INSERT INTO forecast_hour VALUES ('1101', 3600, '1970-01-01', 101, 100, 33.5, 60.25, 41), ('1017', 3600, '1970-01-01', 101, 100, 34, 61, 42);
-	INSERT INTO history_hour VALUES ('1101', 0, '1970-01-01', 101, 31.5, 70, 39)`;
 
 /** A database at migration 0002, the only version with the tables of both sources, with rows in each. */
 function databaseOfBothSources(path: string) {
@@ -80,9 +64,7 @@ describe('openDb', () => {
 
 	it('turns the database of the version before TMD into an empty one', () => {
 		const path = tempDbPath();
-		const old = databaseAt(path, 2);
-		old.exec(WEATHERAPI_ROWS);
-		old.close();
+		databaseOfWeatherApi(path).close();
 		expect(appTablesIn(path)).toEqual(WEATHERAPI_TABLES);
 
 		const { $client: migrated } = openDb(path);

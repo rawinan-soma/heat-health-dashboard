@@ -5,6 +5,7 @@ import { loadDashboard } from '../dashboard.ts';
 import { openDb } from '../db/client.ts';
 import { FAKE_TMD_TOKEN, type FakeTmdAnswer } from '../testing/fake-tmd.ts';
 import { runFetchTmdEntry } from '../testing/fetch-tmd-entry.ts';
+import { databaseOfWeatherApi, weatherApiRowsIn } from '../testing/old-database.ts';
 import { runNode } from '../testing/spawn.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
 
@@ -101,15 +102,19 @@ describe('the TMD fetch entry', () => {
 		});
 	});
 
-	it('stops before any request without a token', async () => {
+	it('stops before any request without a token, and leaves the old data as it was', async () => {
+		const databasePath = tempDbPath();
+		databaseOfWeatherApi(databasePath).close();
+		const before = weatherApiRowsIn(databasePath);
 		const { results, requests } = await runFetchTmdEntry({
-			databasePath: tempDbPath(),
+			databasePath,
 			now,
 			env: { TMD_NWP_TOKEN: '' }
 		});
 		expect(results[0].status).toBe(1);
 		expect(results[0].stderr).toContain('TMD_NWP_TOKEN is not set');
 		expect(requests).toBe(0);
+		expect(weatherApiRowsIn(databasePath)).toEqual(before);
 	});
 
 	it('stops without DATABASE_PATH', async () => {

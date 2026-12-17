@@ -10,11 +10,13 @@ let imageDir: string | null;
 let siteUrl: string | null;
 
 export const init: ServerInit = () => {
-	db = openDb(databasePath());
+	const path = databasePath();
 	now = clockFromEnv().now;
 	forecastDays = forecastDaysFromEnv();
 	imageDir = process.env.DASHBOARD_IMAGE_DIR || null;
 	siteUrl = process.env.SITE_URL || null;
+	// Last, after the settings: opening the database migrates it, which can delete data.
+	db = openDb(path);
 };
 
 export const handle: Handle = ({ event, resolve }) => {

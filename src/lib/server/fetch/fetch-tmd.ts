@@ -9,9 +9,11 @@ import { databasePath, openDb } from '../db/client.ts';
 import { jobFailed, runHourlyFetchJob } from './hourly-fetch.ts';
 import { tmdApiFromEnv } from './tmd.ts';
 
-const db = openDb(databasePath());
+const path = databasePath();
 const clock = clockFromEnv();
 const tmd = tmdApiFromEnv(clock);
+// After the settings: opening the database migrates it, which can delete data.
+const db = openDb(path);
 const slot = hourlySlotAt(clock.now());
 const job = await runHourlyFetchJob({ db, tmd, clock, slot });
 if (jobFailed(job)) process.exitCode = 1;

@@ -4,14 +4,78 @@
 
 ## Unreleased
 
+### 2026-12-17 · [#78](https://github.com/rawinan-soma/heat-health-dashboard/pull/78) · ปิด / closes #60, #61, #62, #63, #64, #65, #66, #67, #68
+
+**ภาษาไทย**
+
+> ⚠️ **BREAKING: การ deploy เวอร์ชันนี้ลบข้อมูลเดิมจาก WeatherAPI ทั้งหมด** บน server ที่เคยรันเวอร์ชันเก่า พยากรณ์ ข้อมูลย้อนหลัง และบันทึกการดึงข้อมูลจะถูกลบทันทีที่เวอร์ชันใหม่เปิดฐานข้อมูล ต้องให้เจ้าของสั่งก่อน แล้วทำตาม [`docs/runbook.md`](docs/runbook.md) หัวข้อ 8 ซึ่งเริ่มด้วยการสำรองข้อมูลและมีวิธีย้อนกลับ ห้าม deploy ตามขั้นตอนปกติ การติดตั้งใหม่ไม่มีข้อมูลเดิมให้ลบ
+
+Added
+
+- `ops/restore.sh --check` ตรวจว่าไฟล์ backup ใช้กู้คืนได้หรือไม่ โดยไม่เปลี่ยนข้อมูลใด
+- คู่มือมีขั้นตอนสลับจาก WeatherAPI ไป TMD และวิธีย้อนกลับ (หัวข้อ 8)
+- คู่มือมีสองเรื่องที่เจ้าของต้องตรวจก่อนเปิดหน้าเว็บให้คนทั่วไปดู คือ อายุของ token และเงื่อนไขการใช้ข้อมูลของ TMD (หัวข้อ 1)
+
+Changed
+
+- พยากรณ์ทั้งหมดมาจากกรมอุตุนิยมวิทยา (TMD) แบบรายชั่วโมง แทน WeatherAPI และท้ายหน้าเว็บระบุที่มาใหม่นี้
+- แต่ละจังหวัดใช้ค่าจากจุดเดียวที่ตัวเมือง กรุงเทพมหานครใช้เขตพระนคร รวม 77 จุด
+- วันหนึ่งมีค่าเมื่อมีข้อมูลครบทุกชั่วโมงตั้งแต่ 10:00 ถึง 18:00 น. ถ้าไม่ครบจะแสดง "ไม่มีข้อมูล"
+- ค่าสูงสุดของวันนี้ไม่ลดลงเพียงเพราะพยากรณ์ชุดใหม่เริ่มในตอนเย็น
+- จังหวัดที่ดึงข้อมูลไม่สำเร็จยังแสดงค่าเดิมได้ถึง 24 ชั่วโมงหลังการดึงสำเร็จครั้งล่าสุด
+- กราฟแนวโน้มเริ่มจากว่าง และมีวันย้อนหลังเพิ่มวันละหนึ่งวัน
+- ปุ่มบันทึกภาพบอกรอบที่ดึงข้อมูล คือ "บันทึกเป็นภาพ (รอบ HH:MM น.)"
+- ผู้ดูแลระบบ: ระบบดึงข้อมูลทุกชั่วโมง แทนวันละ 2 รอบ และลองได้รอบละไม่เกิน 3 ครั้ง
+- ผู้ดูแลระบบ: งานดึงข้อมูลจบด้วย exit 1 เมื่อการลองของงานนั้นไม่ได้ข้อมูลเลยและไม่เหลือเวลาลองใหม่ในรอบนั้น
+- ผู้ดูแลระบบ: `/health` ตอบ 503 เมื่อข้อมูลเก่ากว่า 3 ชั่วโมง จากเดิม 13 ชั่วโมง และบอกทุกสาเหตุที่พบ
+- ผู้ดูแลระบบ: ใน `.env` ให้ตั้ง `TMD_NWP_TOKEN` แทน `WEATHERAPI_KEY` และตั้ง `FORECAST_DAYS` ได้ไม่เกิน `2` ถ้ามากกว่านั้นเว็บจะไม่เริ่มทำงาน
+- ผู้ดูแลระบบ: `ops/restore.sh` ไม่รับไฟล์ backup จากก่อนการสลับมา TMD
+
+Removed
+
+- การดึงข้อมูลจาก WeatherAPI และการตั้งค่าทั้งหมดของมัน
+- คำสั่ง `pnpm backfill:history` TMD ไม่มีข้อมูลของวันที่ผ่านมาให้เติม
+- คำสั่ง `pnpm fetch` และ `pnpm smoke:fetch` ใช้ `pnpm fetch:tmd` และ `pnpm smoke:tmd` แทน
+
+**English**
+
+> ⚠️ **BREAKING: deploying this version deletes all the old WeatherAPI data.** On a server that has run the old version, the forecasts, the past days and the fetch log are deleted as soon as the new version opens the database. The owner must order it first. Then follow section 8 of [`docs/runbook.md`](docs/runbook.md), which starts with a backup and includes the way back. Do not use the normal deploy steps. A new install has no old data to delete.
+
+Added
+
+- `ops/restore.sh --check` says whether a backup file can be restored, and changes nothing.
+- The runbook has the steps to switch from WeatherAPI to TMD, and the way back (section 8).
+- The runbook lists two things that the owner must check before the page is public: how long the token lasts, and TMD's terms for using its data (section 1).
+
+Changed
+
+- Every forecast now comes from the hourly data of the Thai Meteorological Department (TMD) instead of WeatherAPI. The foot of the page names the new source.
+- Each Province is read at one point, at its town. Bangkok is read at Phra Nakhon khet. There are 77 points in all.
+- A day has a value only with data for every hour from 10:00 to 18:00. Otherwise it shows "ไม่มีข้อมูล" (no data).
+- Today's maximum does not fall just because a new forecast starts in the evening.
+- A Province whose fetch fails keeps its values for up to 24 hours after its last successful fetch.
+- The trend chart starts empty and gains one past day per day.
+- The save-as-image button names the fetch round: "บันทึกเป็นภาพ (รอบ HH:MM น.)".
+- For operators: data is fetched every hour instead of twice a day, with up to three attempts an hour.
+- For operators: a fetch job exits 1 when its own attempt got no data and it is too late to try again in that hour.
+- For operators: `/health` answers 503 when the data is over 3 hours old. The limit was 13 hours. It also names every cause it finds.
+- For operators: in `.env`, set `TMD_NWP_TOKEN` in place of `WEATHERAPI_KEY`. `FORECAST_DAYS` can be at most `2`. With a higher number the site does not start.
+- For operators: `ops/restore.sh` refuses a backup from before the switch to TMD.
+
+Removed
+
+- Fetching from WeatherAPI, and all its settings.
+- The command `pnpm backfill:history`. TMD has no past days to fill in.
+- The commands `pnpm fetch` and `pnpm smoke:fetch`. Use `pnpm fetch:tmd` and `pnpm smoke:tmd` instead.
+
 ### 2026-12-15 · [#59](https://github.com/rawinan-soma/heat-health-dashboard/pull/59) · ไม่มี ticket: เจ้าของขอให้กราฟมีข้อมูลย้อนหลังครบ / no ticket: the owner asked for the past days on the chart
 
 **ภาษาไทย**
 
 Added
 
-- ผู้ดูแลระบบ: คำสั่ง `pnpm backfill:history` เติมข้อมูลย้อนหลัง 5 วันก่อนวันนี้ให้กราฟแนวโน้ม เดิมกราฟหลังติดตั้งใหม่ได้จุดเพิ่มแค่วันละจุด
-- ผู้ดูแลระบบ: คำสั่งนี้ขอเฉพาะข้อมูลที่ยังขาด ถ้าหยุดกลางทางให้รันซ้ำ วิธีรันอยู่ใน `docs/runbook.md`
+- ผู้ดูแลระบบ: คำสั่ง `pnpm backfill:history` เติมข้อมูลย้อนหลัง 5 วันก่อนวันนี้ให้กราฟแนวโน้ม เดิมกราฟหลังติดตั้งใหม่ได้จุดเพิ่มแค่วันละจุด **คำสั่งนี้ถูกลบแล้วใน [#78](https://github.com/rawinan-soma/heat-health-dashboard/pull/78) ห้ามรัน**
+- ผู้ดูแลระบบ: คำสั่งนี้ขอเฉพาะข้อมูลที่ยังขาด วิธีรันถูกนำออกจาก `docs/runbook.md` แล้วใน [#78](https://github.com/rawinan-soma/heat-health-dashboard/pull/78)
 
 Changed
 
@@ -21,8 +85,8 @@ Changed
 
 Added
 
-- For operators: the command `pnpm backfill:history` fills the trend chart's five days before today. Before, a new install gained only one point per day.
-- For operators: the command asks only for what is missing, so run it again if it stops halfway. `docs/runbook.md` says how to run it.
+- For operators: the command `pnpm backfill:history` fills the trend chart's five days before today. Before, a new install gained only one point per day. **[#78](https://github.com/rawinan-soma/heat-health-dashboard/pull/78) removed this command. Do not run it.**
+- For operators: the command asked only for what was missing. [#78](https://github.com/rawinan-soma/heat-health-dashboard/pull/78) removed its instructions from `docs/runbook.md`.
 
 Changed
 
@@ -51,7 +115,7 @@ Fixed
 Changed
 
 - การ์ดพยากรณ์วันมะรืนแสดงแค่วันที่ เช่น "15 ธ.ค." แทน "มะรืนนี้ 15 ธ.ค." ตามที่เจ้าของขอในการรีวิว #54
-- ถ้าตั้ง `FORECAST_DAYS=3` การ์ดวันที่สามก็แสดงแค่วันที่ เช่น "16 ธ.ค." แทน "อีก 3 วัน 16 ธ.ค." การ์ดทุกใบหลังพรุ่งนี้จึงอ่านแบบเดียวกัน
+- ถ้าตั้ง `FORECAST_DAYS=3` การ์ดวันที่สามก็แสดงแค่วันที่ เช่น "16 ธ.ค." แทน "อีก 3 วัน 16 ธ.ค." การ์ดทุกใบหลังพรุ่งนี้จึงอ่านแบบเดียวกัน **ตั้งแต่ [#78](https://github.com/rawinan-soma/heat-health-dashboard/pull/78) ห้ามตั้งค่านี้เกิน `2` เพราะเว็บจะไม่เริ่มทำงาน**
 - การ์ด "วันนี้" และ "พรุ่งนี้ 14 ธ.ค." เหมือนเดิม
 - ภาพ dashboard ที่ดาวน์โหลดได้เปลี่ยนตามหน้าเว็บ เพราะใช้การ์ดชุดเดียวกัน
 
@@ -60,7 +124,7 @@ Changed
 Changed
 
 - The forecast card for the day after tomorrow now shows the date alone, such as "15 ธ.ค.", instead of "มะรืนนี้ 15 ธ.ค." (the day after tomorrow). The owner asked for this in the review of #54.
-- With `FORECAST_DAYS=3`, the third card also shows the date alone, such as "16 ธ.ค.", instead of "อีก 3 วัน 16 ธ.ค." (in 3 days). Every card after tomorrow now reads the same way.
+- With `FORECAST_DAYS=3`, the third card also shows the date alone, such as "16 ธ.ค.", instead of "อีก 3 วัน 16 ธ.ค." (in 3 days). Every card after tomorrow now reads the same way. **Since [#78](https://github.com/rawinan-soma/heat-health-dashboard/pull/78), do not set this above `2`: the site does not start.**
 - The "วันนี้" (today) and "พรุ่งนี้ 14 ธ.ค." (tomorrow) cards are unchanged.
 - The downloadable dashboard image changes with the page, because it uses the same cards.
 

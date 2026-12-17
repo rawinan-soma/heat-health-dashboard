@@ -48,7 +48,7 @@ No source states a measurable business goal, a current value or a target value. 
 |---|---|---|---|
 | General public | Reads the dashboard on a computer or a phone, with no login (`GLOSSARY.md`, #1) | Know today's heat-related Risk Level of each Province, and what to do about it (#1) | The values are forecasts and can differ from real conditions (#12) |
 | Public health staff (เจ้าหน้าที่สาธารณสุข) | Use the same public page, with no login (#14, X3) | Explain where a Risk Level comes from when asked: Bangkok from Phra Nakhon khet (#62), the NWS method, the Daily Max Heat Index, the National Heat Index as a mean, and a trend from history only (#14, stories 27 to 31) | A trend that mixes old forecasts with recorded values (#14, story 31) |
-| At-risk groups and outdoor workers | Read the advice for their group at each Risk Level | Advice that fits their situation. Source: the column "คำแนะนำสำหรับกลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง" of the advice table in the prototype (`prototypes/dashboard-layout/index.html`). The prototype is not a decision: confirm (OQ-07) | Unknown (OQ-07) |
+| At-risk groups and outdoor workers | Read the advice for their group at each Risk Level | Advice that fits their situation. Source: the column "คำแนะนำสำหรับกลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง" of the advice table in the prototype (`prototypes/dashboard-layout/index.html`). The page has this column, with the mockup's wording (OQ-07) | Unknown (OQ-07) |
 | Producer: กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม กรมควบคุมโรค (Division of Occupational and Environmental Diseases, Department of Disease Control) | Named as the producer in the footer (#12) | Every Risk Level can be explained as "the same method the Thai Meteorological Department uses" (ADR 0001). The page meets the data terms and licences (#12) | TMD's terms for publishing the data have not been found. The owner checks them before the switch to TMD (#60, #67) |
 | System operator | Deploys the system by hand and follows the runbook (#1). Receives alerts when data is missing (#13) | Learn quickly when the data fetch fails (#9, #13) | Who this is: Unknown (OQ-06) |
 
@@ -64,7 +64,7 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 |---|---|---|---|---|---|
 | US-01 | member of the general public | to see today's Risk Level of every Province on a map of Thailand (#1, #7) | I know which areas face which risk today | Unknown (OQ-03) | FR-08, FR-09, FR-10, FR-13 |
 | US-02 | member of the general public | to point at or tap one Province and see its name, Province Heat Index, Risk Level and maximum temperature (#7) | I can check one Province without reading a table | Unknown (OQ-03) | FR-09, FR-14 |
-| US-03 | member of the general public | to see today's National Heat Index and today's maximum temperature for the country (#1, #7). How the country's maximum temperature is defined: Unknown (OQ-08) | I get the overall picture at a glance | Unknown (OQ-03) | FR-11, FR-15 |
+| US-03 | member of the general public | to see today's National Heat Index and today's maximum temperature for the country (#1, #7). The country's maximum temperature is the mean of the Provinces' maximum temperatures (OQ-08) | I get the overall picture at a glance | Unknown (OQ-03) | FR-11, FR-15 |
 | US-04 | member of the general public | to see the National Heat Index forecast, with its Risk Level, for the next 2 days (#1, #5, #19; tomorrow and the day after: OQ-10) | I can plan the coming days | Unknown (OQ-03) | FR-01, FR-11, FR-16 |
 | US-05 | member of the general public | to see how the National Heat Index changed over the last 5 days (#1, #9; #20 says the past 5 days from history, which answers OQ-09; awaiting the owner's close) | I can tell whether the heat is rising or falling | Unknown (OQ-03) | FR-03, FR-11, FR-17 |
 | US-06 | member of the general public | to see the list of Provinces at the Risk Levels อันตรายมาก and อันตราย (#1, #7) | I find the most dangerous Provinces quickly | Unknown (OQ-03) | FR-18 |
@@ -89,10 +89,10 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 
 | # | In scope | Reason / source |
 |---|---|---|
-| S1 | **Public Thai-language web dashboard.** Anyone can open it. There is no login. The Thai page title is not decided (OQ-11). | `GLOSSARY.md`; #1 (scope; out of scope: login) |
+| S1 | **Public Thai-language web dashboard.** Anyone can open it. There is no login. The Thai page title is "ดัชนีความร้อนรายจังหวัด" (OQ-11). | `GLOSSARY.md`; #1 (scope; out of scope: login) |
 | S2 | **Seven sections from the mockup:** a Risk Level map by Province; cards for maximum temperature (definition: OQ-08) and the National Heat Index; the forecast; the 5-day trend; the list of Provinces at อันตรายมาก and อันตราย; the Department of Health advice table; the emergency number 1669. | #1 (scope); #7 (layout) |
 | S3 | **All 77 Provinces, measured at 77 Points, one each:** the town of 76 Provinces and the centre of Phra Nakhon khet for Bangkok (#62). The Point file is on `main` (`data/thai_mueang_and_bkk_khet_coordinates.csv`, #16). | `GLOSSARY.md` (Point, Province, Province Heat Index); #1; #16; #62 (replaces #10) |
-| S4 | **Risk Level by the Department of Health criteria:** เฝ้าระวัง, เตือนภัย, อันตราย and อันตรายมาก. A value below 27.0 °C has no Risk Level and is shown in grey as "ปกติ". The criteria and the advice wording are used as the mockup shows them, without change. The mockup is not in the repository (OQ-07). | `GLOSSARY.md` (Risk Level); #1; #3; #16 |
+| S4 | **Risk Level by the Department of Health criteria:** เฝ้าระวัง, เตือนภัย, อันตราย and อันตรายมาก. A value below 27.0 °C has no Risk Level and is shown in grey as "ปกติ". The criteria and the advice wording are used as the mockup shows them, without change. The wording is in `src/lib/advice.ts` (OQ-07). | `GLOSSARY.md` (Risk Level); #1; #3; #16 |
 | S5 | **Heat Index computed by the project with the NOAA/NWS method,** the same method the Thai Meteorological Department uses. No provider's heat index is used, stored or shown. | ADR 0001; #6; #60 |
 | S6 | **Forecast for the next 2 days** (tomorrow and the day after: OQ-10). The number of days is a setting, from 0 to 2 (#65). | #5, #65 |
 | S7 | **5-day trend from history data only.** A day with no history data has no point on the trend. #20 says the past 5 days, so today is not one of them (OQ-09, awaiting the owner's close). Since #65 history is the last TMD value kept of each past hour, not an observation. | #1; #9; #20; #65 |
@@ -140,7 +140,7 @@ Named so nobody adds them back without reopening the decision.
 
 | Version | Date | Author | Change | Approver |
 |---|---|---|---|---|
-| 0.4 | 2026-12-17 | Craftman for the repository owner | TMD is the only provider (#68): §2 items 2 to 4, the non-goals, the producer in §4, US-19, S5, S8 and X9. X1 and §6.3 name the Dashboard Image that #48 added | |
+| 0.4 | 2026-12-17 | Craftman for the repository owner | TMD is the only provider (#68): §2 items 2 to 4, the non-goals, the producer in §4, US-19, S5, S8 and X9. X1 and §6.3 name the Dashboard Image that #48 added. §4, US-03, S1 and S4 give the answers of OQ-07, OQ-08 and OQ-11 | |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page shows TMD data only (#65): S6, S8, S10, X7, X8, X11, X14 and §6.3 | |
 | 0.2 | 2026-12-14 | Document-writer (AI agent), for the same command | Folded in spec #14 and tickets #15 to #24: the problem statement (§2 item 1), public health staff as a user group (§4, US-20), the Point file (S3), the trend as the past 5 days (S7), Risk Levels on the forecast (US-04), and the text alternative (S14). Filled the "Lands in FR" column from SRS §6.2.3. Replaced the provisional OQ IDs with the final IDs of SRS §6.4. | |
 | 0.1 | 2026-12-13 | Document-writer (AI agent), for the repository owner's command `complete-document heat-health-dashboard` | First draft | |

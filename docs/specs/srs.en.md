@@ -54,7 +54,7 @@ The software does not measure or show observed weather, does not replace officia
 
 **Numbers.** Every threshold, time limit and count comes from an issue, the glossary, ADR 0001 or a research note, and cites it. Figures that were measured say so and give the date; most come from live API calls during research.
 
-**Times and dates.** Days are calendar days in Asia/Bangkok (glossary, Daily Max Heat Index). Instants are stored as epoch integers together with the Asia/Bangkok date, worked out from the timezone database at write time, never from a fixed +7 offset (#9). How dates and times are displayed (era, format) is not decided (OQ-18).
+**Times and dates.** Days are calendar days in Asia/Bangkok (glossary, Daily Max Heat Index). Instants are stored as epoch integers together with the Asia/Bangkok date, worked out from the timezone database at write time, never from a fixed +7 offset (#9). The page shows dates and times in the Buddhist era, such as "13 ธ.ค. 2569 06:00 น." (OQ-18).
 
 ### 1.3 Scope
 
@@ -130,13 +130,13 @@ Four properties of that position are load-bearing:
 | **Be honest about the data**: last update time, warning when no current forecast is left, footer with sources and disclaimer | FR-21, FR-22, FR-23 |
 | **Let the operator run it**: health endpoint, number of forecast days as a setting | FR-24, FR-25 |
 
-**Functions the product deliberately does not have**, restated because their absence is a decision: no infographic export (X1); no per-khet Bangkok view (X2); no login or staff tools (X3); no "check your province" section (X4); no day selector on the map (X5, FR-13); no zoom, pan, basemap or tiles (X6); no third forecast day after today (X7, FR-25); no second data source (X8); no display or classification by a provider's heat index (X9, FR-07); no calculation explainer, no "ค่าคาดการณ์" labels, no outside links (X10, FR-23); no "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา" line (X11, FR-23); no dark mode (X12); no call link or fixed 1669 button (X13, FR-20); no trend filled from old forecasts (X14, FR-17).
+**Functions the product deliberately does not have**, restated because their absence is a decision: no per-khet Bangkok view (X2); no login or staff tools (X3); no "check your province" section (X4); no day selector on the map (X5, FR-13); no zoom, pan, basemap or tiles (X6); no third forecast day after today (X7, FR-25); no second data source (X8); no display or classification by a provider's heat index (X9, FR-07); no calculation explainer, no "ค่าคาดการณ์" labels, no outside links (X10, FR-23); no "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา" line (X11, FR-23); no dark mode (X12); no call link or fixed 1669 button (X13, FR-20); no trend filled from old forecasts (X14, FR-17).
 
 ### 2.3 User classes and characteristics
 
 | Class | Count | Authenticated | Characteristics | Frequency |
 |---|---|---|---|---|
-| **General public** | Unknown (OQ-24) | No. Anyone with the address can open the page (S1; X3) | Reads Thai. Uses a computer or a phone, possibly a screen reader or only a keyboard (#13). Sees today's Risk Levels, the national values, the forecast, the trend, the advice, 1669 and the footer. Never sees the fetch log or the health detail beyond what the page shows. People in at-risk groups and outdoor workers are part of this class; whether the page gives them separate advice is OQ-07. | Unknown (OQ-24) |
+| **General public** | Unknown (OQ-24) | No. Anyone with the address can open the page (S1; X3) | Reads Thai. Uses a computer or a phone, possibly a screen reader or only a keyboard (#13). Sees today's Risk Levels, the national values, the forecast, the trend, the advice, 1669 and the footer. Never sees the fetch log or the health detail beyond what the page shows. People in at-risk groups and outdoor workers are part of this class; the advice table has a column for them (OQ-07). | Unknown (OQ-24) |
 | **Public health staff** (เจ้าหน้าที่สาธารณสุข) | Unknown (OQ-24) | No. They use the same public page; there are no staff tools (X3) | Need to explain where a Risk Level comes from: Bangkok from Phra Nakhon khet (#62), the NWS method, Daily Max, the National mean, the trend from history (#14, stories 27–31; PRD §4, US-20). | Unknown (OQ-24) |
 | **System operator** | Unknown (OQ-06) | Not through the application. Works on the host by shell and receives alert emails from the uptime service (#1, #13) | Deploys by hand and follows the runbook (#1). Sets the number of forecast days (#5). Reads the fetch log and the journal. Runs the release checklist (#13). | When alerted, and at each release (#13) |
 
@@ -178,7 +178,7 @@ The uptime service (UptimeRobot) and the scheduler that starts the fetch job are
 | # | Constraint | Consequence |
 |---|---|---|
 | C10 | **Province boundaries are CC BY-IGO and require attribution** (#4) | The footer credits กรมแผนที่ทหาร/OCHA (CC BY-IGO) (FR-23). |
-| C11 | **The Department of Health criteria and advice are used as the mockup shows them, without change** (#1, #3) | Thresholds are fixed in the glossary; the advice wording comes from the mockup, which is not in the repository (OQ-07). |
+| C11 | **The Department of Health criteria and advice are used as the mockup shows them, without change** (#1, #3) | Thresholds are fixed in the glossary; the advice wording is the mockup's, word for word, in `src/lib/advice.ts` (OQ-07). |
 
 **Imposed by the environment:**
 
@@ -219,7 +219,7 @@ The uptime service (UptimeRobot) and the scheduler that starts the fetch job are
 | **Footer text** | General public | Normative copy (wording fixed in #12) | #12; FR-23 |
 | **Runbook** | System operator | Operator guide: deployment, Cloudflare Tunnel details, backup, the release checklist | #1, #13 |
 | **GitHub Release notes** | System operator, repository owner | Record of the release checklist results for each release that changes the UI or the fetch job | #13; NFR-13 |
-| **`DESIGN.md`** | Developers | Design system: colour values and tokens | #11 says it will be set "when the spec is written"; its values are not decided (OQ-12) |
+| **`DESIGN.md`** | Developers | Design system: colour values and tokens | Written in #22, with the colour values (OQ-12) |
 
 > **What is deliberately not written:** a calculation explainer for the public (X10); help pages or user accounts (X3).
 
@@ -255,9 +255,9 @@ It shows the two user classes of §2.3, the two system actors (the scheduler and
 
 > **Requirement, not styling: "ปกติ" and "ไม่มีข้อมูล" share the grey but never the label.** *Missing is not safe.* A reader must be able to tell them apart by the words (US-12; #1, #9).
 
-> ⚠️ **Not settled here: the actual colour values and the design system file.** #11 leaves them to "when the spec is written"; no source sets them (OQ-12).
+> **The actual colour values are in `DESIGN.md`**, not here (#11, #22; OQ-12).
 
-**Copy.** All copy is Thai (S1). The footer wording of #12 is normative. The advice wording comes from the mockup, which is not in the repository (OQ-07). The page title (OQ-11), the warning-bar text (OQ-17) and the date format (OQ-18) are not decided. Load-bearing strings:
+**Copy.** All copy is Thai (S1). The footer wording of #12 is normative. The advice wording is the mockup's, word for word (OQ-07). The register has the page title (OQ-11), the warning-bar text (OQ-17) and the date format (OQ-18). Load-bearing strings:
 
 | Key | Carries |
 |---|---|
@@ -521,7 +521,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **`temp_c` or `humidity` is missing for an hour** → Unknown (OQ-26).
+- **`temp_c` or `humidity` is missing for an hour** → The Point has no value for that hour. A TMD answer with a value that is not a number is refused whole, so its Points keep their last values (FR-01, FR-05). FR-08 says what a missing hour does to the day (OQ-26).
 
 **Alternate conditions:**
 
@@ -753,7 +753,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. Show the details on point or tap.
 2. Toggle the pin on a second tap.
 
-> ⚠️ **How a Province's maximum temperature is defined is not decided** (from which hours) (OQ-19).
+> **A Province's maximum temperature** is the highest `temp_c` of all the hours its Point has that day, once every hour from 10:00 to 18:00 is there (FR-08; OQ-19).
 
 **Source:** US-02, S11 · #7
 
@@ -784,7 +784,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. Compute today's National Heat Index and the country's maximum temperature.
 2. Show both cards.
 
-> ⚠️ **Not decided:** how the country's maximum temperature is defined (the prototype uses the mean of the Province maximum temperatures) (OQ-08).
+> **The country's maximum temperature** is the mean of the maximum temperatures of the Provinces with data (OQ-08).
 
 > ⚠️ **A Risk Level for the National Heat Index is decided in #14 and #19, but the glossary defines Risk Level for a Province Heat Index only** (OQ-20).
 
@@ -870,7 +870,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **No Province is at either Risk Level** → Unknown what the section shows (OQ-21).
+- **No Province is at either Risk Level** → Each level says that it has no Province. When no Province has data, the section says "ไม่มีข้อมูล" (OQ-21).
 
 **Alternate conditions:**
 
@@ -881,7 +881,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. Select today's Provinces at อันตรายมาก and อันตราย.
 2. Show them; highlight a Province on the map when its name is tapped.
 
-> ⚠️ **The order within each group and what each entry shows besides the name are not decided** (OQ-21). The list and the map work by touch, mouse and keyboard (#21).
+> **Within each group the highest Province Heat Index comes first, and each entry shows the name and that value** (OQ-21). The list and the map work by touch, mouse and keyboard (#21).
 
 **Source:** US-06, US-07, S2, S11 · #1, #7, #21
 
@@ -911,7 +911,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 1. Show the criteria and advice table; on phones it becomes one card per Risk Level (#7).
 
-> ⚠️ **The advice wording, and whether it is given for two audiences ("ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง"), cannot be checked**: the mockup is not in the repository and the prototype is not a decision (OQ-07).
+> **The advice is for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", in the mockup's own words** (`src/lib/advice.ts`; OQ-07).
 
 **Source:** US-08, US-09, S2, S4 · #1, #3, #7
 
@@ -1002,7 +1002,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > ⚠️ **The bar does not appear just because the latest slot failed or is still being fetched. Do not "fix" this.** #13's first rules (24 hours, then "after 08:00 with no data for today") were replaced in #9 by "no unexpired forecast left".
 
-> ⚠️ **The bar's Thai wording is not decided** (OQ-17).
+> **The bar says** "ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้" (OQ-17).
 
 **Source:** US-11, US-12, S12 · #9 (replaces #13) · #7, #60, #65
 
@@ -1201,7 +1201,7 @@ Each carries a **Measure** (how you would know it holds) and a **Source**. How t
 
 > **Bangkok has one Point, not 50 (#62).** With 50, a slot would need 98 more requests, about 1.6 minutes. A khet hotter than Phra Nakhon is not shown.
 
-**Source:** S8 · #2, #9, #10, #60, #62, #64
+**Source:** S8 · #2, #9, #10, #60, #61, #62, #64
 
 Capacity for visitors (expected users, peak load) has no source (OQ-24).
 
@@ -1443,7 +1443,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | NFR-01 | Page weight | US-13, S9, S14 | | #13, #24 | TD-11, TD-12, TD-13 | TRD §5 |
 | NFR-02 | Server render time | US-13 | | #13, #24 | TD-01, TD-05 | TRD §5 |
 | NFR-03 | LCP | US-13 | | #13 | | TRD §5 |
-| NFR-04 | Request rate and data limits of TMD | S8 | | #60, #61, #62, #64 | TD-07, TD-08, TD-09, TD-10 | TRD §5 |
+| NFR-04 | Request rate and data limits of TMD | S8 | | #2, #9, #10, #60, #61, #62, #64 | TD-07, TD-08, TD-09, TD-10 | TRD §5 |
 | NFR-05 | TMD token out of repo and CI | S8 | | #8, #10, #13, #14, #17, #23, #67 | | TRD §5 |
 | NFR-06 | Alert recipient out of repo | US-18 | | #13 | | TRD §5 |
 | NFR-07 | Public access only through tunnel | S1 | | #1 | TD-15 | TRD §5 |
@@ -1552,7 +1552,7 @@ Every item here was **put explicitly, weighed, and adopted. None is an oversight
 
 ### 6.4 Open questions
 
-As of 2026-12-17. **OQ-07 blocks the advice content; the others can be decided while building.** Questions marked **Answered** have an answer in a source or in the code and wait for the owner to close them. OQ-28 to OQ-51 came from the TRD, the Backend Schema and the App Flow. **This is the single open-question register for the PRD, SRS, TRD, Backend Schema and App Flow.** Other documents cite OQ-nn at the point it affects them.
+As of 2026-12-17. **No open question blocks the build.** Questions marked **Answered** have an answer in a source or in the code and wait for the owner to close them. OQ-28 to OQ-51 came from the TRD, the Backend Schema and the App Flow. **This is the single open-question register for the PRD, SRS, TRD, Backend Schema and App Flow.** Other documents cite OQ-nn at the point it affects them.
 
 | ID | Question | Raised in | Owner | Consequence of the answer | Source |
 |---|---|---|---|---|---|
@@ -1562,21 +1562,21 @@ As of 2026-12-17. **OQ-07 blocks the advice content; the others can be decided w
 | **OQ-04** | What milestones and target dates apply (first release; when infographic export X1 is picked up)? | PRD §6.3, §7 | unnamed (product owner) | Plans releases; no FR changes. | #1 (X1 "after the first version") |
 | **OQ-05** | Who is the document owner and approver of the PRD (and of this document set)? | PRD header, §8 | unnamed | Needed before any document can move from Draft to Approved. | none |
 | **OQ-06** | Who is the system operator who deploys the system and receives the `/health` alerts, and how many are there? | PRD §4; SRS §2.3 | unnamed | Fills §2.3; sets the UptimeRobot contact (NFR-09). | #1, #13 |
-| **OQ-07** | Where is the mockup image (source of the 7 sections, the criteria and the advice wording)? What is the exact advice wording, and is advice given for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", as the prototype shows? | PRD §4, US-08, US-09, S4; SRS FR-19, C11 | unnamed (product owner) | Blocks the advice content of FR-19; decides whether US-09 is real. | #1, #3; prototype |
-| **OQ-08** | How is the country's maximum temperature on the card defined? The glossary has no term; the prototype uses the mean of the Province maximum temperatures. | PRD US-03, S2; SRS FR-15 | unnamed | Defines the second card of FR-15; may need a glossary term. | #1, #7; prototype |
+| **OQ-07** | Where is the mockup image (source of the 7 sections, the criteria and the advice wording)? What is the exact advice wording, and is advice given for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", as the prototype shows? | PRD §4, US-08, US-09, S4; SRS FR-19, C11 | unnamed (product owner) | Blocks the advice content of FR-19; decides whether US-09 is real. **Answered in the code, checked 2026-12-17: the page has the wording of the owner's mockup, word for word, for both audiences (`src/lib/advice.ts`).** The image itself is not in the repository. | #1, #3; prototype; #22 |
+| **OQ-08** | How is the country's maximum temperature on the card defined? The glossary has no term; the prototype uses the mean of the Province maximum temperatures. | PRD US-03, S2; SRS FR-15 | unnamed | Defines the second card of FR-15; may need a glossary term. **Answered in the code, checked 2026-12-17: the mean of the Provinces' maximum temperatures, over the Provinces with data, rounded to one decimal after the mean. The card says "(เฉลี่ยทั้งประเทศ)".** | #1, #7; prototype; #19 |
 | **OQ-09** | Is today one of the 5 days of the trend? The prototype ends the 5 days with today, but #9 says the trend uses history only, and today has no history. | PRD US-05, S7; SRS FR-17 | unnamed | Decides whether the trend has 5 history days or 4 plus a forecast point. **Answered 2026-12-13 by #20 ("5 วันที่ผ่านมา", history only): the past 5 days, today not included. The owner closes it.** | #1, #9, #20; prototype |
 | **OQ-10** | Which days does the forecast section show? #5 says "2 วันข้างหน้า (พรุ่งนี้และอีก 2 วัน)", which can read as 2 or 3 days; #1 Notes still say "คาดการณ์ 3 วัน"; #1 Decisions, #7 and the prototype show tomorrow and the day after. | PRD US-04, S6; SRS FR-16 | unnamed | Sets the default of FR-25 and the content of FR-16; **Answered 2026-12-16 by #60: today and the next two days. A setting above 2 is refused (#65).** | #1, #5, #7, #60 |
-| **OQ-11** | What is the Thai page title? The prototype variants use different titles. | PRD S1 | unnamed | Copy only. | prototype |
-| **OQ-12** | What are the actual colour values of the Risk Levels, grey and the navy primary colour, and who writes `DESIGN.md`? | SRS §3.1, §2.7 | unnamed | Needed for the UI and the contrast check (NFR-23). **Narrowed 2026-12-13, not closed:** #14 and ticket #22 make `DESIGN.md` with the actual colour values a deliverable of the build. | #11, #14, #22 |
+| **OQ-11** | What is the Thai page title? The prototype variants use different titles. | PRD S1 | unnamed | Copy only. **Answered in the code, checked 2026-12-17: "ดัชนีความร้อนรายจังหวัด", for the page title and its heading.** | prototype |
+| **OQ-12** | What are the actual colour values of the Risk Levels, grey and the navy primary colour, and who writes `DESIGN.md`? | SRS §3.1, §2.7 | unnamed | Needed for the UI and the contrast check (NFR-23). **Answered 2026-12-13 by #14 and #22: `DESIGN.md` has the colour values.** | #11, #14, #22 |
 | **OQ-13** | Where is the coordinate file of the Points (columns `prov_code`, `iso`, `prov_th`, `dist_code`, `lat`, `lon`), and what is its source? It is not in the repository. | SRS §3.3, A6, NFR-20 | unnamed | Blocks the reference data (P7) and NFR-20. **Answered 2026-12-13: the file is on `main` at 471251c as `data/thai_mueang_and_bkk_khet_coordinates.csv` (#16; A6). The owner closes it.** | #1, #9, #10, #16 |
 | **OQ-14** | Issue #8 asked what the first provider's free account returns for past days and beyond its limits. | SRS A1, A2 (before v0.6), FR-25 | repository owner (#8) | **Answered 2026-12-16 by #60: the question fell away with that provider.** A number of forecast days above 2 is refused since #65. | #8, #60, #65 |
 | **OQ-15** | When some Provinces have no Province Heat Index for a day, is the National Heat Index the mean of the available Provinces, or is there no value? The first glossary said "the mean of all 77". This affects the card, the forecast and the trend. | SRS FR-11, FR-15, FR-16, FR-17 | unnamed | Without an answer a day that only some Provinces have has no defined national value. **Answered 2026-12-13 by #19: Provinces with no data are not counted in the mean. Answered 2026-12-14 by the owner on PR #33: a trend day has a point only when at most 10 Provinces lack a value for it. The glossary (National Heat Index, Trend) states both. Nothing is still open; the owner closes it.** | glossary; #9, #19, PR #33 |
 | **OQ-16** | When some but not all of Bangkok's 50 Points have no data, is Bangkok's Province Heat Index the highest of the available Points, or "ไม่มีข้อมูล"? | SRS FR-09 | unnamed | Using available Points can understate Bangkok (#10: the highest cell changes hourly); "no data" can grey Bangkok for one failed khet. **Answered 2026-12-16 by #62: Bangkok has one Point, so this case no longer exists.** | glossary; #9, #10 |
-| **OQ-17** | What is the Thai wording of the warning bar (and of any note on Provinces with no data)? The prototype's text is not a decision. | SRS FR-22, §3.1 | unnamed | Copy only. | #9; prototype |
-| **OQ-18** | Which time is shown as "last updated" (scheduled slot, start or end of the successful attempt), and how are dates and times shown (Buddhist or Gregorian era, format) on the update line, the forecast cards and the trend axis? | SRS FR-21, §1.2 | unnamed | Copy and formatting; affects tests. **Answered for the update line by #60 and #65: the Data Time, the slot's own time, in the Buddhist era.** | #7, #9; prototype |
-| **OQ-19** | How is a Province's maximum temperature in the map tooltip defined: the highest hourly `temp_c` of the day at its Point? | SRS FR-14 | unnamed | Defines a value the tooltip must show; may need a glossary term. Only hourly `temp_c` is stored (#9), so `day.maxtemp_c` is not available. | #7, #9 |
-| **OQ-20** | Do the National Heat Index card, the forecast cards and the trend show a Risk Level or colour for the National Heat Index? The glossary defines Risk Level for a Province Heat Index only. | SRS FR-15, FR-16, FR-17 | unnamed | If yes, the glossary needs to extend Risk Level to the National Heat Index. **Answered 2026-12-13 by #14 (story 6) and #19: the national card and the forecast cards carry a Risk Level badge. Still open: the glossary entry, and whether the trend shows Risk Levels. The owner closes or narrows it.** | glossary; #14, #19; prototype |
-| **OQ-21** | In the list of the most dangerous Provinces: what order, what each entry shows besides the name, and what the section shows when no Province is at อันตราย or อันตรายมาก? | SRS FR-18 | unnamed | Content and empty state of FR-18 (App Flow). **Narrowed 2026-12-13 by #21, not closed:** the list is grouped by Risk Level and a level may have no Province; the order within a group, the entry content and the empty-state text are still open. | #1, #7, #21 |
+| **OQ-17** | What is the Thai wording of the warning bar (and of any note on Provinces with no data)? The prototype's text is not a decision. | SRS FR-22, §3.1 | unnamed | Copy only. **Answered in the code, checked 2026-12-17: the bar says "ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้", and a Province with no data says "ไม่มีข้อมูล".** | #9; prototype |
+| **OQ-18** | Which time is shown as "last updated" (scheduled slot, start or end of the successful attempt), and how are dates and times shown (Buddhist or Gregorian era, format) on the update line, the forecast cards and the trend axis? | SRS FR-21, §1.2 | unnamed | Copy and formatting; affects tests. **Answered by #60 and #65 for which time: the Data Time, the slot's own time.** **The formats are answered in the code, checked 2026-12-17: "13 ธ.ค. 2569 06:00 น." on the update line; "พรุ่งนี้ 14 ธ.ค.", then the date alone, on the forecast cards; "14 ธ.ค." on the trend axis.** | #7, #9; prototype |
+| **OQ-19** | How is a Province's maximum temperature in the map tooltip defined: the highest hourly `temp_c` of the day at its Point? | SRS FR-14 | unnamed | Defines a value the tooltip must show; may need a glossary term. Only hourly `temp_c` is stored (#9), so `day.maxtemp_c` is not available. **Answered 2026-12-16 by #60 and #63: yes, the highest `temp_c` of all the hours the Point has that day, once every hour from 10:00 to 18:00 is there (FR-08). Without those hours the Province shows "ไม่มีข้อมูล".** | #7, #9, #60, #63 |
+| **OQ-20** | Do the National Heat Index card, the forecast cards and the trend show a Risk Level or colour for the National Heat Index? The glossary defines Risk Level for a Province Heat Index only. | SRS FR-15, FR-16, FR-17 | unnamed | If yes, the glossary needs to extend Risk Level to the National Heat Index. **Answered 2026-12-13 by #14 (story 6) and #19: the national card and the forecast cards carry a Risk Level badge, and in the code each dot of the trend has the colour of its Risk Level. Still open: the glossary entry.** | glossary; #14, #19; prototype |
+| **OQ-21** | In the list of the most dangerous Provinces: what order, what each entry shows besides the name, and what the section shows when no Province is at อันตราย or อันตรายมาก? | SRS FR-18 | unnamed | Content and empty state of FR-18 (App Flow). **Answered 2026-12-13 by #21 for the groups, and in the code, checked 2026-12-17, for the rest: the highest Province Heat Index first within a level; each entry shows the name and the Province Heat Index; a level without a Province says "ไม่มีจังหวัดระดับอันตราย" or "ไม่มีจังหวัดระดับอันตรายมาก"; the section says "ไม่มีข้อมูล" when no Province has data.** | #1, #7, #21 |
 | **OQ-22** | #13 says the same information as the map must be readable from the Province list, but the decided list (#1, #7) holds only Provinces at อันตรายมาก and อันตราย. Is there a full 77-Province text list or table for assistive technology, or is the map made accessible in another way? | SRS FR-26 | unnamed | Blocks meeting US-14 and WCAG 2.2 AA (NFR-21) for Provinces below อันตราย. **Answered 2026-12-13 by #14 (story 22) and #21: every Province's Risk Level must be readable from the list or from a text alternative to the map, checked through the accessibility tree. Its form is left to App Flow. The owner closes it.** | #1, #7, #13, #14, #21 |
 | **OQ-23** | May the page use analytics, cookies or other visitor tracking? No source says. | SRS §5.3 | unnamed | If yes, privacy requirements (consent, PDPA) must be added. | none |
 | **OQ-24** | How many visitors are expected, how often, and what peak load (for example during a heat wave) must the page handle? | SRS §2.3, §5.1 | unnamed | Could add a capacity NFR. | none |
@@ -1588,8 +1588,8 @@ As of 2026-12-17. **OQ-07 blocks the advice content; the others can be decided w
 | **OQ-30** | How is the number of forecast days set (FR-25): an environment variable in the Compose file, a configuration file, or another way? What is it called? | TRD §2, §7 | unnamed (tech lead) | Names the setting. **Answered by #19 and #65: the environment variable `FORECAST_DAYS`, 0 to 2 and 2 when not set. Only `web` reads it, because the fetch job always asks for today and the next two days.** | #5, #14, #19, #65 |
 | **OQ-31** | From which time are the ages measured: the 24-hour expiry (FR-05, FR-12, FR-27) and the 3-hour `/health` limit (FR-24)? The scheduled slot, the time of the fetch and the end of the attempt can differ by up to an hour because of retries. | TRD TD-05, TD-06, TD-18, §6, sequence-fetch | unnamed | Sets when a forecast expires, when the warning bar shows and when `/health` answers 503. **Answered by #64, #65 and #66: a Point expires 24 hours after its last answer arrived (`point_fetch.fetched_at`); the 3 hours count from the slot of the Data Time.** | #9, #13, #64, #65, #66 |
 | **OQ-32** | What starts the nightly backup (a systemd timer on the LXC running `sqlite3` in a container or on the host, or another way), at what time, and where does the `sqlite3` program come from? | TRD TD-16, §9, deployment | unnamed (system operator) | Completes the backup set-up of NFR-10. **Answered by #23: `heat-health-backup.timer` at 02:00 Asia/Bangkok runs `ops/backup.sh`, which uses the `sqlite3` program in the application image.** | #1, #23 |
-| **OQ-33** | Is the map's SVG drawn on the server (the TopoJSON stays on the server and the page carries paths) or in the browser (the page downloads the TopoJSON and `d3-geo`)? NFR-01 counts the boundary file in the page weight, which suggests the second, but no source decides. | TRD TD-11, NFR-01, NFR-02, NFR-03 | unnamed (tech lead) | Decides what the page downloads; affects NFR-01 to NFR-03. | #11, #13, #24 |
-| **OQ-34** | Which tools do the checks no source names: the secret scan (NFR-05), the gzip budget (NFR-01), the server-render timing (NFR-02), the migration test (NFR-19)? Is CI GitHub Actions, as in as-dashboard? | TRD §5, §9, §10, §12 | unnamed (tech lead) | Names the CI tools for NFR-01, NFR-02, NFR-05 and NFR-19. | #13, #24 |
+| **OQ-33** | Is the map's SVG drawn on the server (the TopoJSON stays on the server and the page carries paths) or in the browser (the page downloads the TopoJSON and `d3-geo`)? NFR-01 counts the boundary file in the page weight, which suggests the second, but no source decides. | TRD TD-11, NFR-01, NFR-02, NFR-03 | unnamed (tech lead) | Decides what the page downloads; affects NFR-01 to NFR-03. **Answered in the code, checked 2026-12-17: both. The server sends the page with the paths drawn, and the browser also loads the TopoJSON and `d3-geo`, because the map component needs them to work there.** The CI limits hold with both. | #11, #13, #24 |
+| **OQ-34** | Which tools do the checks no source names: the secret scan (NFR-05), the gzip budget (NFR-01), the server-render timing (NFR-02), the migration test (NFR-19)? Is CI GitHub Actions, as in as-dashboard? | TRD §5, §9, §10, §12 | unnamed (tech lead) | Names the CI tools for NFR-01, NFR-02, NFR-05 and NFR-19. **Answered in the code, checked 2026-12-17: CI is GitHub Actions. Playwright measures the page weight, the render time and accessibility (`pnpm test:gates`); vitest tests the migrations.** **Still open:** the secret scan. CI runs none. GitHub's secret scanning and push protection are on for the repository, but whether they recognise a TMD token was not checked. | #13, #24 |
 | **OQ-35** | Implementation values no source sets: the SQLite `busy_timeout`, the per-request timeout to the weather provider, the field names of the `/health` JSON body, the `web` listening port, and the journal retention on the host. | TRD §3, §6, §7, §11 | unnamed (tech lead) | Implementation values; affect tests and the `/health` contract. **Answered by the code: `busy_timeout` 5 seconds; 30 seconds for a request to TMD; `/health` fields `status`, `problems`, `dataTime` and `missingProvinces`; port 3000. Still open: the journal retention on the host.** | #14, #15, #18, #61, #66 |
 | **OQ-36** | Where does `cloudflared` run: as a third Compose service, as in as-dashboard, or as a service of the LXC? #14 and #23 list only `web` and `fetch` in Compose. | TRD §2, §8, architecture, deployment | unnamed (system operator) | Changes the Compose file and the deployment diagram. **Answered by #23: `cloudflared` is a service in the Compose file.** | #1, #14, #23 |
 | **OQ-37** | Does the smoke test write to a database, and if so which one? | TRD §9, §12 | unnamed | Decides whether a smoke run can add data to production. **Answered by #61: `pnpm smoke:tmd` opens no database.** | #23, #61 |
@@ -1602,11 +1602,11 @@ As of 2026-12-17. **OQ-07 blocks the advice content; the others can be decided w
 | **OQ-44** | Are the Points of a Fetch Run counted for the attempt or for the slot? | Backend Schema §4 | unnamed | Decides what the page can read from the log. **Answered by #64: both. `fetched_points` counts the attempt and `slot_points` the slot; the Data Time uses `slot_points`. `/health` counts Provinces with no data from the page's own values.** | #14, #18, #64, #66 |
 | **OQ-45** | What does the data-time line under the title show when every forecast has expired: nothing, the time of the last fetch, or a dash? FR-21 says only that the warning bar shows. The prototype puts the last successful fetch time in the bar, but it is not a decision. | App Flow §7, FL-02 | unnamed | Copy and empty state of the update line (FR-21). **Answered 2026-12-17 by #65: the line keeps the Data Time, the latest slot with at least 67 Points, after every Point has expired. It is absent only when there never was such a slot.** | #9; prototype |
 | **OQ-46** | When the trend has no points (no history yet), does the chart show a message, and in what words? | App Flow §7, FL-02 | unnamed | Empty state of the trend (FR-17). **Answered 2026-12-17 by #65: no message. Each past day without values has no point and shows a dash.** | #20, #65 |
-| **OQ-47** | Selection rules on the map: what a tap on another Province does while one is pinned (the prototype moves the pin); whether a highlight from the most-dangerous list is the same as a pin and shows the details (the prototype treats it as the same selection); how a highlight clears. | App Flow §5.1, FL-01, FL-03 | unnamed | Map interaction rules of FR-14 and FR-18; affects tests. | #7, #21; prototype |
-| **OQ-48** | How does a keyboard-only user pin and unpin a Province's details (#21) if the map SVG is hidden from assistive technology: which element takes focus, and which keys act? Focusable parts inside an element hidden from assistive technology fail WCAG. | App Flow FL-05 | unnamed (tech lead) | Needed to meet WCAG 2.2 AA (NFR-21) for pin and unpin. | #13, #21 |
-| **OQ-49** | What form does the text alternative for all 77 Provinces take (FR-26; OQ-22 leaves the form to App Flow)? Options: (a) a full 77-Province table, hidden on screen but read by assistive technology; (b) a visible full list or table, for example collapsed under the map; (c) accessible names on the map shapes, which needs the SVG not to be hidden. Proposal: (b), because it also helps sighted readers and is easy to check in the accessibility tree (#21). | App Flow Sitemap, FL-05 | unnamed (product owner) | Decides the form of FR-26's text alternative; affects the NFR-21 tests. | #13, #14, #21 |
+| **OQ-47** | Selection rules on the map: what a tap on another Province does while one is pinned (the prototype moves the pin); whether a highlight from the most-dangerous list is the same as a pin and shows the details (the prototype treats it as the same selection); how a highlight clears. | App Flow §5.1, FL-01, FL-03 | unnamed | Map interaction rules of FR-14 and FR-18; affects tests. **Answered in the code, checked 2026-12-17: a mouse click on another Province moves the pin. A touch on another Province shows its details without a pin, and a second touch pins them. A choice from the list is a pin and shows the details. A pin clears when the same Province is pressed or chosen again, or with Escape (`src/lib/map-focus.ts`).** | #7, #21; prototype |
+| **OQ-48** | How does a keyboard-only user pin and unpin a Province's details (#21) if the map SVG is hidden from assistive technology: which element takes focus, and which keys act? Focusable parts inside an element hidden from assistive technology fail WCAG. | App Flow FL-05 | unnamed (tech lead) | Needed to meet WCAG 2.2 AA (NFR-21) for pin and unpin. **Answered in the code, checked 2026-12-17: the names in the list of the most dangerous Provinces are buttons that take focus. Enter or Space pins and unpins, and Escape clears.** A Province that is not on that list cannot be opened with the keyboard; its values are in the table of OQ-49. | #13, #21 |
+| **OQ-49** | What form does the text alternative for all 77 Provinces take (FR-26; OQ-22 leaves the form to App Flow)? Options: (a) a full 77-Province table, hidden on screen but read by assistive technology; (b) a visible full list or table, for example collapsed under the map; (c) accessible names on the map shapes, which needs the SVG not to be hidden. Proposal: (b), because it also helps sighted readers and is easy to check in the accessibility tree (#21). | App Flow Sitemap, FL-05 | unnamed (product owner) | Decides the form of FR-26's text alternative; affects the NFR-21 tests. **Answered in the code, checked 2026-12-17: (a), a 77-Province table hidden on screen, with the Risk Level, the Heat Index and the maximum temperature (`ProvinceMap.svelte`).** | #13, #14, #21 |
 | **OQ-50** | With no unexpired forecast at all, what do the forecast cards show? FR-16's exception and OQ-25 cover only one missing day. | App Flow §7, FL-02 | unnamed | Empty state of the forecast cards (FR-16). **Answered 2026-12-17 by #65: with no unexpired Point, every card shows a dash and "ไม่มีข้อมูล".** | #9, #19, #65 |
-| **OQ-51** | Does an open page update itself when a new fetch ends or when the date changes at midnight, or only when the reader reloads? A page left open overnight would label yesterday's values as today. | App Flow §7 | unnamed | Decides whether the page needs a refresh rule. A page left open can show stale dates. | none |
+| **OQ-51** | Does an open page update itself when a new fetch ends or when the date changes at midnight, or only when the reader reloads? A page left open overnight would label yesterday's values as today. | App Flow §7 | unnamed | Decides whether the page needs a refresh rule. A page left open can show stale dates. **Narrowed 2026-12-17, not closed:** the page has no refresh code, so it changes only when the reader reloads. Still open: whether that is enough. | none |
 
 **Provisional IDs.** Earlier drafts used provisional IDs; every one is replaced by its final ID in all ten files and in the diagrams: OQ-PRD-1 to OQ-PRD-11 → OQ-01 to OQ-11; OQ-setup-1 → OQ-12, OQ-setup-2 → OQ-13 (setup report); OQ-TRD-1 to OQ-TRD-12 → OQ-28 to OQ-39 (TRD); OQ-SCH-1 → OQ-40, OQ-SCH-2 → OQ-41, OQ-SCH-3 → OQ-42, OQ-SCH-4 → OQ-43, OQ-SCH-5 → OQ-44 (Backend Schema); OQ-APP-1 to OQ-APP-7 → OQ-45 to OQ-51, and OQ-APP-8 → OQ-43, merged with OQ-SCH-4 because it asks the same question (App Flow).
 
@@ -1614,9 +1614,9 @@ As of 2026-12-17. **OQ-07 blocks the advice content; the others can be decided w
 
 - [x] ~~Run the live checks of #8~~ **no longer needed since #60**: TMD is the only provider (OQ-14).
 - [ ] Check TMD's terms for publishing the data before the switch in production (C5; #60).
-- [ ] Put the mockup image or its exact advice wording in the repository (OQ-07).
+- [x] Put the exact advice wording of the mockup in the repository (OQ-07).
 - [x] ~~Put the coordinate file in the repository~~ **on `main` 2026-12-13** at 471251c (OQ-13, awaiting close).
-- [ ] Set the colour values and write `DESIGN.md` (OQ-12).
+- [x] Set the colour values and write `DESIGN.md` (OQ-12).
 - [x] ~~Update the glossary for OQ-15~~ **done 2026-12-14**: National Heat Index in PR #32, Trend in PR #33 (OQ-15, awaiting close).
 - [ ] Update the glossary for OQ-20.
 - [x] ~~Decide the forecast days~~ **answered 2026-12-16 by #60**: today and the next two days (OQ-10, awaiting close).
@@ -1632,7 +1632,7 @@ And, at deployment:
 
 ### 6.6 Things this SRS deliberately does not do
 
-- **It does not define colour values, fonts or layout.** Colour rules that are requirements are in §3.1; values are OQ-12; layout is in App Flow.
+- **It does not define colour values, fonts or layout.** Colour rules that are requirements are in §3.1; values are in `DESIGN.md`; layout is in App Flow.
 - **It does not define the Department of Health advice text.** It comes from the mockup unchanged (S4; OQ-07).
 - **It does not choose between conflicting sources.** Each conflict is an OQ (OQ-20).
 - **It does not restate scope, architecture, the data model or screen flows.** Each has one owner (see `00-overview.md`).
@@ -1641,7 +1641,7 @@ And, at deployment:
 
 | Version | Date | Change |
 |---|---|---|
-| 0.6 | 2026-12-17 | **TMD is the only provider (#60, #61, #64, #67, #68).** *Rewritten:* FR-01 to FR-06 for the hourly TMD job, C1 to C9 for TMD's limits and A1 to A4; NFR-19, which now allows one kind of drop. *Changed:* §1.1, §1.2, §1.3, Ref-5, §2.1, P1, §2.2, §2.4, the TMD row of §3.3, FR-07, FR-12, FR-27, NFR-04, NFR-05, NFR-10, NFR-11, NFR-14, NFR-17, NFR-18, §6.1 to §6.6. *Answered:* OQ-10, OQ-14, OQ-27 to OQ-32, OQ-35 to OQ-44 except where a row says what is still open. |
+| 0.6 | 2026-12-17 | **TMD is the only provider (#60, #61, #64, #67, #68).** *Rewritten:* FR-01 to FR-06 for the hourly TMD job, C1 to C9 for TMD's limits and A1 to A4; NFR-19, which now allows one kind of drop. *Changed:* §1.1, §1.2, §1.3, Ref-5, §2.1, P1, §2.2, §2.4, the TMD row of §3.3, §2.3, §2.5, §2.7, §3.1, FR-07, FR-12, FR-14, FR-15, FR-18, FR-19, FR-22, FR-27, NFR-04, NFR-05, NFR-10, NFR-11, NFR-14, NFR-17, NFR-18, §6.1 to §6.6. *Answered:* OQ-07, OQ-08, OQ-10 to OQ-12, OQ-14, OQ-17 to OQ-21, OQ-27 to OQ-44, OQ-47 to OQ-49 except where a row says what is still open. |
 | 0.5 | 2026-12-17 | **`/health` fails after 3 hours and names each cause (#66).** *Changed:* FR-24, its row in §6.2.1, and the limit in OQ-31. |
 | 0.4 | 2026-12-17 | **The page reads TMD data only (#65).** *Changed:* §2.1, the upstream of §2.4, S8 in §6.2, P3, P4, P6, C4, the weather line of §3.1, FR-12, FR-15 to FR-17, FR-21 to FR-25 and FR-27. A Point keeps its values for 24 hours after its last successful fetch, the page shows the Data Time, and `FORECAST_DAYS` above 2 is refused. |
 | 0.3 | 2026-12-14 | **Merged the open questions of the whole set and filled the cross-references.** *Why:* the TRD, Backend Schema and App Flow are written. *Added:* OQ-28 to OQ-51 from their provisional IDs (two questions that ask the same thing merged into OQ-43; mapping in §6.4); US-20 in §6.2.3; a row for #1 in §6.2.3; TD-nn, SC-nn and FL-nn in §6.2.1 and §6.2.2. *Corrected:* §3.1 cited NFR-25, which does not exist, instead of NFR-23; the Issues columns of §6.2.1 and §6.2.2 now match each requirement's Source line (#14 to #24); §1.1 and §2.3 now point to PRD v0.2. **27 functional requirements, 23 non-functional requirements, 51 open questions (46 open, 5 answered and awaiting close), 0 accepted risks, 1 ADR.** |

@@ -101,7 +101,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-05 flow](diagrams/flow-read-without-map.png)
 
-*Source: [`diagrams/flow-read-without-map.drawio`](diagrams/flow-read-without-map.drawio). Main path, plus the branch to locate a Province from the list (FR-18). FR-26 has no exception conditions; its form is open (OQ-49) and so is the keyboard operation of the map (OQ-48).*
+*Source: [`diagrams/flow-read-without-map.drawio`](diagrams/flow-read-without-map.drawio). Main path, plus the branch to locate a Province from the list (FR-18). FR-26 has no exception conditions; its form is a table hidden on screen (OQ-49), and the keyboard works through the list's buttons (OQ-48).*
 
 ### FL-06: Learn that the data fetch is failing
 
@@ -145,7 +145,7 @@ The display category of a Province on the map (one of the four Risk Levels, "ป
 
 ![State: Province details on the map](diagrams/state-province-details.png)
 
-*Source: [`diagrams/state-province-details.drawio`](diagrams/state-province-details.drawio). Which state follows a tap on another Province while one is pinned, whether a highlight from the list also shows the details, and how a highlight clears are open (OQ-47).*
+*Source: [`diagrams/state-province-details.drawio`](diagrams/state-province-details.drawio). OQ-47 says what a tap on another Province does while one is pinned, that a choice from the list is a pin and shows the details, and how it clears.*
 
 ### 5.2 Forecast of one Point
 
@@ -179,19 +179,19 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 ## 7. Empty states, loading and notifications
 
-- **Empty state, no Point may be shown** (every Point's last successful fetch is more than 24 hours old, or there was none, #15, #65): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the national cards show no value (FR-15); the most-dangerous list has no Province (its text: OQ-21); the forecast cards show "—" and "ไม่มีข้อมูล"; the "ข้อมูลล่าสุด" line still shows the Data Time when there was one (FR-21). The trend still shows the History it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
+- **Empty state, no Point may be shown** (every Point's last successful fetch is more than 24 hours old, or there was none, #15, #65): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the national cards show no value (FR-15); the most-dangerous section says "ไม่มีข้อมูล" (OQ-21); the forecast cards show "—" and "ไม่มีข้อมูล"; the "ข้อมูลล่าสุด" line still shows the Data Time when there was one (FR-21). The trend still shows the History it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
 - **Some Points failed:** no warning bar; a Province whose Point failed keeps its values for 24 hours. Only Provinces whose Point has expired or was never fetched, and those whose day lacks any hour from 10:00 to 18:00 (FR-08), are grey "ไม่มีข้อมูล" (FR-12, FR-22; #65); the National Heat Index is the mean of the Provinces with data (FR-11, #19).
 - **One forecast day missing or covered only in part** (for example after midnight, until the next fetch): its card shows "—" and "ไม่มีข้อมูล" until a fetch covers the day from 10:00 to 18:00 (FR-08, FR-16).
 - **Trend with no history** (the day of the first TMD fetch): the five past days are empty and only today and the forecast days have values (FR-17, #65); it shows no message (OQ-46).
 - **"ปกติ" versus "ไม่มีข้อมูล":** both grey, never the same label (SRS §3.1).
-- **Loading:** the page arrives rendered from the server (TRD §6, TD-01); no source sets a spinner, skeleton or maximum wait. If the map is drawn in the browser (OQ-33), the map area renders after its script loads. Whether an open page refreshes its data at a new fetch slot or at midnight, or only on reload, is open (OQ-51).
+- **Loading:** the page arrives rendered from the server (TRD §6, TD-01); no source sets a spinner, skeleton or maximum wait. The map is in that page too (OQ-33). An open page changes only on reload; whether that is enough is open (OQ-51).
 - **Notifications:** the public gets no notification of any kind; the system sends no mail (SRS §2.4). The system operator gets email from UptimeRobot when SC-02 does not answer 200 (FR-24, CI4, FL-06).
 
 ## 8. Change history
 
 | Version | Date | Author | Change |
 |---|---|---|---|
-| 0.5 | 2026-12-17 | Craftman for the repository owner | The first provider is removed (#68). §5.2 shows the forecast of one Point in place of the forecast set, and the state diagram of a history day is gone, because a past day has no states. Every diagram shows the hourly TMD system. FL-06: a database that cannot be read gives 500 (TD-20). FL-07: `FORECAST_DAYS`. §3: the two routes of the Dashboard Image. |
+| 0.5 | 2026-12-17 | Craftman for the repository owner | The first provider is removed (#68). §5.2 shows the forecast of one Point in place of the forecast set, and the state diagram of a history day is gone, because a past day has no states. Every diagram shows the hourly TMD system. FL-06: a database that cannot be read gives 500 (TD-20). FL-07: `FORECAST_DAYS`. §3: the two routes of the Dashboard Image. FL-05, §5.1 and §7 give the answers of OQ-21, OQ-33 and OQ-47 to OQ-49. |
 | 0.4 | 2026-12-17 | Craftman for the repository owner | FL-06: the 503 conditions of #66. The diagram is not redrawn yet. |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page reads TMD data only (#65): FL-07, §5.2 and the empty and partial states of §7. The diagrams are not redrawn yet. |
 | 0.2 | 2026-12-14 | Document-writer (AI agent), for the same command | Replaced the provisional open-question IDs with OQ-43 and OQ-45 to OQ-51 of SRS §6.4 and removed the provisional list. Added public health staff to FL-03, as §6 allows, and the new PRD story US-20 to FL-01 and FL-02. Checked the state values against Backend Schema v0.2 §6; the label of the first transition in state-fetch-run now shows that the stored value is open (OQ-42). |

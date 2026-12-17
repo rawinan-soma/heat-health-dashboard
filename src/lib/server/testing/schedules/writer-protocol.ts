@@ -16,6 +16,7 @@ export type WriterJob = {
 	path: string;
 	slot: number;
 	startsAt: number;
+	/** The plan of each attempt the job makes. */
 	attempts: AttemptPlan[];
 	control: SharedArrayBuffer;
 };

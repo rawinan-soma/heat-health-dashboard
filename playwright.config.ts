@@ -15,17 +15,21 @@ import {
 	FULL_DATABASE_PATH,
 	FULL_PORT,
 	FULL_URL,
+	GAP_DATABASE_PATH,
+	GAP_PORT,
+	GAP_URL,
 	IMAGE_DIR,
 	NEXT_MORNING_NOW,
 	NEXT_MORNING_PORT,
 	NEXT_MORNING_URL,
+	SHORT_DAYS_DATABASE_PATH,
+	SHORT_DAYS_PORT,
+	SHORT_DAYS_URL,
 	SITE_URL,
 	STALE_DATABASE_PATH,
 	STALE_IMAGE_DIR,
 	STALE_PORT,
 	STALE_URL,
-	THREE_DAYS_PORT,
-	THREE_DAYS_URL,
 	TREND_DATABASE_PATH,
 	TREND_PORT,
 	TREND_URL
@@ -55,13 +59,13 @@ export default defineConfig({
 	globalSetup: './tests/e2e/global-setup.ts',
 	// Playwright starts these in order, before the global setup. The first builds the app and serves
 	// an empty database, as on its first deploy; the second serves the database the global setup
-	// fills with the fetch entry; the third serves a database whose only fetch has expired; the
-	// second also serves the Dashboard Image the global setup makes from its render page; the
-	// fourth serves the fetched database again with three forecast days configured; the fifth serves
-	// a database fetched on several days, for the trend; the sixth serves the full page the quality
-	// gates measure; the seventh serves the fetched database again the next morning, when yesterday
-	// has no history but the set has not expired; the eighth serves a database fetched again after
-	// its Dashboard Image was made. The first, third and eighth read an image folder too.
+	// fills with the TMD fetch entry, and the Dashboard Image the global setup makes from its render
+	// page; the third serves a database whose only fetch has expired; the fourth serves one with no
+	// values for yesterday, without an image folder; the fifth serves a database fetched on several
+	// days, for the trend; the sixth serves the full page the quality gates measure; the seventh
+	// serves the fetched database again the next morning, when the trend has its first day; the
+	// eighth serves a database fetched again after its Dashboard Image was made; the ninth serves
+	// days that lack hours. The first, third and eighth read an image folder too.
 	webServer: [
 		{
 			command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
@@ -109,13 +113,12 @@ export default defineConfig({
 		},
 		{
 			command: 'node build',
-			url: `${THREE_DAYS_URL}/`,
+			url: `${GAP_URL}/`,
 			env: {
 				HOST: '127.0.0.1',
-				PORT: String(THREE_DAYS_PORT),
-				DATABASE_PATH: FETCHED_DATABASE_PATH,
-				FIXED_NOW: FETCHED_NOW.toISOString(),
-				FORECAST_DAYS: '3'
+				PORT: String(GAP_PORT),
+				DATABASE_PATH: GAP_DATABASE_PATH,
+				FIXED_NOW: FETCHED_NOW.toISOString()
 			},
 			timeout: 60_000,
 			stdout: 'ignore',
@@ -170,6 +173,19 @@ export default defineConfig({
 				FIXED_NOW: FETCHED_NOW.toISOString(),
 				DASHBOARD_IMAGE_DIR: STALE_IMAGE_DIR,
 				SITE_URL
+			},
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		},
+		{
+			command: 'node build',
+			url: `${SHORT_DAYS_URL}/`,
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(SHORT_DAYS_PORT),
+				DATABASE_PATH: SHORT_DAYS_DATABASE_PATH,
+				FIXED_NOW: FETCHED_NOW.toISOString()
 			},
 			timeout: 60_000,
 			stdout: 'ignore',

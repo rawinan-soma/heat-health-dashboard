@@ -1,7 +1,9 @@
 # One dashboard-image job, started by OnSuccess= and OnFailure= of heat-health-fetch.service, so it
 # runs once each time a fetch job ends, whatever the result (ADR 0005). Only a run removes an image
-# whose Forecast Set expired, so it must follow every fetch job. It has no timer. Install it with
+# whose forecast has expired, so it must follow every fetch job. It has no timer. Install it with
 # the fetch units as docs/runbook.md says; the project folder is /opt/heat-health-dashboard.
+# After a fetch job that ended late in its hour it can run beside the next one. That is harmless: it
+# only reads the page, and takes the Fetch Run it names from the page it photographs.
 # Two runs must never overlap: each could delete the other's temporary file or JPG. systemd runs at
 # most one start of this unit at a time, and a start while it runs joins that run, so every run
 # goes through the unit, a run by hand included (`systemctl start`, docs/runbook.md).

@@ -7,11 +7,11 @@ A public Thai-language dashboard that warns about heat-related health risk per p
 ### Places
 
 **Point** (จุดพิกัด):
-A single latitude/longitude location for which weather is fetched: the Mueang district of a province, or one Bangkok khet.
+The single latitude/longitude location whose weather stands for a Province: the town centre of its Mueang district (for Phra Nakhon Si Ayutthaya, of Phra Nakhon Si Ayutthaya district), or for Bangkok the centre of Phra Nakhon khet.
 _Avoid_: Station, location, site
 
 **Province** (จังหวัด):
-One of the 77 provinces of Thailand, including Bangkok. Every province except Bangkok has exactly one Point; Bangkok has 50.
+One of the 77 provinces of Thailand, including Bangkok. Each has exactly one Point.
 _Avoid_: Region, area
 
 ### Heat measures
@@ -21,21 +21,21 @@ The apparent temperature in °C computed from air temperature and relative humid
 _Avoid_: Feels-like, apparent temp, the provider's heat index
 
 **Daily Max Heat Index**:
-The highest hourly Heat Index at a Point over one calendar day (Asia/Bangkok).
+The highest hourly Heat Index at a Point over one calendar day (Asia/Bangkok). A day has a value only when every hour from 10:00 to 18:00 is present; otherwise it has no reading.
 
 **Province Heat Index**:
-A Province's Daily Max Heat Index: its single Point's value, or for Bangkok the highest value among its 50 Points.
+A Province's Daily Max Heat Index: the value at its Point. It describes that Point, so another part of the Province, or another Bangkok khet, may be hotter.
 
 **National Heat Index** (ค่าเฉลี่ยทั้งประเทศ):
 The mean of the Province Heat Indexes for one day, over the Provinces that have a reading that day (all 77 when none is missing). It averages the unrounded values, then rounds half up to one decimal place and is classified like a Province Heat Index. A Province with no reading is left out, never counted as zero.
 _Avoid_: National max, country heat index
 
 **Trend** (แนวโน้ม 5 วัน):
-The National Heat Index of each of the five days before today, from History only, over the Provinces with History that day (unrounded values averaged, then rounded, as for the National Heat Index). A day has a value only when at most 10 Provinces lack History for it, the same bound as `/health`; a day without History, or with 11 or more Provinces lacking it, has no value and no point on the chart. A forecast never fills it.
+The National Heat Index of each of the five days before today, from History only, over the Provinces with a reading that day (unrounded values averaged, then rounded, as for the National Heat Index). A day has a value only when at most 10 Provinces lack a reading for it; otherwise it has no value and no point on the chart.
 _Avoid_: History chart, past forecast
 
 **Outlook** (การคาดการณ์):
-The National Heat Index of today and the next two days, from the Forecast Set the page shows. When that set has expired or is missing, the Outlook has no values. History never fills it, and it never fills a day of the Trend.
+The National Heat Index of today and the next two days, from the Current Forecast. A day the Current Forecast does not cover from 10:00 to 18:00 has no value.
 _Avoid_: Forecast trend, prediction, ค่าพยากรณ์
 
 ### Risk
@@ -51,23 +51,27 @@ _Avoid_: Hot province, alert province
 ### Fetching
 
 **Scheduled Slot** (รอบดึงข้อมูล):
-The scheduled time of a fetch, 06:00 or 18:00 Asia/Bangkok. The retries within the same hour belong to the same slot.
+The scheduled time of a fetch: every hour on the hour, Asia/Bangkok. The retries of a fetch belong to its slot.
 _Avoid_: Run time, batch
 
 **Fetch Run**:
-One attempt of the fetch job for a Scheduled Slot, recorded with its status: ok, partial or failed. The status and point count describe the slot's Forecast Set after the attempt: ok when every Point is in it, failed when none is or when the monthly quota stopped its forecast requests, partial otherwise. A slot has at most four attempts, all within the hour after it, and a retry asks only for the Points the set still lacks. A Fetch Run with no status is still running or stopped before it could record its result. A slot runs one attempt at a time: a Fetch Run with no status holds the slot for 15 minutes after it started, so no other job starts an attempt or calls WeatherAPI meanwhile. An older one counts as crashed, so the next attempt may start, and it still counts toward the four.
+One attempt to fetch every Point still missing in a Scheduled Slot, recorded with its status: ok when the slot has every Point, failed when it has none, partial otherwise. A slot has at most three attempts, five minutes apart, and a retry asks only for the Points the slot still lacks.
 _Avoid_: Job, sync
 
-**Forecast Set** (ชุด forecast):
-The forecast hours fetched for one Scheduled Slot, from all its Fetch Runs. A set is as old as its oldest fetch and may be shown until that fetch is 24 hours old; then it expires as a whole. The page shows the set of the latest Scheduled Slot while it has not expired, and never falls back to an earlier set for the Points it lacks.
-_Avoid_: Batch, snapshot
+**Current Forecast** (พยากรณ์ปัจจุบัน):
+The forecast the page shows: for each Point and hour, the value from the latest fetch that had that hour. Hours already past keep their last value, so a newer forecast that starts later in the day never lowers today's Daily Max Heat Index. A Point's forecast expires 24 hours after its last successful fetch.
+_Avoid_: Forecast Set, batch, snapshot
+
+**Data Time** (ข้อมูลล่าสุด):
+The time of the latest Scheduled Slot that fetched at least 67 of the 77 Points. It says when the data was last fetched, not when the forecast was issued.
+_Avoid_: Forecast time, issue time
 
 **History** (ข้อมูลย้อนหลัง):
-The hours WeatherAPI recorded for a past day at a Point, kept for good. Each Fetch Run asks yesterday's History of the Points that do not yet have all 24 hours of it and keeps an answer only when it holds all 24. History never changes a Fetch Run's status or causes a retry. A monthly quota stop while asking History still ends the attempt and the slot's retries, and is recorded in the Fetch Run's error, but the status still describes the Forecast Set.
-_Avoid_: Actuals, observations (WeatherAPI's history is its archived forecast)
+The last Current Forecast value of each hour of a past day at a Point, kept for good. It is an archived forecast, not a measurement.
+_Avoid_: Actuals, observations
 
 ### Sharing
 
 **Dashboard Image** (ภาพแดชบอร์ด):
-A JPG of the whole dashboard page in its wide-screen layout, made once after each fetch job ends and tied to the latest Fetch Run with a status at that moment. It carries the time of its data and the site's address, and no visitor's pinned tooltip or highlight, so it is the same for everyone. It may be downloaded only while that Fetch Run is still the latest one with a status, and is removed once its Forecast Set expires.
+A JPG of the whole dashboard page in its wide-screen layout, made once after each fetch job ends and tied to the latest Fetch Run with a status at that moment. It carries the time of its data and the site's address, and no visitor's pinned tooltip or highlight, so it is the same for everyone. It may be downloaded only while that Fetch Run is still the latest one with a status, and is removed once the first Point with a value in it expires.
 _Avoid_: Snapshot, screenshot, infographic, export

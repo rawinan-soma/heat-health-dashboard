@@ -6,7 +6,7 @@
 	import { thaiShortDate } from '../thai-date.ts';
 	import Card from './Card.svelte';
 
-	/** `outlook` is today and the forecast days, from the Forecast Set the page shows. */
+	/** `trend` is the past days from History, `outlook` today and the forecast days. */
 	let { trend, outlook }: { trend: NationalDay[]; outlook: NationalDay[] } = $props();
 
 	type Source = 'trend' | 'outlook';

@@ -68,5 +68,5 @@ The source order is the phone's reading order. The grid in `src/lib/components/D
 ## Content rules
 
 - The advice is the Department of Health's text from the mockup, word for word (`src/lib/advice.ts`), lowest level first.
-- The footer has the lines of #14 and nothing else: no links, no "แหล่งข้อมูลอุตุนิยมวิทยา" line. "กรณีฉุกเฉิน โทร 1669" is text, not a button or a `tel:` link, and it is not fixed to the screen. `app.html` turns off telephone-number detection so that iOS does not make it a link.
+- The footer has the lines of #14 and nothing else, with the weather source as #65 changed it, "ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา": no links. "กรณีฉุกเฉิน โทร 1669" is text, not a button or a `tel:` link, and it is not fixed to the screen. `app.html` turns off telephone-number detection so that iOS does not make it a link.
 - No label "ค่าคาดการณ์" on the cards or the map (the trend chart's legend names its dashed Outlook line "ค่าคาดการณ์", as #45 requires), and no section on how the values are calculated.

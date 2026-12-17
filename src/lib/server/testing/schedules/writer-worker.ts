@@ -1,5 +1,5 @@
 /**
- * The fetch job's process for reader-writer.schedules.test.ts: the real runFetchJob on its own
+ * The fetch job's process for reader-writer.schedules.test.ts: the real runHourlyFetchJob on its own
  * SQLite connection, in a worker thread so that the page's synchronous reads in the test's thread
  * can stop between two statements while this job commits. After each committed transaction the
  * job stops until the test lets it go on, so the test decides where every commit falls.
@@ -8,10 +8,9 @@ import { parentPort } from 'node:worker_threads';
 import { points } from '../../../reference/index.ts';
 import { steppedClock } from '../../clock.ts';
 import { openDb } from '../../db/client.ts';
-import { runFetchJob } from '../../fetch/run-fetch.ts';
-import type { PointAnswer, WeatherApi } from '../../fetch/weatherapi.ts';
-import { noons, pointTempC } from './data-state.ts';
-import { HOUR } from './units.ts';
+import { runHourlyFetchJob } from '../../fetch/hourly-fetch.ts';
+import type { TmdApi } from '../../fetch/tmd.ts';
+import { daysFrom, hourOn, MIDDAY, pointTempC } from './data-state.ts';
 import { TURN, STATE, WriterState, type WriterJob } from './writer-protocol.ts';
 
 /** Runs one job per message, so one worker thread serves every path of a test. */
@@ -37,58 +36,41 @@ async function runJob(job: WriterJob) {
 	}) as typeof db.transaction;
 
 	const attempts = db.$client
-		.prepare('SELECT count(*) FROM fetch_run WHERE scheduled_slot = ?')
+		.prepare('SELECT count(*) FROM hourly_fetch_run WHERE scheduled_slot = ?')
 		.pluck();
-	const hours = noons(job.slot, 2);
-	const forecast = (index: number): PointAnswer => ({
-		kind: 'hours',
-		hours: hours.map((time) => ({
-			timeEpoch: time / 1000,
-			tempC: pointTempC(index),
-			humidity: 70,
-			heatindexC: 0
-		}))
-	});
-	/** Whether the current attempt's plan answers the Point at `at`, and its index. */
-	const planned = (at: { lat: number; lon: number }) => {
-		const index = points.findIndex((p) => p.lat === at.lat && p.lon === at.lon);
-		const attempt = attempts.get(job.slot / 1000) as number;
-		const plan = job.attempts[Math.min(attempt, job.attempts.length) - 1];
-		return { index, answered: plan === 'all' || (plan === 'half' && index % 2 === 0) };
-	};
-	const weatherApi: WeatherApi = {
-		async forecast(at) {
-			const { index, answered } = planned(at);
-			return answered ? forecast(index) : { kind: 'failed', message: 'HTTP 500' };
+	const days = daysFrom(job.slot, 3);
+	const tmd: TmdApi = {
+		async availableRange() {
+			const [first, last] = [hourOn(days[0], 0), hourOn(days[2], 23)];
+			return { kind: 'range', range: { first: new Date(first), last: new Date(last) } };
 		},
-		async history(at, date) {
-			const { index, answered } = planned(at);
-			return answered ? historyDay(index, date) : { kind: 'failed', message: 'HTTP 500' };
+		/** The current attempt's plan says whether the Point at `at` gets its hours. */
+		async hourly(at, { date, days: count }) {
+			const index = points.findIndex((p) => p.lat === at.lat && p.lon === at.lon);
+			const plan = job.attempts[(attempts.get(job.slot) as number) - 1];
+			const answered = plan === 'all' || (plan === 'half' && index % 2 === 0);
+			if (!answered) return { kind: 'failed', message: 'HTTP 500' };
+			const hours = days
+				.slice(days.indexOf(date), days.indexOf(date) + count)
+				.flatMap((day) => MIDDAY.map((hour) => hourOn(day, hour)));
+			return {
+				kind: 'hours',
+				hours: hours.map((time) => ({
+					timeEpoch: time / 1000,
+					tempC: pointTempC(index),
+					humidity: 70
+				}))
+			};
 		}
-	};
-
-	/** The 24 hours of `date`, a degree cooler than the Point's forecast so the two never agree. */
-	const historyDay = (index: number, date: string): PointAnswer => {
-		const midnight = Date.parse(`${date}T00:00:00+07:00`);
-		return {
-			kind: 'hours',
-			hours: Array.from({ length: 24 }, (_, hour) => ({
-				timeEpoch: (midnight + hour * HOUR) / 1000,
-				tempC: pointTempC(index) - 1,
-				humidity: 70,
-				heatindexC: 0
-			}))
-		};
 	};
 
 	handBack(WriterState.ready);
 	try {
-		await runFetchJob({
+		await runHourlyFetchJob({
 			db,
-			weatherApi,
+			tmd,
 			clock: steppedClock(new Date(job.startsAt)),
-			slot: new Date(job.slot),
-			forecastDays: 1
+			slot: new Date(job.slot)
 		});
 		db.$client.close();
 		handBack(WriterState.done);
@@ -99,5 +81,5 @@ async function runJob(job: WriterJob) {
 	}
 }
 
-// runFetch logs each failed Point; the check has no use for those lines.
+// The job logs each failed Point; the check has no use for those lines.
 console.log = () => {};

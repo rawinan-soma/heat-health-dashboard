@@ -15,9 +15,8 @@
 		"test:e2e": "playwright test --project chromium --project firefox --project webkit-iphone",
 		"test:gates": "playwright test --project gates --workers 1",
 		"db:generate": "drizzle-kit generate",
-		"fetch": "node src/lib/server/fetch/main.ts",
-		"backfill:history": "node src/lib/server/fetch/backfill-history.ts",
-		"smoke:fetch": "node src/lib/server/fetch/smoke.ts"
+		"fetch:tmd": "node src/lib/server/fetch/fetch-tmd.ts",
+		"smoke:tmd": "node src/lib/server/fetch/smoke-tmd.ts"
 	},
 	"packageManager": "pnpm@12.8.1",
 	"engines": {

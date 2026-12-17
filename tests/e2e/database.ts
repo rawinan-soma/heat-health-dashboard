@@ -6,27 +6,27 @@ export const E2E_PORT = 4173;
 export const E2E_URL = `http://127.0.0.1:${E2E_PORT}`;
 /**
  * The folder the empty database's server reads the Dashboard Image from. The global setup puts an
- * image there and runs the job, which removes it: the page shows no Forecast Set.
+ * image there and runs the job, which removes it: the page shows no forecast.
  */
 export const E2E_IMAGE_DIR = resolve('.e2e/empty-image');
 
-/** The global setup fills this database by running the real fetch entry against a fake WeatherAPI. */
+/** The global setup fills this database with the real TMD fetch entry against the fake. */
 export const FETCHED_DATABASE_PATH = resolve('.e2e/fetched.db');
 export const FETCHED_PORT = 4174;
 export const FETCHED_URL = `http://127.0.0.1:${FETCHED_PORT}`;
 
-/** The servers' stopped clock: 12:00 Asia/Bangkok on 2026-12-13. */
-export const FETCHED_NOW = new Date('2026-12-13T05:00:00Z');
-
 /**
- * The fetch's clock: 06:01 Asia/Bangkok the same day, one minute into the 06:00 slot. A fetch
- * makes attempts only within the hour after its slot, so it cannot run at FETCHED_NOW.
+ * The servers' stopped clock: 08:00 Asia/Bangkok on 2026-12-13, 2 hours after the slot of FETCH_AT,
+ * so /health answers 200.
  */
+export const FETCHED_NOW = new Date('2026-12-13T01:00:00Z');
+
+/** The fetch's clock: 06:01 Asia/Bangkok the same day, one minute into the 06:00 slot. */
 export const FETCH_AT = new Date('2026-12-12T23:01:00Z');
 
 /**
- * The global setup fills this database with a fetch at 06:01 Asia/Bangkok the day before, 30
- * hours before FETCHED_NOW, and its server runs at FETCHED_NOW, so its only Forecast Set has
+ * The global setup fills this database with a fetch at 06:01 Asia/Bangkok the day before, 26
+ * hours before FETCHED_NOW, and its server runs at FETCHED_NOW, so every Point has
  * expired.
  */
 export const EXPIRED_DATABASE_PATH = resolve('.e2e/expired.db');
@@ -38,8 +38,9 @@ export const EXPIRED_IMAGE_DIR = resolve('.e2e/expired-image');
 
 /**
  * The global setup fills this database with a fetch at 18:01 Asia/Bangkok on 2026-12-12, makes the
- * Dashboard Image of that Fetch Run into STALE_IMAGE_DIR, then fetches again at FETCH_AT. Its
- * server runs at FETCHED_NOW, so the image shows a Fetch Run older than the latest with a status.
+ * Dashboard Image of that Fetch Run into STALE_IMAGE_DIR, then fetches again at FETCH_AT, where 3
+ * Provinces fail (staleRespond). Its server runs at FETCHED_NOW, so the image shows a Fetch Run
+ * older than the latest with a status, and those 3 Provinces show the values of the first fetch.
  */
 export const STALE_DATABASE_PATH = resolve('.e2e/stale.db');
 export const STALE_PORT = 4181;
@@ -49,27 +50,33 @@ export const STALE_IMAGE_DIR = resolve('.e2e/stale-image');
 
 /**
  * The fetched database again, served at 05:01 Asia/Bangkok the next morning, 23 hours after its
- * fetch: the set has not expired, so today 2026-12-14 has an Outlook, but yesterday 12-13 has no
- * history, only 12-12 does.
+ * fetch: no Point has expired, so today 2026-12-14 has an Outlook, and yesterday 12-13, the first
+ * day fetched, is the one day of the trend.
  */
 export const NEXT_MORNING_NOW = new Date(FETCH_AT.getTime() + 23 * 60 * 60 * 1000);
 export const NEXT_MORNING_PORT = 4180;
 export const NEXT_MORNING_URL = `http://127.0.0.1:${NEXT_MORNING_PORT}`;
 
-/** The fetched database again, served with FORECAST_DAYS=3, one more day than its set holds. */
-export const THREE_DAYS_PORT = 4176;
-export const THREE_DAYS_URL = `http://127.0.0.1:${THREE_DAYS_PORT}`;
+/**
+ * The global setup fills this database with a fetch at 06:01 Asia/Bangkok on 2026-12-11 that brings
+ * that day alone, and one at FETCH_AT. Its server runs at FETCHED_NOW without an image folder, so
+ * the trend has 12-11 and lacks yesterday.
+ */
+export const GAP_DATABASE_PATH = resolve('.e2e/gap.db');
+export const GAP_PORT = 4176;
+export const GAP_URL = `http://127.0.0.1:${GAP_PORT}`;
+export const GAP_FETCHES_AT = fetchesDaysBefore([2, 0]);
 
 /**
- * The global setup fills this database with a fetch at 06:01 Asia/Bangkok on 2026-12-09, 12-10,
- * 12-12 and 12-13, each of which appends its yesterday's history. There is no fetch on 12-11, so
- * the trend of 12-13 has history for four of its five days and none for 12-10. 10 Provinces lack
- * the history of 12-11 (trendRespond), at most what a trend day may lack, so it keeps its point.
+ * The global setup fills this database with a fetch at 06:01 Asia/Bangkok on 2026-12-08, 12-09,
+ * 12-11, 12-12 and 12-13, each before the last bringing its own day alone (trendRespond). There is
+ * no fetch on 12-10, so the trend of 12-13 has four of its five days. 10 Provinces lack 12-11, at
+ * most what a trend day may lack, so it keeps its point.
  */
 export const TREND_DATABASE_PATH = resolve('.e2e/trend.db');
 export const TREND_PORT = 4177;
 export const TREND_URL = `http://127.0.0.1:${TREND_PORT}`;
-export const TREND_FETCHES_AT = fetchesDaysBefore([4, 3, 1, 0]);
+export const TREND_FETCHES_AT = fetchesDaysBefore([5, 4, 2, 1, 0]);
 
 /** FETCH_AT on each of the given days before it. */
 function fetchesDaysBefore(days: number[]): Date[] {
@@ -78,16 +85,28 @@ function fetchesDaysBefore(days: number[]): Date[] {
 
 /**
  * The quality gates' full page: the global setup fills this database with a fetch at 06:01
- * Asia/Bangkok on each of the five days up to FETCHED_NOW, every Point answering the recorded
- * sample. Its set holds all 126 Points and its trend has all five days of history, so the server
- * renders the most the page can show.
+ * Asia/Bangkok on FETCHED_NOW's day and each of the five days before, every Point answering the
+ * recorded sample. Every Point has a value on every day, so the server renders the most the page can
+ * show.
  */
 export const FULL_DATABASE_PATH = resolve('.e2e/full.db');
 export const FULL_PORT = 4178;
 export const FULL_URL = `http://127.0.0.1:${FULL_PORT}`;
-export const FULL_FETCHES_AT = fetchesDaysBefore([4, 3, 2, 1, 0]);
+export const FULL_FETCHES_AT = fetchesDaysBefore([5, 4, 3, 2, 1, 0]);
 
-/** The port of the servers the render-time gate starts on the full database, one at a time. */
+/**
+ * The global setup fills this database with a fetch at FETCH_AT whose days lack hours
+ * (shortDaysRespond), and its server runs at FETCHED_NOW.
+ */
+export const SHORT_DAYS_DATABASE_PATH = resolve('.e2e/short-days.db');
+export const SHORT_DAYS_PORT = 4182;
+export const SHORT_DAYS_URL = `http://127.0.0.1:${SHORT_DAYS_PORT}`;
+
+/**
+ * A copy of the full database with a year of older hours, which the render-time gate makes and
+ * starts its own servers on, one at a time.
+ */
+export const FULL_YEAR_DATABASE_PATH = resolve('.e2e/full-year.db');
 export const RENDER_TIME_PORT = 4179;
 
 /**

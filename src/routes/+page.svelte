@@ -6,7 +6,7 @@
 	let { data } = $props();
 
 	const imageLabel = $derived(
-		data.image.state === 'ready' ? `บันทึกเป็นภาพ (ข้อมูล ${data.image.slotTime} น.)` : 'ภาพยังไม่พร้อม'
+		data.image.state === 'ready' ? `บันทึกเป็นภาพ (รอบ ${data.image.slotTime} น.)` : 'ภาพยังไม่พร้อม'
 	);
 </script>
 

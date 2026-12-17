@@ -1,91 +1,32 @@
-<mxfile host="Electron">
-  <diagram id="state-fetch-run" name="State: fetch run record (one per attempt)">
-    <mxGraphModel grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="0" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
-      <root>
-        <mxCell id="0" />
-        <mxCell id="1" parent="0" />
-        <mxCell id="ttl" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontStyle=1;fontSize=15;" value="State: fetch run record (one per attempt)" vertex="1">
-          <mxGeometry height="30" width="900" x="93.25" as="geometry" />
-        </mxCell>
-        <mxCell id="i" parent="1" style="ellipse;html=1;fillColor=#000000;strokeColor=none;" value="" vertex="1">
-          <mxGeometry height="30" width="30" x="242" y="60" as="geometry" />
-        </mxCell>
-        <mxCell id="r" parent="1" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" value="Started" vertex="1">
-          <mxGeometry height="60" width="170" x="172" y="179" as="geometry" />
-        </mxCell>
-        <mxCell id="ok" parent="1" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" value="ok" vertex="1">
-          <mxGeometry height="60" width="170" x="787" y="340" as="geometry" />
-        </mxCell>
-        <mxCell id="pa" parent="1" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" value="partial" vertex="1">
-          <mxGeometry height="60" width="170" x="482" y="340" as="geometry" />
-        </mxCell>
-        <mxCell id="fa" parent="1" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" value="failed" vertex="1">
-          <mxGeometry height="60" width="170" x="129.5" y="340" as="geometry" />
-        </mxCell>
-        <mxCell id="d" parent="1" style="ellipse;html=1;shape=doubleEllipse;fillColor=#000000;strokeColor=#000000;" value="" vertex="1">
-          <mxGeometry height="30" width="30" x="552" y="491" as="geometry" />
-        </mxCell>
-        <mxCell id="e0" edge="1" parent="1" source="i" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="r" value="attempt 1 to 4 starts · fetch job · FR-06&lt;br&gt;(stored value open: failed per TD-19 or NULL per PR #25; OQ-42)">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint as="offset" />
-            <Array as="points">
-              <mxPoint x="257" y="134.5" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e1" edge="1" parent="1" source="r" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.75;exitY=1;entryX=0.5;entryY=0;" target="ok" value="every requested Point returned data · fetch job · FR-01, FR-06">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="251.75" y="40.5" as="offset" />
-            <Array as="points">
-              <mxPoint x="299.5" y="255" />
-              <mxPoint x="872" y="255" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e2" edge="1" parent="1" source="r" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="pa" value="some Points still failed · fetch job · FR-01, FR-02, FR-06">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="130.5" y="30.5" as="offset" />
-            <Array as="points">
-              <mxPoint x="257" y="265" />
-              <mxPoint x="567" y="265" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e3" edge="1" parent="1" source="r" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.25;exitY=1;entryX=0.5;entryY=0;" target="fa" value="every Point failed, HTTP 403, or the job stopped · fetch job · FR-01, FR-06, TD-19">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="6" as="offset" />
-            <Array as="points">
-              <mxPoint x="214.5" y="289.5" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e4" edge="1" parent="1" source="ok" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.75;entryY=0.0669;" target="d" value="kept without limit · FR-06">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="119.25" y="-30.5" as="offset" />
-            <Array as="points">
-              <mxPoint x="872" y="475" />
-              <mxPoint x="574.5" y="475" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e5" edge="1" parent="1" source="pa" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="d" value="kept without limit · FR-06">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="-1" as="offset" />
-            <Array as="points">
-              <mxPoint x="567" y="445.5" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e6" edge="1" parent="1" source="fa" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.25;entryY=0.0669;" target="d" value="kept without limit · FR-06">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="-143" y="-30.5" as="offset" />
-            <Array as="points">
-              <mxPoint x="214.5" y="475" />
-              <mxPoint x="559.5" y="475" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-      </root>
-    </mxGraphModel>
-  </diagram>
+<mxfile host="drawio">
+<diagram id="state-fetch-run" name="State: Fetch Run record (one per attempt)">
+<mxGraphModel grid="1" gridSize="10" page="0" math="0" shadow="0">
+<root>
+<mxCell id="0"/>
+<mxCell id="1" parent="0"/>
+<mxCell id="t" value="State: Fetch Run record (one per attempt)" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontStyle=1;fontSize=15;" vertex="1" parent="1"><mxGeometry x="20" y="0" width="900" height="30" as="geometry"/></mxCell>
+<mxCell id="i" value="" style="ellipse;html=1;fillColor=#000000;strokeColor=none;" vertex="1" parent="1"><mxGeometry x="575" y="50" width="30" height="30" as="geometry"/></mxCell>
+<mxCell id="r" value="&lt;b&gt;Running&lt;/b&gt;&lt;br&gt;status NULL" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="490" y="150" width="200" height="60" as="geometry"/></mxCell>
+<mxCell id="edge1" value="attempt 1 to 3 of the slot starts · fetch job · FR-06" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="i" target="r"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell>
+<mxCell id="ok" value="&lt;b&gt;ok&lt;/b&gt;" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="40" y="370" width="200" height="60" as="geometry"/></mxCell>
+<mxCell id="pa" value="&lt;b&gt;partial&lt;/b&gt;" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="340" y="370" width="200" height="60" as="geometry"/></mxCell>
+<mxCell id="fa" value="&lt;b&gt;failed&lt;/b&gt;" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="640" y="370" width="200" height="60" as="geometry"/></mxCell>
+<mxCell id="nv" value="&lt;b&gt;Never finished&lt;/b&gt;&lt;br&gt;status stays NULL" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="940" y="370" width="200" height="60" as="geometry"/></mxCell>
+<mxCell id="f" value="" style="ellipse;html=1;shape=doubleEllipse;fillColor=#000000;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="575" y="540" width="30" height="30" as="geometry"/></mxCell>
+<mxCell id="edge2" value="" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="r" target="ok"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="530.0" y="250"/><mxPoint x="140" y="250"/></Array></mxGeometry></mxCell>
+<mxCell id="okt" value="the slot has all 77 Points&lt;br&gt;fetch job · FR-01, FR-06" style="text;html=1;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffffff;" vertex="1" parent="1"><mxGeometry x="25" y="305" width="230" height="32" as="geometry"/></mxCell>
+<mxCell id="edge3" value="" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="ok" target="f"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="140" y="555"/></Array></mxGeometry></mxCell>
+<mxCell id="edge4" value="" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.4;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="r" target="pa"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="570.0" y="270"/><mxPoint x="440" y="270"/></Array></mxGeometry></mxCell>
+<mxCell id="pat" value="the slot has some Points&lt;br&gt;fetch job · FR-02, FR-06" style="text;html=1;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffffff;" vertex="1" parent="1"><mxGeometry x="325" y="305" width="230" height="32" as="geometry"/></mxCell>
+<mxCell id="edge5" value="" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="pa" target="f"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="440" y="500"/><mxPoint x="590" y="500"/></Array></mxGeometry></mxCell>
+<mxCell id="edge6" value="" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.6;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="r" target="fa"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="610.0" y="270"/><mxPoint x="740" y="270"/></Array></mxGeometry></mxCell>
+<mxCell id="fat" value="the slot has no Point&lt;br&gt;fetch job · FR-01, FR-06" style="text;html=1;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffffff;" vertex="1" parent="1"><mxGeometry x="625" y="305" width="230" height="32" as="geometry"/></mxCell>
+<mxCell id="edge7" value="" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="fa" target="f"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="740" y="500"/><mxPoint x="590" y="500"/></Array></mxGeometry></mxCell>
+<mxCell id="edge8" value="" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.8;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="r" target="nv"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="650.0" y="250"/><mxPoint x="1040" y="250"/></Array></mxGeometry></mxCell>
+<mxCell id="nvt" value="the job died, or the attempt outlived&lt;br&gt;its 12-minute lease · fetch job · TD-19" style="text;html=1;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffffff;" vertex="1" parent="1"><mxGeometry x="925" y="305" width="230" height="32" as="geometry"/></mxCell>
+<mxCell id="edge9" value="" style="endArrow=block;html=1;rounded=1;arcSize=8;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=8;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="nv" target="f"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1040" y="555"/></Array></mxGeometry></mxCell>
+<mxCell id="k" value="each row is kept without limit · FR-06" style="text;html=1;align=center;verticalAlign=middle;fontSize=11;" vertex="1" parent="1"><mxGeometry x="480" y="478" width="220" height="20" as="geometry"/></mxCell>
+</root>
+</mxGraphModel>
+</diagram>
 </mxfile>

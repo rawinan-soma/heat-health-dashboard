@@ -126,7 +126,7 @@ The reader-writer check stops the page or `/health` before better-sqlite3 statem
 
 Everything lives under `src/lib/server/testing/`, which `.dockerignore` keeps out of the production image. Keep new helpers there too: anything else under `src/lib` ships in the image.
 
-TLA+ would need Java and a model written by hand beside the code. These checks run on the code itself and need only the repo's own npm tools, so CI runs them on every pull request and every push to `main`, `dev` and `spec/**`.
+TLA+ would need Java and a model written by hand beside the code. These checks run on the code itself and need only the repo's own npm tools, so CI runs them too. `.github/workflows/ci.yml` says when.
 
 ## Not covered
 

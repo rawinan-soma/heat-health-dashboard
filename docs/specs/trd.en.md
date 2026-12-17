@@ -4,7 +4,7 @@
 |---|---|
 | **Document owner** | Unknown (OQ-05) |
 | **Reviewers** | Unknown (OQ-05) |
-| **Version** | 0.5 |
+| **Version** | 0.6 |
 | **Date** | 2026-12-17 |
 | **Status** | Draft |
 | **Derived from** | [SRS](srs.en.md) v0.6 (Draft) and [PRD](prd.en.md) v0.4 (Draft); the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Also [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), [`GLOSSARY.md`](../../GLOSSARY.md), the research notes in [`docs/research/`](../research/), and issues [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) to [#24](https://github.com/rawinan-soma/heat-health-dashboard/issues/24), mainly the first-version spec [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) and its tickets #15 to #24; the change to TMD, [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60) to [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68); and ADRs [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0003](../adr/0003-jobs-as-compose-services-on-systemd-timers.md), [0005](../adr/0005-dashboard-image-made-by-its-own-job.md) and [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md) |
@@ -244,7 +244,8 @@ NFR-16 sets no coverage percentage and leaves to the TRD the behaviours that mus
 
 | Version | Date | Author | Change |
 |---|---|---|---|
-| 0.5 | 2026-12-17 | Craftman for the repository owner | TMD is the only provider (#60, #61, #64, #67, #68): §1, the component table, §3, TD-03 to TD-09, TD-16, TD-17, §5, §7 to §12. The document now describes a built system: versions, `cloudflared`, the backup and the Dashboard Image job are as in the repository. TD-19 and TD-20 say what the code does. TD-11, TD-13, §5 and §12 give the answers of OQ-12, OQ-33 and OQ-34. §10 says when CI runs (#76). |
+| 0.6 | 2026-12-17 | Craftman for the repository owner | CI runs on a push only to `main`, `dev` and `spec/**`, and on every pull request (#76): the pipeline in §10. |
+| 0.5 | 2026-12-17 | Craftman for the repository owner | TMD is the only provider (#60, #61, #64, #67, #68): §1, the component table, §3, TD-03 to TD-09, TD-16, TD-17, §5, §7 to §12. The document now describes a built system: versions, `cloudflared`, the backup and the Dashboard Image job are as in the repository. TD-19 and TD-20 say what the code does. TD-11, TD-13, §5 and §12 give the answers of OQ-12, OQ-33 and OQ-34. |
 | 0.4 | 2026-12-17 | Craftman for the repository owner | `/health` fails after 3 hours and names each cause (#66): TD-18, the `/health` route in §6 and its test in §12. |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page and `/health` read the TMD tables only (#65): read model, cache, TD-05, TD-06, TD-18 and the `/health` route. |
 | 0.2 | 2026-12-14 | Document-writer (AI agent) for the repository owner | Replaced the provisional open-question IDs with OQ-28 to OQ-39 of SRS §6.4 and removed the provisional list. Corrected the claim that every decision comes from a closed issue: the map #1 and the spec #14 with its tickets are open. Noted on TD-19 that PR #25 disagrees (OQ-42). |

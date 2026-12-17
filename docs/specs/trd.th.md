@@ -4,7 +4,7 @@
 |---|---|
 | **เจ้าของเอกสาร** | ไม่ทราบ (OQ-05) |
 | **ผู้ทบทวน** | ไม่ทราบ (OQ-05) |
-| **เวอร์ชัน** | 0.5 |
+| **เวอร์ชัน** | 0.6 |
 | **วันที่** | 2026-12-17 |
 | **สถานะ** | Draft |
 | **มาจาก** | [SRS](srs.th.md) v0.6 (Draft) และ [PRD](prd.th.md) v0.4 (Draft); คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft นอกจากนี้ยังมาจาก [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), [`GLOSSARY.md`](../../GLOSSARY.md), บันทึกการค้นคว้าใน [`docs/research/`](../research/) และ issues [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) ถึง [#24](https://github.com/rawinan-soma/heat-health-dashboard/issues/24) โดยหลักคือ spec ของเวอร์ชันแรก [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) และ ticket #15 ถึง #24 ของ spec นั้น; การเปลี่ยนมาใช้ TMD [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60) ถึง [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68); และ ADR [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0003](../adr/0003-jobs-as-compose-services-on-systemd-timers.md), [0005](../adr/0005-dashboard-image-made-by-its-own-job.md) และ [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md) |
@@ -246,7 +246,8 @@ NFR-16 ไม่ได้กำหนดเปอร์เซ็นต์ covera
 
 | เวอร์ชัน | วันที่ | ผู้เขียน | การเปลี่ยนแปลง |
 |---|---|---|---|
-| 0.5 | 2026-12-17 | Craftman ในนามเจ้าของ repository | TMD เป็นผู้ให้บริการเพียงรายเดียว (#60, #61, #64, #67, #68): §1, ตารางองค์ประกอบ, §3, TD-03 ถึง TD-09, TD-16, TD-17, §5, §7 ถึง §12 ตอนนี้เอกสารอธิบายระบบที่สร้างแล้ว: เวอร์ชัน `cloudflared` การสำรองข้อมูล และงานภาพแดชบอร์ดตรงกับใน repository TD-19 และ TD-20 บอกสิ่งที่โค้ดทำ TD-11, TD-13, §5 และ §12 ให้คำตอบของ OQ-12, OQ-33 และ OQ-34 §10 บอกว่า CI รันเมื่อไร (#76) |
+| 0.6 | 2026-12-17 | Craftman ในนามเจ้าของ repository | CI รันเมื่อ push ไปที่ `main`, `dev` และ `spec/**` เท่านั้น และรันทุก pull request (#76): pipeline ใน §10 |
+| 0.5 | 2026-12-17 | Craftman ในนามเจ้าของ repository | TMD เป็นผู้ให้บริการเพียงรายเดียว (#60, #61, #64, #67, #68): §1, ตารางองค์ประกอบ, §3, TD-03 ถึง TD-09, TD-16, TD-17, §5, §7 ถึง §12 ตอนนี้เอกสารอธิบายระบบที่สร้างแล้ว: เวอร์ชัน `cloudflared` การสำรองข้อมูล และงานภาพแดชบอร์ดตรงกับใน repository TD-19 และ TD-20 บอกสิ่งที่โค้ดทำ TD-11, TD-13, §5 และ §12 ให้คำตอบของ OQ-12, OQ-33 และ OQ-34 |
 | 0.4 | 2026-12-17 | Craftman ในนามเจ้าของ repository | `/health` ไม่ผ่านเมื่อข้อมูลเก่ากว่า 3 ชั่วโมง และระบุแต่ละเหตุ (#66): TD-18, route `/health` ใน §6 และการทดสอบใน §12 |
 | 0.3 | 2026-12-17 | Craftman ในนามเจ้าของ repository | หน้าเว็บและ `/health` อ่านเฉพาะตาราง TMD (#65): read model, cache, TD-05, TD-06, TD-18 และ route `/health` |
 | 0.2 | 2026-12-14 | Document-writer (AI agent) ในนามเจ้าของ repository | แทนรหัสคำถามชั่วคราวด้วย OQ-28 ถึง OQ-39 ของ SRS §6.4 และลบรายการชั่วคราวออก แก้ข้อความที่ว่าทุกการตัดสินใจมาจาก issue ที่ปิดแล้ว: map #1 และ spec #14 กับ ticket ยังเปิดอยู่ ระบุที่ TD-19 ว่า PR #25 ขัดกัน (OQ-42) |

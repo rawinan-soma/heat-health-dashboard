@@ -18,7 +18,7 @@ Preconditions:
 
 - A `full` run for weight (`C launch --run full --scenario full`), the baseline for data with every Risk Level, and an `all-fail` run for the banner.
 
-- **Weight.** `C drive weight --run full` and again with `--viewport 360x800`. `gzipBytes` gives `javaScript` and `page`; `result.json` lists each resource with its type and gzip bytes. On 2026-12-17 it read 102,795 and 238,507 bytes at both widths.
+- **Weight.** `C drive weight --run full` and again with `--viewport 360x800`. `gzipBytes` gives `javaScript` and `page`; `result.json` lists each resource with its type and gzip bytes. On 2026-12-17 it read about 102.8 KB and 238.5 KB at both widths; a build can move either by a few bytes.
 - **Accessibility.** `C drive a11y --run <id>` at `1280x900` and `360x800` on the baseline, a `full` run and an `all-fail` run. Give a Province code (`C drive a11y --run <id> 20`) to pin it from the dangerous-Province list with the keyboard first. `violations` must be `[]`. Proof is `a11y.png` and `a11y.aria.yml` in `evidence/a11y-<browser>-<viewport>/`.
 - **Render time.** Run `pnpm test:gates render-time` from the repository root. It needs no run of this skill: it starts its own servers on the database the Playwright global setup fills. It prints every time in ms.
 - **All gates as CI runs them.** `pnpm test:gates`.

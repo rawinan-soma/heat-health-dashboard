@@ -4,7 +4,7 @@ This runbook is for the operator (ผู้ดูแลระบบ), who instal
 
 The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The TMD token, the tunnel token and the alert email never go into the repository, CI or a log.
 
-> ⚠️ **Not run on the real server yet.** The Compose project, the fetch job, the backup and the restore have run only on the developer's machine, against a fake TMD. The first install below is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
+> ⚠️ **This version has not run on the real server yet.** Its Compose project, fetch job, backup and restore have run only on the developer's machine, against a fake TMD. The first install in section 1, or the switch in section 8 on a server that runs the old version, is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
 
 ## Names used here
 
@@ -23,6 +23,15 @@ Every name below is an example. Use your own.
 Commands marked **LXC** run as root in `/opt/heat-health-dashboard` inside the LXC. Commands marked **host** run as root on the Proxmox host.
 
 ## 1. First install
+
+This is for a server that has never run the dashboard. A server that runs the old version, which fetches from WeatherAPI, follows [section 8](#8-switch-from-weatherapi-to-tmd) instead.
+
+### The owner's two checks
+
+The owner does both checks before the public can see any TMD data, and writes the answers in [Records](#records). On a first install, do not go past 1.4 until both are ticked, because 1.5 opens the page to the public. On a switch, do not start before both are ticked.
+
+- [ ] **Token lifetime.** How long the TMD token works, from the TMD site or from TMD itself. When this was written it was not known. Write its expiry date, and who changes it before then ([Changing the TMD token](#changing-the-tmd-token)). The weekly check compares that date with today.
+- [ ] **TMD's terms.** TMD allows its forecasts, and the Heat Index worked out from them, on a public page and in an image that staff post, and says how to name the source. No clear terms had been found when this was written, so ask TMD.
 
 ### 1.1 Create the LXC
 
@@ -87,6 +96,8 @@ In `.env`, set `IMAGE_TAG` to a published tag: `sha-` and the first 7 characters
 CI publishes images only for a push to `main`, so the work must reach `main` before its first deploy. GHCR makes a new package private. After the first publish, the repository owner opens each of the two packages on GitHub, `heat-health-dashboard` and `heat-health-dashboard/dashboard-image`, then Package settings, Change visibility, Public. Until then `docker compose pull` fails without a login.
 
 ### 1.5 Create the tunnel
+
+The public hostname in this step opens the page to the public. Do not add it before both of [the owner's two checks](#the-owners-two-checks) are ticked and written in [Records](#records).
 
 The dashboard gets its own tunnel, separate from as-dashboard's, on a subdomain of the same domain. In Cloudflare Zero Trust, create a tunnel of type cloudflared and copy its token into `CLOUDFLARE_TUNNEL_TOKEN`. Add a public hostname to it: `heat.example.org`, service type HTTP, URL `web:3000`. The tunnel then sends traffic to `http://web:3000`, the web service's name on the Compose network. No port is opened on the router or on the LXC: `compose.yaml` publishes none.
 
@@ -177,7 +188,7 @@ In UptimeRobot (free plan), add a monitor:
 
 Several often hold at once. Before the first fetch the body names `no-forecast`, `no-data-time` and `missing-provinces`. When fetches have failed for over 24 hours, it names `no-forecast`, `stale` and `missing-provinces`. `no-data-time` and `stale` never come together.
 
-The data time is the hour of a fetch, not the minute it ended. So one failed hour raises no alarm: the data time is then at most 2 hours, 58 minutes and 35 seconds old. After two failed hours in a row, `/health` answers 503 from the next full hour until that hour's job has 67 Points, about 2.5 minutes later when TMD answers again. The monitor can miss a 503 that short.
+The data time is the hour of a fetch, not the minute it ended. So one failed hour raises no alarm: the data time is then at most 2 hours, 58 minutes and 35 seconds old. After two failed hours in a row, `/health` answers 503 from the next full hour until that hour's job has 67 Points, about 2.6 minutes later when TMD answers again. The monitor can miss a 503 that short.
 
 On a 503, read `problems`, then the fetch job's log ([section 3](#3-the-fetch-job)):
 
@@ -187,7 +198,7 @@ On a 503, read `problems`, then the fetch job's log ([section 3](#3-the-fetch-jo
 
 ## 2. Before the first release
 
-Run [the release checklist](#6-release-checklist) and [a restore test](#5-restore-a-backup), and record both.
+Check that both of [the owner's two checks](#the-owners-two-checks) are ticked and written in [Records](#records). Run [the release checklist](#6-release-checklist) and [a restore test](#5-restore-a-backup), and record both.
 
 ## 3. The fetch job
 
@@ -201,7 +212,7 @@ systemctl status heat-health-fetch.service
 A job belongs to the Scheduled Slot of the hour in which it starts, and makes attempts for it:
 
 - Each attempt asks TMD for today and the next two days of every Point the slot still lacks, and logs one line when it ends: `fetch: run <id> attempt <n> <ok|partial|failed>, <points> of 77 points, <points> fetched`. A line that starts `fetch: point` names a Point that failed and why. No line holds the token.
-- A healthy attempt takes about 2.5 minutes, because TMD allows 60 requests a minute.
+- A healthy attempt takes about 2.6 minutes, because TMD allows 60 requests a minute.
 - While the slot lacks a Point, the job waits 5 minutes and tries again, up to three attempts in all. No attempt starts after minute 48, so a job always ends by minute 58:35, before the next hour.
 - A Point that failed keeps its last values on the page until they are 24 hours old. Each attempt starts with another Point, so when TMD is too slow for all 77, the ones left over change from hour to hour.
 
@@ -334,6 +345,8 @@ Each run logs a `start` line, the copy's size with its Fetch Run count, a `done`
 
 To restore a backup into the running LXC, for example after a bad deploy or a damaged database, use the block below. It stops the timers first: a fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
 
+> ⚠️ **A restore loses everything fetched after the chosen backup was made.** The next fetch brings back the forecast for today and the next two days, but TMD sends no past hours. A past day whose hours from 10:00 to 18:00 are not all in the backup is gone from the trend for good, and today can show no data until tomorrow. So choose the newest backup that is good. The block first copies the present database out of the volume as it is, even when it is damaged, to a new folder in `/root`. Do not take that copy with `ops/backup.sh`: it keeps only the newest 7 files, so it can delete the one you chose.
+
 Put the date and time of the chosen file in place of `DATE-TIME`, then paste the block whole, with its parentheses:
 
 ```sh
@@ -349,7 +362,11 @@ if docker compose ps -a --format '{{.Service}} {{.State}}' | grep -E '^(fetch|ba
 fi
 docker compose stop web
 docker compose rm -f web
-docker volume rm heat-health-dashboard_data   # deletes the live database; the backup is the copy
+BEFORE=/root/heat-health-before-restore-$(date -u +%Y%m%dT%H%M%SZ)
+mkdir -m 700 $BEFORE
+docker compose run --rm --no-deps -T backup tar -cf - -C /data . </dev/null >$BEFORE/data.tar
+tar -tvf $BEFORE/data.tar   # lists heat-health.db, unless the volume had none
+docker volume rm heat-health-dashboard_data   # deletes the live database
 ops/restore.sh $FILE
 docker compose up -d
 systemctl start heat-health-fetch.timer heat-health-backup.timer
@@ -357,7 +374,9 @@ echo 'restore done'
 )
 ```
 
-The block stops at the first error, and it has worked only when it prints `restore done`. It deletes the live database only after `ops/restore.sh --check` has accepted the file, and it does not read the live database, so it also works when that is damaged or missing. If it stops after `check ok`, the timers are stopped and `web` may be too: fix the cause and run the same block again. To give up instead while the `data` volume is still there, run its `docker compose up -d` and `systemctl start` lines.
+The block stops at the first error, and it has worked only when it prints `restore done`. It deletes the live database only after `ops/restore.sh --check` has accepted the file and the copy in `/root` is made. The copy takes the files as they are and does not open the database, so the block also works when that is damaged or missing. If the copy itself fails, the block stops with nothing deleted: free some disk space, or, when the disk cannot read the database at all, take out the four lines from `BEFORE=` to `tar -tvf` and accept the loss. If the block stops after `check ok`, the timers are stopped and `web` may be too: fix the cause and run the same block again. To give up instead while the `data` volume is still there, run its `docker compose up -d` and `systemctl start` lines.
+
+`data.tar` holds `heat-health.db` and, when they were there, its `-wal` and `-shm` files, which belong together. To look for the lost days, unpack it into an empty folder and open `heat-health.db` with `sqlite3`. Delete the folder in `/root` when nobody needs those days any more.
 
 `ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints one line that starts with `restored:` and counts the Fetch Runs and the hours in the copy. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), while the `data` volume holds a database, or when the copy is from before the switch to TMD. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
 
@@ -408,15 +427,16 @@ The developer's machine runs the same backup and restore, with made-up data, thr
 
 Before each GitHub Release, do these and write the results in the release notes:
 
-1. **Smoke test.** **LXC.** [The TMD smoke test](#the-tmd-smoke-test) ends with `smoke: ok`. Record the hours it printed, never the token.
-2. **Lighthouse.** In Chrome DevTools, Lighthouse, mode Navigation, device Mobile, on `https://heat.example.org/`. Record the Performance, Accessibility, Best practices and SEO scores.
-3. **Accessibility by hand.**
+1. **The owner's two checks.** [Records](#records) has the token's expiry date, which has not passed, and TMD's answer that its terms allow the page and the image ([the owner's two checks](#the-owners-two-checks)).
+2. **Smoke test.** **LXC.** [The TMD smoke test](#the-tmd-smoke-test) ends with `smoke: ok`. Record the hours it printed, never the token.
+3. **Lighthouse.** In Chrome DevTools, Lighthouse, mode Navigation, device Mobile, on `https://heat.example.org/`. Record the Performance, Accessibility, Best practices and SEO scores.
+4. **Accessibility by hand.**
    - Keyboard only: Tab reaches every Province name in the dangerous-Province lists, Enter or Space pins its tooltip on the map, Escape closes it, and the focus is always visible.
    - Screen reader (NVDA on Windows, or VoiceOver on iPhone): the heading, the data time, the two national cards, the forecast, the dangerous-Province lists, every Province's level in the table, the advice and "กรณีฉุกเฉิน โทร 1669" are read. The map itself is skipped.
    - Zoom to 200% and a 360 px wide screen: nothing is cut off and the page does not scroll sideways.
 
    Record who checked, with which browser and reader, and what failed.
-4. **Health.** `https://heat.example.org/health` answers 200 after the latest slot.
+5. **Health.** `https://heat.example.org/health` answers 200 after the latest slot.
 
 ## 7. Weekly check
 
@@ -445,10 +465,9 @@ How the command blocks work:
 
 ### 8.1 Checks before the switch
 
-The owner checks these and writes the answers in [Records](#records). The operator does not start until all are ticked.
+The operator does not start until all are ticked and written in [Records](#records).
 
-- [ ] **Token lifetime.** How long the TMD token works, from the TMD site or from TMD itself. When this was written it was not known. Write its expiry date, and who changes it before then ([Changing the TMD token](#changing-the-tmd-token)).
-- [ ] **Terms.** TMD allows its forecasts, and the Heat Index worked out from them, on a public page and in an image that staff post, and says how to name the source. No clear terms had been found when this was written, so ask TMD.
+- [ ] **The token's lifetime and TMD's terms.** Both of [the owner's two checks](#the-owners-two-checks) are ticked.
 - [ ] **The order.** The owner orders the switch, knowing that it deletes the old data.
 
 **Switch in the morning.** Start early enough that the fetch of step 6 ends before 10:00. A day has a value only with every hour from 10:00 to 18:00, and TMD sends only the hours from the start of its current forecast. After a switch later in the day those hours can be gone for good. The page then shows no data for today, and `/health` answers 503, until the next day.
@@ -741,19 +760,28 @@ The TMD days stay out of the old version's chart. Its backfill asks WeatherAPI f
 
 ## Records
 
+Keep the filled-in copy of this runbook outside the server: an upgrade or a switch replaces the one there.
+
 ### TMD token
 
 Never write the token itself here.
 
-| Created | Expires | Checked by |
-| ------- | ------- | ---------- |
+| Created | Expires | Checked by | Who changes it |
+| ------- | ------- | ---------- | -------------- |
+
+### TMD's terms
+
+TMD's answer to [the owner's second check](#the-owners-two-checks), for a first install and for a switch.
+
+| Date | Asked by | Public page and Dashboard Image allowed | How to name the source | Where the answer is kept |
+| ---- | -------- | --------------------------------------- | ---------------------- | ------------------------ |
 
 ### Switch to TMD
 
 One row for each switch and for each way back. Fill it in outside the server ([section 8](#8-switch-from-weatherapi-to-tmd)).
 
-| Date | Ordered by, and when | TMD's terms checked by, and when | Folder in `/root` | Backup file | Old `IMAGE_TAG` | Result | By |
-| ---- | -------------------- | -------------------------------- | ----------------- | ----------- | --------------- | ------ | -- |
+| Date | Ordered by, and when | Folder in `/root` | Backup file | Old `IMAGE_TAG` | Result | By |
+| ---- | -------------------- | ----------------- | ----------- | --------------- | ------ | -- |
 
 ### Restore tests
 

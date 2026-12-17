@@ -11,28 +11,12 @@ export type Choose = (options: readonly string[]) => number;
 
 export type Scenario = (choose: Choose) => void | Promise<void>;
 
-export type Exploration = {
-	runs: number;
-	/** The shortest failing path, when `collect` asked to keep going after a failure. */
-	shortest: { path: string[]; error: unknown } | null;
-	failures: number;
-};
-
 class ScheduleFailure extends Error {}
 
-/**
- * Runs `scenario` on every path. It throws on the first failing run, with the path, unless
- * `collect` is set: then it runs every path and returns the shortest failing one.
- */
-export async function explore(
-	scenario: Scenario,
-	options: { collect?: boolean } = {}
-): Promise<Exploration> {
-	const { collect = false } = options;
+/** Runs `scenario` on every path. It throws on the first failing run, with the path. */
+export async function explore(scenario: Scenario): Promise<{ runs: number }> {
 	const stack: { taken: number; count: number }[] = [];
 	let runs = 0;
-	let failures = 0;
-	let shortest: Exploration['shortest'] = null;
 	for (;;) {
 		runs++;
 		let depth = 0;
@@ -52,18 +36,16 @@ export async function explore(
 		try {
 			await scenario(choose);
 		} catch (error) {
-			failures++;
-			if (!collect) throw new ScheduleFailure(describePath(path, error), { cause: error });
-			if (!shortest || path.length < shortest.path.length) shortest = { path, error };
+			throw new ScheduleFailure(describePath(path, error), { cause: error });
 		}
 		stack.length = depth;
 		while (stack.length && stack.at(-1)!.taken + 1 >= stack.at(-1)!.count) stack.pop();
-		if (stack.length === 0) return { runs, shortest, failures };
+		if (stack.length === 0) return { runs };
 		stack.at(-1)!.taken++;
 	}
 }
 
-export function describePath(path: string[], error: unknown): string {
+function describePath(path: string[], error: unknown): string {
 	const message = error instanceof Error ? error.message : String(error);
 	const steps = path.length ? path.map((step, i) => `  ${i + 1}. ${step}`).join('\n') : '  (none)';
 	return `${message}\npath:\n${steps}`;

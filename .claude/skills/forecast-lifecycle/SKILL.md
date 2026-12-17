@@ -118,7 +118,7 @@ The mutants of the hourly fetch are in `mutants-hourly.mjs`, 42 of the 95, and r
 
 ## How it works
 
-`explore.ts` runs a scenario again and again; each run takes the next path through the scenario's `choose` calls, depth first, until every path has run. A failing run is reported as its path. With `collect` it keeps going and returns the shortest failing path, which the known-finding tests use.
+`explore.ts` runs a scenario again and again; each run takes the next path through the scenario's `choose` calls, depth first, until every path has run. A failing run is reported as its path.
 
 `hourly-sim.ts` gives each job a `Clock` that blocks on the simulator, and replaces `fetch` with one that blocks on it too. When every running job is blocked, the simulator moves the virtual clock to the earliest wake-up; if two jobs are due at the same instant, the explorer picks the order. The answer to a request is a choice, and so is the time it takes; a job can wake late, and an answer can be the death of its job.
 

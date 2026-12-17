@@ -168,7 +168,7 @@ The uptime service (UptimeRobot) and the scheduler that starts the fetch job are
 | C3 | **One request brings at most 48 hours** for one place (#60; Ref-5) | Today and the next two days take two requests for each Point (FR-01). |
 | C4 | **60 requests a minute and 100,000 datapoints an hour per account.** A datapoint is one value of one hour (#60; Ref-5) | The job sends at most 60 requests in any 61 seconds, one at a time. A slot that needs one attempt takes at most 155 requests and 11,088 datapoints (NFR-04). |
 | C5 | **No terms for publishing TMD's data were found** (#60) | The owner checks the terms before the switch in production (#60). The footer names the Thai Meteorological Department and keeps the disclaimer of #12 (FR-23). |
-| C6 | **Every request needs the token of one TMD account, and how long a token lasts is not documented** (#60, #61) | The token comes from the environment (NFR-05). HTTP 401 stops the attempt and the job at once, and the operator replaces the token (FR-02; runbook). The limits of C4 are per account, so only one fetch process runs at a time (TD-20). |
+| C6 | **Every request needs the token of one TMD account, and how long a token lasts is not documented** (#60, #61) | The token comes from the environment (NFR-05). HTTP 401 stops the attempt and the job at once, and the operator replaces the token (FR-02; runbook). The limits of C4 are per account, so only one fetch process runs at a time (TD-09; ADR 0002). |
 | C7 | **TMD's daily forecast gives the day's highest temperature with the mean humidity of the whole day** (#60; Ref-5) | Only the hourly forecast is used: a Heat Index from that pair would be wrong (FR-08). |
 | C8 | **History is an archived forecast, not a measurement** (glossary; #60) | The trend shows the last forecast kept for each past hour, and the page never claims to show observed weather (PRD §3 non-goals). |
 | C9 | **TMD answers for the nearest point of its own model grid**, not for the exact coordinates asked (Ref-5) | The value of a Point is the value of the grid point nearest to it. |
@@ -321,7 +321,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 - **Some Points fail** → they keep the values and the age they had, and the next attempt of the slot asks for them again (FR-02).
 - **Every Point fails** → nothing is stored, and the attempt is recorded with its error (FR-06). The page keeps showing the values it has until each Point's forecast expires (FR-12).
 - **HTTP 401: TMD refuses the token** → the attempt and the job stop at once, with no retry and a non-zero exit code (C6).
-- **An answer does not have the expected shape, or has a value outside its allowed range** → the whole answer is refused and that Point counts as failed (#61).
+- **An answer does not have the expected shape, has an hour outside the requested days, or has a temperature or humidity that is not a number** → the whole answer is refused and that Point counts as failed (#61).
 - **TMD has no hour at all for a Point** → that Point counts as failed (#64).
 
 **Alternate conditions:**
@@ -817,7 +817,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 1. For each forecast day, compute the National Heat Index from the Points that may be shown (FR-12).
 2. Show one card per day.
 
-> ⚠️ **Which days are shown is not settled**: #5 says "2 วันข้างหน้า (พรุ่งนี้และอีก 2 วัน)" and #1 Notes still say "คาดการณ์ 3 วัน", while #1 Decisions, #7 and the prototype show tomorrow and the day after (OQ-10).
+**Which days:** #60 decided on today and the next two days (OQ-10). Today is on the national card (FR-15), so the forecast cards show tomorrow and the day after.
 
 **Source:** US-04, US-19, S6 · #1, #5, #7, #14, #19, #63, #65 · X7, X8
 
@@ -1394,7 +1394,7 @@ No source sets a privacy requirement. The system has no login and no user accoun
 | **Risk Level** (ระดับความเสี่ยง) | Department of Health category of a Province Heat Index rounded to one decimal: เฝ้าระวัง, เตือนภัย, อันตราย, อันตรายมาก; none below 27.0. | Alert level, severity, danger level |
 | **Scheduled Slot** (รอบดึงข้อมูล) | The scheduled time of a fetch: every hour on the hour, Asia/Bangkok. | Run time, batch |
 | **Fetch Run** | One attempt to fetch every Point a slot still lacks, recorded with the status `ok`, `partial` or `failed`. At most three in a slot. | Job, sync |
-| **Current Forecast** (พยากรณ์ปัจจุบัน) | For each Point and hour, the value from the latest fetch that had that hour. It expires 24 hours after the Point's last successful fetch. | Batch, snapshot |
+| **Current Forecast** (พยากรณ์ปัจจุบัน) | For each Point and hour, the value from the latest fetch that had that hour. It expires 24 hours after the Point's last successful fetch. | Forecast Set, batch, snapshot |
 | **Data Time** (ข้อมูลล่าสุด) | The latest slot that fetched at least 67 of the 77 Points. | Forecast time, issue time |
 | **History** (ข้อมูลย้อนหลัง) | The last Current Forecast value of each hour of a past day. An archived forecast, not a measurement. | Actuals, observations |
 
@@ -1619,7 +1619,7 @@ As of 2026-12-17. **OQ-07 blocks the advice content; the others can be decided w
 - [ ] Set the colour values and write `DESIGN.md` (OQ-12).
 - [x] ~~Update the glossary for OQ-15~~ **done 2026-12-14**: National Heat Index in PR #32, Trend in PR #33 (OQ-15, awaiting close).
 - [ ] Update the glossary for OQ-20.
-- [ ] Decide the forecast days (OQ-10).
+- [x] ~~Decide the forecast days~~ **answered 2026-12-16 by #60**: today and the next two days (OQ-10, awaiting close).
 - [ ] Compare Phra Nakhon khet with the other khet again in March–May (#10; A3).
 - [x] ~~Decide the provider plan~~ **closed 2026-12-16**: TMD, 2 forecast days, configurable (#5, #60).
 - [x] ~~Decide the Heat Index source~~ **closed 2026-12-13**: computed with NWS (#6, ADR 0001).
@@ -1634,14 +1634,14 @@ And, at deployment:
 
 - **It does not define colour values, fonts or layout.** Colour rules that are requirements are in §3.1; values are OQ-12; layout is in App Flow.
 - **It does not define the Department of Health advice text.** It comes from the mockup unchanged (S4; OQ-07).
-- **It does not choose between conflicting sources.** Each conflict is an OQ (OQ-10, OQ-20).
+- **It does not choose between conflicting sources.** Each conflict is an OQ (OQ-20).
 - **It does not restate scope, architecture, the data model or screen flows.** Each has one owner (see `00-overview.md`).
 
 ### 6.7 Document history
 
 | Version | Date | Change |
 |---|---|---|
-| 0.6 | 2026-12-17 | **TMD is the only provider (#60, #61, #64, #67, #68).** *Rewritten:* FR-01 to FR-06 for the hourly TMD job, C1 to C9 for TMD's limits and A1 to A4; NFR-19, which now allows one kind of drop. *Changed:* §1.1, §1.2, §1.3, Ref-5, §2.1, P1, §2.2, §2.4, the TMD row of §3.3, FR-07, FR-12, FR-27, NFR-04, NFR-05, NFR-10, NFR-11, NFR-14, NFR-17, NFR-18, §6.1 to §6.6. *Answered:* OQ-14, OQ-27 to OQ-32, OQ-35 to OQ-44 except where a row says what is still open. |
+| 0.6 | 2026-12-17 | **TMD is the only provider (#60, #61, #64, #67, #68).** *Rewritten:* FR-01 to FR-06 for the hourly TMD job, C1 to C9 for TMD's limits and A1 to A4; NFR-19, which now allows one kind of drop. *Changed:* §1.1, §1.2, §1.3, Ref-5, §2.1, P1, §2.2, §2.4, the TMD row of §3.3, FR-07, FR-12, FR-27, NFR-04, NFR-05, NFR-10, NFR-11, NFR-14, NFR-17, NFR-18, §6.1 to §6.6. *Answered:* OQ-10, OQ-14, OQ-27 to OQ-32, OQ-35 to OQ-44 except where a row says what is still open. |
 | 0.5 | 2026-12-17 | **`/health` fails after 3 hours and names each cause (#66).** *Changed:* FR-24, its row in §6.2.1, and the limit in OQ-31. |
 | 0.4 | 2026-12-17 | **The page reads TMD data only (#65).** *Changed:* §2.1, the upstream of §2.4, S8 in §6.2, P3, P4, P6, C4, the weather line of §3.1, FR-12, FR-15 to FR-17, FR-21 to FR-25 and FR-27. A Point keeps its values for 24 hours after its last successful fetch, the page shows the Data Time, and `FORECAST_DAYS` above 2 is refused. |
 | 0.3 | 2026-12-14 | **Merged the open questions of the whole set and filled the cross-references.** *Why:* the TRD, Backend Schema and App Flow are written. *Added:* OQ-28 to OQ-51 from their provisional IDs (two questions that ask the same thing merged into OQ-43; mapping in §6.4); US-20 in §6.2.3; a row for #1 in §6.2.3; TD-nn, SC-nn and FL-nn in §6.2.1 and §6.2.2. *Corrected:* §3.1 cited NFR-25, which does not exist, instead of NFR-23; the Issues columns of §6.2.1 and §6.2.2 now match each requirement's Source line (#14 to #24); §1.1 and §2.3 now point to PRD v0.2. **27 functional requirements, 23 non-functional requirements, 51 open questions (46 open, 5 answered and awaiting close), 0 accepted risks, 1 ADR.** |

@@ -191,8 +191,8 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 | Version | Date | Author | Change |
 |---|---|---|---|
-| 0.5 | 2026-12-17 | Craftman for the repository owner | WeatherAPI is removed (#68). §5.2 shows the forecast of one Point in place of the forecast set, and the state diagram of a history day is gone, because a past day has no states. Every diagram shows the hourly TMD system. FL-06: a database that cannot be read gives 500 (TD-20). FL-07: `FORECAST_DAYS`. §3: the two routes of the Dashboard Image. |
-| 0.4 | 2026
+| 0.5 | 2026-12-17 | Craftman for the repository owner | The first provider is removed (#68). §5.2 shows the forecast of one Point in place of the forecast set, and the state diagram of a history day is gone, because a past day has no states. Every diagram shows the hourly TMD system. FL-06: a database that cannot be read gives 500 (TD-20). FL-07: `FORECAST_DAYS`. §3: the two routes of the Dashboard Image. |
+| 0.4 | 2026-12-17 | Craftman for the repository owner | FL-06: the 503 conditions of #66. The diagram is not redrawn yet. |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page reads TMD data only (#65): FL-07, §5.2 and the empty and partial states of §7. The diagrams are not redrawn yet. |
 | 0.2 | 2026-12-14 | Document-writer (AI agent), for the same command | Replaced the provisional open-question IDs with OQ-43 and OQ-45 to OQ-51 of SRS §6.4 and removed the provisional list. Added public health staff to FL-03, as §6 allows, and the new PRD story US-20 to FL-01 and FL-02. Checked the state values against Backend Schema v0.2 §6; the label of the first transition in state-fetch-run now shows that the stored value is open (OQ-42). |
 | 0.1 | 2026-12-14 | Document-writer (AI agent), for the repository owner's command `complete-document heat-health-dashboard` | First draft: SC-01 and SC-02, FL-01 to FL-07, four state diagrams, sitemap; seven provisional open questions and one shared with the Backend Schema. |

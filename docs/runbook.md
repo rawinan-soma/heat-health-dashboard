@@ -376,7 +376,7 @@ The restored LXC is a copy of production, with the production tunnel token and T
 3. **LXC 292.** Restore the newest nightly backup into an empty `data` volume, as above:
 
    ```sh
-   docker compose run --rm --no-deps backup ls -l /backups
+   docker compose run --rm --no-deps -T backup ls -l /backups </dev/null
    docker volume rm heat-health-dashboard_data
    ops/restore.sh <newest backup>
    docker compose up -d web

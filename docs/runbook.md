@@ -330,20 +330,34 @@ docker compose run --rm --no-deps backup ls -l /backups
 
 Each run logs a `start` line, the copy's size with its Fetch Run count, a `done` line and `backup: <file name>`. A failed run has no `done` line, and `systemctl status heat-health-backup.service` shows the unit failed.
 
-> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). If you restore such a file here, the commands below delete the TMD data, and then `ops/restore.sh` refuses the file, because this version would delete all it holds. Use [the way back](#after-step-5) instead, which restores it with the old version.
+> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). The block below refuses such a file and changes nothing, because this version would delete all it holds. Use [the way back](#after-step-5) instead, which restores it with the old version.
 
-To restore a backup into the running LXC, for example after a bad deploy or a damaged database, stop the timers first. A fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
+To restore a backup into the running LXC, for example after a bad deploy or a damaged database, use the block below. It stops the timers first: a fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
+
+Put the date and time of the chosen file in place of `DATE-TIME`, then paste the block whole, with its parentheses:
 
 ```sh
+(
+set -euo pipefail
+cd /opt/heat-health-dashboard
+FILE=heat-health-DATE-TIME.db
+ops/restore.sh --check $FILE   # stops here, with nothing changed, if the file cannot be restored
 systemctl stop heat-health-fetch.timer heat-health-backup.timer
-docker compose ps -a                         # no fetch or backup running; wait for one to end
+if docker compose ps -a --format '{{.Service}} {{.State}}' | grep -E '^(fetch|backup) running$'; then
+	echo 'stop: wait for this job to end, then run the block again' >&2
+	exit 1
+fi
 docker compose stop web
 docker compose rm -f web
 docker volume rm heat-health-dashboard_data   # deletes the live database; the backup is the copy
-ops/restore.sh heat-health-<UTC time>.db
+ops/restore.sh $FILE
 docker compose up -d
 systemctl start heat-health-fetch.timer heat-health-backup.timer
+echo 'restore done'
+)
 ```
+
+The block stops at the first error, and it has worked only when it prints `restore done`. It deletes the live database only after `ops/restore.sh --check` has accepted the file, and it does not read the live database, so it also works when that is damaged or missing. If it stops after `check ok`, the timers are stopped and `web` may be too: fix the cause and run the same block again. To give up instead while the `data` volume is still there, run its `docker compose up -d` and `systemctl start` lines.
 
 `ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints one line that starts with `restored:` and counts the Fetch Runs and the hours in the copy. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), while the `data` volume holds a database, or when the copy is from before the switch to TMD. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
 

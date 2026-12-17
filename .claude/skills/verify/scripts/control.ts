@@ -1374,7 +1374,8 @@ console.log(rows);`;
  * never answers, as a timer job mid-attempt) and while the data volume holds a database, and
  * restore into an emptied volume, after which web serves the restored Fetch Runs. Before that, the
  * emptied volume gets a database as the version before the switch to TMD made it: backup must copy
- * it, and restore must refuse that copy and leave the volume empty.
+ * it, and restore must refuse that copy and leave the volume empty. `restore.sh --check` must accept
+ * the good copy while web runs and refuse the one from before the switch.
  */
 async function backup(args: string[]) {
 	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
@@ -1434,6 +1435,7 @@ async function backup(args: string[]) {
 	const latestSlot = count('SELECT max(scheduled_slot) FROM hourly_fetch_run');
 	const hangAt = new Date(latestSlot + 61 * 60_000);
 
+	const checked = script('restore.sh', '--check', name);
 	const whileRunning = script('restore.sh', name);
 	composeOrFail(run, ['stop', 'web']);
 	composeOrFail(run, ['rm', '-f', 'web']);
@@ -1470,6 +1472,7 @@ async function backup(args: string[]) {
 	const beforeSwitch = /^backup: (\S+)$/m.exec(madeBeforeSwitch.output)?.[1];
 	if (!beforeSwitch) fail(`ops/backup.sh named no file:\n${madeBeforeSwitch.output}`);
 	inBackup('rm "$DATABASE_PATH"');
+	const checkedBeforeSwitch = script('restore.sh', '--check', beforeSwitch);
 	const fromBeforeSwitch = script('restore.sh', beforeSwitch);
 	const leftEmpty = inBackup('ls -A /data') === '';
 
@@ -1491,6 +1494,8 @@ async function backup(args: string[]) {
 		'the copy holds every Fetch Run': copy.fetchRuns === fetchRuns,
 		'the copy holds some written rows but not all':
 			copy.rowsWritten > 0 && copy.rowsWritten < rowsWritten,
+		'restore --check accepts the copy while web runs':
+			checked.exit === 0 && checked.output.includes(`check ok: ${name}`),
 		'restore refuses while web runs, with exit 3': whileRunning.exit === 3,
 		'a fetch was running and asking the fake': fetchRunning,
 		'restore refuses while a fetch runs, with exit 3':
@@ -1498,6 +1503,9 @@ async function backup(args: string[]) {
 		'restore refuses over a database, with exit 3': overData.exit === 3,
 		'backup.sh copies a database from before the switch':
 			madeBeforeSwitch.exit === 0 && madeBeforeSwitch.output.includes('from before the switch'),
+		'restore --check refuses that copy, with exit 3':
+			checkedBeforeSwitch.exit === 3 &&
+			checkedBeforeSwitch.output.includes('from before the switch'),
 		'restore refuses that copy, with exit 3':
 			fromBeforeSwitch.exit === 3 && fromBeforeSwitch.output.includes('from before the switch'),
 		'the refused restore leaves the volume empty': leftEmpty,
@@ -1518,7 +1526,15 @@ async function backup(args: string[]) {
 		backup: { name, output: made.output, beforeSwitch: madeBeforeSwitch.output },
 		rowsWritten,
 		copy,
-		restore: { whileRunning, whileFetching, overData, fromBeforeSwitch, restored },
+		restore: {
+			checked,
+			whileRunning,
+			whileFetching,
+			overData,
+			checkedBeforeSwitch,
+			fromBeforeSwitch,
+			restored
+		},
 		after,
 		out
 	};

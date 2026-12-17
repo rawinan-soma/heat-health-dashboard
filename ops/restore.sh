@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ops/restore.sh <backup file name>
+# Usage: ops/restore.sh [--check] <backup file name>
 # Restores a copy that ops/backup.sh wrote, named as it is in the `backups` volume (for example
 # heat-health-20261214T190000Z.db), into this folder's Compose project. The `data` volume must hold
 # no database: stop the timers and remove the volume first (docs/runbook.md, Restore). It refuses,
@@ -10,13 +10,21 @@
 # It checks the copy with `PRAGMA integrity_check` before it writes anything, then stops there;
 # start web with `docker compose up -d`. web finds every migration of the copy already applied and
 # applies any newer one.
+# With --check it only says whether it accepts the copy, and changes nothing. That works while web
+# runs and whatever state the live database is in, so run it before you remove the `data` volume.
 set -euo pipefail
-name=${1:?usage: ops/restore.sh <backup file name>}
+mode=restore
+if [ "${1:-}" = --check ]; then
+	mode=check
+	shift
+fi
+name=${1:?usage: ops/restore.sh [--check] <backup file name>}
 [[ $name =~ ^heat-health-[0-9]{8}T[0-9]{6}Z\.db$ ]] || { echo "not a backup file name: $name" >&2; exit 2; }
 cd "$(dirname "$(readlink -f "$0")")/.."
 # `ps -a` and not `ps <service>`: only -a lists the one-off containers of `docker compose run fetch`
 # in every case.
-running=$(docker compose ps -a --format '{{.Service}} {{.State}}' | awk '$2 == "running" { print $1 }')
+running=
+[ $mode = check ] || running=$(docker compose ps -a --format '{{.Service}} {{.State}}' | awk '$2 == "running" { print $1 }')
 if grep -qx web <<<"$running"; then
 	echo "refused: web is running; stop it with docker compose stop web" >&2
 	exit 3
@@ -30,7 +38,7 @@ fi
 docker compose run --rm --no-deps -T backup sh -eu -c '
 	from=/backups/$1 to=$DATABASE_PATH
 	[ -f "$from" ] || { echo "no such backup: $from" >&2; ls -1 /backups >&2; exit 2; }
-	if [ -e "$to" ] || [ -e "$to-wal" ]; then
+	if [ "$2" = restore ] && { [ -e "$to" ] || [ -e "$to-wal" ]; }; then
 		echo "refused: $to already exists; restore only into an empty data volume" >&2
 		exit 3
 	fi
@@ -40,8 +48,12 @@ docker compose run --rm --no-deps -T backup sh -eu -c '
 		echo "refused: $1 is from before the switch to TMD, and this version would delete all it holds; to go back to the old version, see docs/runbook.md, section 8.3" >&2
 		exit 3
 	fi
+	if [ "$2" = check ]; then
+		echo "check ok: $1"
+		exit 0
+	fi
 	cp "$from" "$to.partial"
 	mv "$to.partial" "$to"
 	sqlite3 -readonly "$to" "SELECT '\''restored: '\'' || (SELECT count(*) FROM hourly_fetch_run) || '\'' fetch runs, '\'' || (SELECT count(*) FROM point_hour) || '\'' point hours'\''"
-' sh "$name" </dev/null
-echo "now start web: docker compose up -d"
+' sh "$name" "$mode" </dev/null
+[ $mode = check ] || echo "now start web: docker compose up -d"

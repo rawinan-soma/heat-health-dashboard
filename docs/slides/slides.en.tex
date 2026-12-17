@@ -124,8 +124,8 @@
     \column{0.315\textwidth}
       \begin{mkcard}[height=50mm]
         \mknum{2}\par\vskip 1.5mm
-        \mkh{Data terms}
-        {\footnotesize A forecast shows for at most 24 hours. The page names its sources and says the values are forecasts.\par}
+        \mkh{Data terms: not confirmed}
+        {\footnotesize No clear terms from the Thai Meteorological Department were found. The owner must ask before the page is published.\par}
       \end{mkcard}
     \column{0.315\textwidth}
       \begin{mkcard}[height=50mm]
@@ -162,14 +162,15 @@
 \end{frame}
 
 \begin{frame}{Key risks}{And the response}
-  \vskip 2mm
-  \renewcommand\arraystretch{1.3}\footnotesize
+  \vskip 1mm
+  \renewcommand\arraystretch{1.05}\footnotesize
   \begin{tabular}{L{0.36\textwidth}L{0.10\textwidth}L{0.46\textwidth}}
     \mkthead \mkth{Risk} & \mkth{Level} & \mkth{Response} \\
     The setup has never run on the real server. & High & The first install follows the runbook step by step, with every check it lists. \\
     \mkalt The forecast service stops, or its access token expires. There is no second source. & Medium & Last values stay for at most 24 hours; an alert after 3 hours without new data; the runbook says how to renew the token. \\
-    Forecasts differ from real conditions. & Medium & The page says the values are forecasts and points to official announcements. \\
-    \mkalt Keyboard users cannot open a Province that is not on the danger lists. & Low & Accepted for now. The owner will choose a design later. \\
+    No clear terms from TMD for publishing its data were found. & High & The owner asks TMD. The page does not open to the public before the answer. \\
+    \mkalt Forecasts differ from real conditions. & Medium & The page says the values are forecasts and points to official announcements. \\
+    Keyboard users cannot open a Province that is not on the danger lists. & Low & Accepted for now. The owner will choose a design later. \\
   \end{tabular}
 \end{frame}
 
@@ -184,8 +185,8 @@
     \column{0.315\textwidth}
       \begin{mkcard}[height=52mm]
         \mknum{2}\par\vskip 1.5mm
-        \mkh{Assign an operator}
-        {\footnotesize To do the first install and the release checklist in the runbook.\par}
+        \mkh{Ask TMD, assign an operator}
+        {\footnotesize Ask TMD for its terms for publishing and for how long the access token works. Assign an operator for the first install and the release checklist.\par}
       \end{mkcard}
     \column{0.315\textwidth}
       \begin{mkcard}[height=52mm]

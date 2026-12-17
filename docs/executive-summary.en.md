@@ -62,7 +62,7 @@ Operators keep it running.
 The page collects no personal data and has no login.
 
 - **Secret keys stay off the record.** The weather service key is kept only on the server, never in the project files or the logs.
-- **Data terms are kept.** A forecast shows for at most 24 hours after it was collected. The page names its data sources and states that the values are forecasts.
+- **Data terms are not confirmed yet.** No clear terms from the Thai Meteorological Department for publishing its forecasts were found, so the owner must ask the department before the page is opened to the public. Meanwhile the page names its data sources, states that the values are forecasts, and shows a forecast for at most 24 hours after it was collected.
 - **Map licence.** The Province boundaries come from the Royal Thai Survey Department through the United Nations OCHA data service, and their licence is credited.
 
 ## 7. Resources and Timeline
@@ -81,17 +81,19 @@ The page collects no personal data and has no login.
 |---|---|---|
 | The setup has never run on the real server. | High | The first install follows the runbook step by step, with every check it lists. |
 | The Thai Meteorological Department's service stops, or the access token for it expires. There is no second source. | Medium | The page keeps the last values for at most 24 hours and then says that it has no data. An alert goes out after 3 hours without new data. The runbook says how to renew the token before it expires. |
+| No clear terms from the Thai Meteorological Department for publishing its data were found. | High | The owner asks the department, and the page does not open to the public before the answer. |
 | Forecasts differ from real conditions. | Medium | The page says the values are forecasts and points to official announcements. |
 | Keyboard users cannot open the details of a Province that is not on the danger lists. | Low | Accepted for now. The owner will choose a design later. |
 
 ## 9. Decisions and Support Requested
 
 - [ ] Approve merging the finished work into the main version of the project. The installable package of the system is produced only from the main version, so nothing can be installed before this merge.
+- [ ] Ask the Thai Meteorological Department for its terms for publishing the forecasts, and for how long the access token works. Both answers are needed before the page is opened to the public.
 - [ ] Assign an operator to do the first install and the release checklist in the runbook.
 - [ ] Set the success measures (for example visits during heat waves), so benefits can be reported.
 
 ## 10. Current Status and Next Steps
 
 All planned work for version 1.0.0 is finished and tested, and is waiting for approval to merge into the main version.
-After the merge, an operator installs it on the server by following the runbook, then runs the release checklist.
+After the merge, and once the Thai Meteorological Department has answered on its terms, an operator installs it on the server by following the runbook, then runs the release checklist.
 The next decision is the approval of that merge.

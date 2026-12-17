@@ -1,10 +1,10 @@
 # Operator runbook
 
-This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, the Dashboard Image job that follows each fetch job, deploys and upgrades, the nightly backup, restoring a backup, the release checklist, the weekly check, and [the switch from WeatherAPI to TMD](#8-switch-from-weatherapi-to-tmd) with the way back. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
+This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, the Dashboard Image job that follows each fetch job, deploys and upgrades, the nightly backup, restoring a backup, the release checklist, the weekly check, and [the switch from WeatherAPI to TMD](#8-switch-from-weatherapi-to-tmd), for a server that still runs the old version, with the way back. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
 
 The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The TMD token, the tunnel token and the alert email never go into the repository, CI or a log.
 
-> ⚠️ **Not run on the real server yet.** The Compose project, the fetch job, the backup and the restore have run only on the developer's machine, against a fake weather API. The first install below is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
+> ⚠️ **Not run on the real server yet.** The Compose project, the fetch job, the backup and the restore have run only on the developer's machine, against a fake TMD. The first install below is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
 
 ## Names used here
 
@@ -271,7 +271,7 @@ docker compose run --rm dashboard-image ls -l /images
 ```
 
 - After the fetch's last `fetch: run` line, the image unit logs `dashboard-image: heat-health-<date>-<HHMM>.jpg of Fetch Run <id>`, with the run id of that line. `ls` shows that JPG and `dashboard-image.json`. The page then shows the button with that hour, and the button downloads that file.
-- `dashboard-image: the page shows no Forecast Set, so no image` means the page has no current data, as before the first fetch. The job exits 0 and the button offers no image.
+- `dashboard-image: the page shows no forecast, so no image` means the page has no current data, as before the first fetch. The job exits 0 and the button offers no image.
 - Any other ending, such as a Playwright error or `the render page answered 500`, exits 1, and `systemctl --failed` lists the unit. The site stays up and `/health` does not change: the button only shows that the image is not ready. `the render page answered 500` usually means `SITE_URL` is empty in `.env`.
 
 ### Making the image by hand
@@ -315,7 +315,7 @@ To run a new version:
 
    `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job and the Dashboard Image job after it use the new images; nothing else needs restarting. To see the new version's image at once, run `systemctl start heat-health-dashboard-image.service`.
 
-Migrations only add, except the one of [the switch to TMD](#8-switch-from-weatherapi-to-tmd), so an older image still runs on a database that a newer one migrated. To go back to the old version, set the old tag back in `IMAGE_TAG` in `.env` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
+Migrations add tables and columns and delete nothing, so an older image still runs on a database that a newer one migrated. The one exception is `0003_drop_weatherapi`, the migration of [the switch to TMD](#8-switch-from-weatherapi-to-tmd): an image from before the switch cannot run on a database it has migrated. To go back to the old version, set the old tag back in `IMAGE_TAG` in `.env` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
 
 Deploy after this hour's fetch job has ended (`systemctl is-active heat-health-fetch.service` prints `inactive` or `failed`). Deploying while it runs is safe, since `docker compose up -d` does not touch a running fetch container, but that attempt finishes on the old image.
 
@@ -330,22 +330,36 @@ docker compose run --rm --no-deps backup ls -l /backups
 
 Each run logs a `start` line, the copy's size with its Fetch Run count, a `done` line and `backup: <file name>`. A failed run has no `done` line, and `systemctl status heat-health-backup.service` shows the unit failed.
 
-> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). If you restore such a file here, the commands below delete the TMD data, and then the running version deletes the data that you restored. Use [the way back](#after-step-5) instead, which restores it with the old version.
+> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). The block below refuses such a file and changes nothing, because this version would delete all it holds. Use [the way back](#after-step-5) instead, which restores it with the old version.
 
-To restore a backup into the running LXC, for example after a bad deploy or a damaged database, stop the timers first. A fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
+To restore a backup into the running LXC, for example after a bad deploy or a damaged database, use the block below. It stops the timers first: a fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
+
+Put the date and time of the chosen file in place of `DATE-TIME`, then paste the block whole, with its parentheses:
 
 ```sh
+(
+set -euo pipefail
+cd /opt/heat-health-dashboard
+FILE=heat-health-DATE-TIME.db
+ops/restore.sh --check $FILE   # stops here, with nothing changed, if the file cannot be restored
 systemctl stop heat-health-fetch.timer heat-health-backup.timer
-docker compose ps -a                         # no fetch or backup running; wait for one to end
+if docker compose ps -a --format '{{.Service}} {{.State}}' | grep -E '^(fetch|backup) running$'; then
+	echo 'stop: wait for this job to end, then run the block again' >&2
+	exit 1
+fi
 docker compose stop web
 docker compose rm -f web
 docker volume rm heat-health-dashboard_data   # deletes the live database; the backup is the copy
-ops/restore.sh heat-health-<UTC time>.db
+ops/restore.sh $FILE
 docker compose up -d
 systemctl start heat-health-fetch.timer heat-health-backup.timer
+echo 'restore done'
+)
 ```
 
-`ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints `restored: <n> fetch runs, <n> history hours`. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), or while the `data` volume holds a database. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
+The block stops at the first error, and it has worked only when it prints `restore done`. It deletes the live database only after `ops/restore.sh --check` has accepted the file, and it does not read the live database, so it also works when that is damaged or missing. If it stops after `check ok`, the timers are stopped and `web` may be too: fix the cause and run the same block again. To give up instead while the `data` volume is still there, run its `docker compose up -d` and `systemctl start` lines.
+
+`ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints one line that starts with `restored:` and counts the Fetch Runs and the hours in the copy. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), while the `data` volume holds a database, or when the copy is from before the switch to TMD. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
 
 ### Restore test
 
@@ -376,14 +390,14 @@ The restored LXC is a copy of production, with the production tunnel token and T
 3. **LXC 292.** Restore the newest nightly backup into an empty `data` volume, as above:
 
    ```sh
-   docker compose run --rm --no-deps backup ls -l /backups
+   docker compose run --rm --no-deps -T backup ls -l /backups </dev/null
    docker volume rm heat-health-dashboard_data
    ops/restore.sh <newest backup>
    docker compose up -d web
    docker compose exec web node -e "fetch('http://127.0.0.1:3000/health').then(async (r) => console.log(r.status, await r.text()))"
    ```
 
-   `/health` answers with `dataTime` the latest hour before 02:00 that got at least 67 of the 77 Points. It answers 503 with `stale` when that is more than 3 hours before now, which is expected in a test: after about 04:00 every restore of the 02:00 backup is that old. From a day after the backup, `problems` also names `no-forecast` and `missing-provinces`. The body proves the data is back. Compare the Fetch Run count that `restore.sh` printed with production: **LXC 220** `docker compose run --rm --no-deps backup sqlite3 -readonly /data/heat-health.db 'SELECT count(*) FROM fetch_run'`. Runs after 02:00 are not in the backup.
+   `/health` answers with `dataTime` the latest hour before 02:00 that got at least 67 of the 77 Points. It answers 503 with `stale` when that is more than 3 hours before now, which is expected in a test: after about 04:00 every restore of the 02:00 backup is that old. From a day after the backup, `problems` also names `no-forecast` and `missing-provinces`. The body proves the data is back. Compare the Fetch Run count that `restore.sh` printed with production: **LXC 220** `docker compose run --rm --no-deps backup sqlite3 -readonly /data/heat-health.db 'SELECT count(*) FROM hourly_fetch_run'`. Runs after 02:00 are not in the backup.
 
 4. **host.** Remove the temporary LXC: `pct stop 292 && pct destroy 292 --purge`.
 5. Record the date, the snapshot and the result in [Records](#records).
@@ -420,7 +434,7 @@ Once a week. UptimeRobot alerts only on `/health`, so this check is how a failed
 
 This is for a server that runs a version that fetches from WeatherAPI at 06:00 and 18:00. A new server starts with [section 1](#1-first-install). Keep the order of the steps: up to step 4 nothing is lost, and you can stop and [go back](#83-go-back-to-weatherapi) at any point.
 
-> ⚠️ **Starting the new version deletes the old data.** When `web` or a fetch job of the new version first opens the database, its migration deletes every WeatherAPI forecast, all history and the fetch log. The trend chart starts again from nothing and gains one day per day; TMD has no past days to fill it with. **Do not start without the owner's order.** The only way back is the backup of step 2, with the old image and the old files.
+> ⚠️ **Starting the new version deletes the old data.** When `web` or a fetch job of the new version first opens the database, its migration `0003_drop_weatherapi` drops the old version's three tables: `forecast_hour` with every WeatherAPI forecast, `history_hour` with all history, and `fetch_run` with the fetch log. The trend chart starts again from nothing and gains one day per day; TMD has no past days to fill it with. **Do not start without the owner's order.** The only way back is the backup of step 2, with the old image and the old files.
 
 > ⚠️ **Read this section and fill in [Records](#records) in a copy that is not on the server.** Step 3 replaces the runbook on the server, and the way back puts the old one there again, which does not have this section.
 
@@ -527,7 +541,7 @@ The smoke test does not open the database. Go on only when both hold:
 
 #### Step 5: deploy
 
-> ⚠️ **The next commands delete the old data.** Check first that you have the owner's order, that step 2 ended with `step 2 done`, and that the smoke test passed.
+> ⚠️ **The next commands delete the old data**, the tables `forecast_hour`, `history_hour` and `fetch_run`. Check first that you have the owner's order, that step 2 ended with `step 2 done`, and that the smoke test passed.
 
 1. In `.env`, set `IMAGE_TAG` to the new tag.
 2. Install the new units and start the new version. The block checks the copy of step 2 once more before it changes anything:
@@ -546,7 +560,7 @@ The smoke test does not open the database. Go on only when both hold:
    )
    ```
 
-3. Remove the old version's Dashboard Image. The page has no data yet, so the job makes no image and deletes the old one. Its log must say `dashboard-image: the page shows no Forecast Set, so no image`:
+3. Remove the old version's Dashboard Image. The page has no data yet, so the job makes no image and deletes the old one. Its log must say `dashboard-image: the page shows no forecast, so no image`:
 
    ```sh
    systemctl start heat-health-dashboard-image.service
@@ -654,7 +668,19 @@ The page is down from step 2 until step 3 ends.
    )
    ```
 
-   Go on only after `step 1 done`. Write the folder's name in [Records](#records). Up to here nothing is lost: to stay with TMD after all, run `systemctl enable --now heat-health-fetch.timer heat-health-backup.timer`.
+   If the log of `ops/backup.sh` says `no TMD data, from before the switch`, the new version has never opened the database. Nothing has been deleted, and the copy in the new folder holds only WeatherAPI data. Put the old units back, and then do [Before step 5](#before-step-5) instead of the steps below:
+
+   ```sh
+   (
+   set -euo pipefail
+   cp -a /root/heat-health-before-tmd-DATE-TIME/units/. /etc/systemd/system/
+   systemctl daemon-reload
+   systemctl enable --now heat-health-backup.timer
+   echo 'the old units are back'
+   )
+   ```
+
+   If the log gives a number of fetch runs, go on, but only after `step 1 done`. Write the folder's name in [Records](#records). Up to here nothing is lost: to stay with TMD after all, run `systemctl enable --now heat-health-fetch.timer heat-health-backup.timer`.
 
 2. Remove the database, and put the old files and units back. After an interruption in this step or in step 3, at any point, begin again here and not at step 1. Both copies are outside the volume, so this block is safe to repeat:
 
@@ -698,6 +724,16 @@ The page is down from step 2 until step 3 ends.
    systemctl start heat-health-dashboard-image.service
    journalctl -u heat-health-dashboard-image.service -n 20
    ```
+
+   The log must end with `dashboard-image: heat-health-<date>-<HHMM>.jpg of Fetch Run <id>`, or, when the old forecast has expired, with the old version's `dashboard-image: the page shows no Forecast Set, so no image`. Either way the TMD image is gone.
+
+   If the job fails, remove the TMD image by hand. The button then says `ภาพยังไม่พร้อม`, and the page and `/health` do not change:
+
+   ```sh
+   docker compose run --rm --no-deps -T dashboard-image sh -c 'rm -f /images/dashboard-image.json /images/*.jpg /images/.*.tmp && ls -A /images'   # prints nothing
+   ```
+
+   Then read the error in the log and fix its cause, as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says in your copy of this runbook. Start the unit again, or leave it to the old version's next fetch, which starts it too. Go on with part 5 meanwhile.
 
 5. Follow the old version's own runbook, now back in the project folder. The old version's `/health` differs from the one in [1.10](#110-set-up-the-uptime-monitor): `stale` means over 13 hours, there is no `no-data-time`, `no-forecast` hides `stale`, and the body has `fetchedAt` in place of `dataTime`. UptimeRobot reads only the status code, so its monitor stays as it is. In the hour after 06:00 or 18:00, run `systemctl start heat-health-fetch.service`; it does no harm if the timer has started that fetch already. Fill the past days of the trend, then check the page and `/health`.
 

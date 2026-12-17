@@ -1,7 +1,6 @@
 import { dateBkk } from '../../src/lib/server/bangkok-time.ts';
 import { loadDashboard } from '../../src/lib/server/dashboard.ts';
 import { openDb } from '../../src/lib/server/db/client.ts';
-import { runFetchEntry } from '../../src/lib/server/testing/fetch-entry.ts';
 import { runFetchTmdEntry } from '../../src/lib/server/testing/fetch-tmd-entry.ts';
 import {
 	E2E_IMAGE_DIR,
@@ -32,7 +31,6 @@ import { gapRespond, respond, shortDaysRespond, staleRespond, trendRespond } fro
 
 /** Playwright starts the web servers first, so the fetches write into databases already served. */
 export default async function globalSetup() {
-	await fetchWeatherApiInto(FETCHED_DATABASE_PATH);
 	const [gapDay, gapNow] = GAP_FETCHES_AT;
 	const fetches = [
 		{ databasePath: FETCHED_DATABASE_PATH, now: FETCH_AT, respond },
@@ -72,16 +70,6 @@ async function fetchInto(fetch: Parameters<typeof runFetchTmdEntry>[0]) {
 	if (result.status !== 0) {
 		throw new Error(`the TMD fetch failed (${result.status}): ${result.stdout}${result.stderr}`);
 	}
-}
-
-/** Fills the WeatherAPI job's own tables, every value hotter than any the TMD fetches bring. */
-async function fetchWeatherApiInto(databasePath: string) {
-	const { status, stdout, stderr } = await runFetchEntry({
-		databasePath,
-		now: FETCH_AT,
-		respond: () => ({ kind: 'sample', tempOffsetC: 8 })
-	});
-	if (status !== 0) throw new Error(`the WeatherAPI fetch failed (${status}): ${stdout}${stderr}`);
 }
 
 /** Runs the real `dashboard-image` entry against a server's render page, into its image folder. */

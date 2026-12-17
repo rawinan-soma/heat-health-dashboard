@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Prepared for** | The project owner and the producing division named on the page |
-| **Prepared by** | Document-writer (AI agent), from the finished system on the `dev` branch |
-| **Date** | 2026-12-14 |
+| **Prepared by** | Document-writer (AI agent), from the system on the `dev` branch |
+| **Date** | 2026-12-17 |
 | **Version** | Version 1.0.0 of the system |
 | **Full documentation** | Product and technical specifications in `docs/specs/`, operator runbook in `docs/runbook.md`, change history in `CHANGELOG.md` |
 
@@ -32,9 +32,9 @@ During hot weather, people and public health staff have no single place to see, 
 1. Show each Province's heat risk today, worked out the same way the Thai Meteorological Department works out its heat index.
 2. Tell people what to do at each level, and how to call for help.
 
-**In scope:** one public Thai page; today's map; national figures; a short forecast; a 5-day trend; the list of the most dangerous Provinces; the Department of Health advice; the emergency number 1669.
+**In scope:** one public Thai page; today's map; national figures; a short forecast; a 5-day trend; the list of the most dangerous Provinces; the Department of Health advice; the emergency number 1669; a button that saves the page as an image.
 
-**Out of scope:** logins or staff-only tools; a separate view for each Bangkok district; saving the page as an image; zooming the map or choosing another day on it; a forecast further than 2 days ahead.
+**Out of scope:** logins or staff-only tools; a separate view for each Bangkok district; zooming the map or choosing another day on it; a forecast further than 2 days ahead.
 
 ## 4. How the System Works
 
@@ -62,7 +62,7 @@ Operators keep it running.
 The page collects no personal data and has no login.
 
 - **Secret keys stay off the record.** The weather service key is kept only on the server, never in the project files or the logs.
-- **Data terms are kept.** No forecast is shown more than 24 hours after it was collected. The page names its data sources and states that the values are forecasts.
+- **Data terms are kept.** A forecast shows for at most 24 hours after it was collected. The page names its data sources and states that the values are forecasts.
 - **Map licence.** The Province boundaries come from the Royal Thai Survey Department through the United Nations OCHA data service, and their licence is credited.
 
 ## 7. Resources and Timeline
@@ -80,7 +80,7 @@ The page collects no personal data and has no login.
 | Risk | Level | Response |
 |---|---|---|
 | The setup has never run on the real server. | High | The first install follows the runbook step by step, with every check it lists. |
-| The free weather plan's monthly limit runs out. | Medium | The system paces its requests, asks again only for the places it is missing, and stops a round as soon as the weather service says the limit is reached. |
+| The Thai Meteorological Department's service stops, or the access token for it expires. There is no second source. | Medium | The page keeps the last values for at most 24 hours and then says that it has no data. An alert goes out after 3 hours without new data. The runbook says how to renew the token before it expires. |
 | Forecasts differ from real conditions. | Medium | The page says the values are forecasts and points to official announcements. |
 | Keyboard users cannot open the details of a Province that is not on the danger lists. | Low | Accepted for now. The owner will choose a design later. |
 

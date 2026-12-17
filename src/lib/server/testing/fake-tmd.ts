@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { addDays, dateBkk } from '../bangkok-time.ts';
-import type { Coordinates } from '../fetch/provider.ts';
+import type { Coordinates } from '../fetch/tmd.ts';
 
 /**
  * A local stand-in for TMD's hourly forecast API, so tests and CI never call the real one or hold

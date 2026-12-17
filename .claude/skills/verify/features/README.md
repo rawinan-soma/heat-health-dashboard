@@ -7,14 +7,14 @@ This directory is the maintained source for verifying what a user of heat-health
 - A run launched with `C launch --run <id>` (scenario `e2e`, server clock 2026-12-13 08:00 Asia/Bangkok, fetch clock 06:01 the same day).
 - `C doctor --run <id>` passes and shows the `hourly_fetch_run` rows of the 06:00 slot, each `partial` with 76 Points.
 - Never drive an instance this verification did not launch.
-- No real API is called. All data comes from the fake TMD, and in the journeys of the old job from the fake WeatherAPI.
+- No real API is called. All data comes from the fake TMD.
 
 ## Driving conventions
 
 - Start every recipe from the baseline unless its preconditions name another scenario or clock.
 - Prefer roles and accessible names (`role=alert`, `role=tooltip`, the list named `ระดับความเสี่ยง`) and the map's `data-prov-code`, `data-level` and `data-highlighted` attributes over coordinates.
 - Run browser actions through `C drive <recipe>`. Use `--browser firefox` for a second engine. WebKit cannot start on this machine.
-- Run another fetch through `C fetch --run <id>`, never through `pnpm fetch:tmd` or `pnpm fetch`.
+- Run another fetch through `C fetch --run <id>`, never through `pnpm fetch:tmd`.
 
 ## Proof and skip reporting
 
@@ -39,6 +39,6 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Trend](./trend.md) covers the National Heat Index chart: the 5-day Trend from the hours kept of past days (points, the gap of a day without them, labels and the table), then the 3-day Outlook from today's card and the forecast cards as a dashed line with hollow markers, the today highlight, the legend, and the dashes when every Point has expired.
 - [Layout, advice and footer](./layout.md) covers where each part sits at 360 px and on a wide screen, the Department of Health advice as a table or as cards, the footer lines, the absence of links, and tooltips at the map's edges.
 - [Dashboard Image](./dashboard-image.md) covers the header button that downloads the JPG of the page and its disabled `ภาพยังไม่พร้อม` state, the download route and its 404, the render page `/dashboard-image`, and the job that photographs it, removes an image once a Point on it has expired and leaves a failed render's image in place.
-- [Fetch job](./fetch-job.md) covers the hourly TMD fetch that fills the database as the page shows it: a failed Province keeps its values, an evening run keeps today's highest value, 66 and 67 Points; then, until #68, the old job: retries, rate limit, quota, yesterday's history.
-- [Deploy](./deploy.md) covers the production Compose project: the fetch container writing the volume web serves, a refused manual fetch, the backup while writing and the restore, the timers and the secret scan.
+- [Fetch job](./fetch-job.md) covers the hourly TMD fetch that fills the database as the page shows it: a failed Province keeps its values, an evening run keeps today's highest value, 66 and 67 Points, malformed answers, and a manual run beside an unfinished attempt.
+- [Deploy](./deploy.md) covers the production Compose project: the fetch container writing the volume web serves, a refused manual fetch, the backup while writing and the restore, the refused copy from before the switch to TMD, the timers and the secret scan.
 - [Quality gates](./quality-gates.md) covers the CI gates of #24: the page's gzip size, the render time of `/` on all 77 Points and axe-core's WCAG 2.2 AA rules.

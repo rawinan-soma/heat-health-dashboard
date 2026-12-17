@@ -9,250 +9,18 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { hourlyMutants } from './mutants-hourly.mjs';
 
 const SCHEDULES = 'src/lib/server/testing/schedules';
-const slot = `${SCHEDULES}/slot-attempts.schedules.test.ts`;
 const data = `${SCHEDULES}/data-state.schedules.test.ts`;
 const readerWriter = `${SCHEDULES}/reader-writer.schedules.test.ts`;
-const policy = 'src/lib/server/fetch/policy.ts';
-const runFetch = 'src/lib/server/fetch/run-fetch.ts';
-const forecastSet = 'src/lib/server/forecast-set.ts';
 const dashboard = 'src/lib/server/dashboard.ts';
 const bangkokTime = 'src/lib/server/bangkok-time.ts';
 const health = 'src/lib/server/health.ts';
 const healthRoute = 'src/routes/health/+server.ts';
 const dashboardImage = 'src/lib/server/dashboard-image.ts';
-const weatherapi = 'src/lib/server/fetch/weatherapi.ts';
 const dashboardTest = 'src/lib/server/dashboard.test.ts';
 const healthTest = 'src/lib/server/health.test.ts';
 const dashboardImageTest = 'src/lib/server/dashboard-image.test.ts';
-const runFetchTest = 'src/lib/server/fetch/run-fetch.test.ts';
-const forecastSetTest = 'src/lib/server/forecast-set.test.ts';
-const backfillTest = 'src/lib/server/fetch/backfill-history.test.ts';
 
 const mutants = [
-	{
-		name: 'the cap lets a fifth attempt start',
-		file: policy,
-		find: 'next.attempt <= MAX_ATTEMPTS &&',
-		replace: 'next.attempt <= MAX_ATTEMPTS + 1 &&',
-		check: slot,
-		expect: /more than 4/
-	},
-	{
-		name: 'an attempt may start at exactly slot + 1 h',
-		file: policy,
-		find: 'sinceSlot < RETRY_WINDOW_MS',
-		replace: 'sinceSlot <= RETRY_WINDOW_MS',
-		check: slot,
-		expect: /outside its hour/
-	},
-	{
-		name: 'a quota stop leaves the slot to its retries',
-		file: policy,
-		find: "if (last.status === 'ok' || last.stoppedBy === 'quota') return null;",
-		replace: "if (last.status === 'ok') return null;",
-		check: slot,
-		expect: /attempts again after an attempt that was failed, stopped by quota/
-	},
-	{
-		name: 'a retry starts 14 min after the previous attempt',
-		file: policy,
-		find: 'RETRY_INTERVAL_MS = 15 * 60 * 1000',
-		replace: 'RETRY_INTERVAL_MS = 14 * 60 * 1000',
-		check: slot,
-		expect: /less than 15 min after its previous attempt/
-	},
-	{
-		name: 'an attempt waits on 429 a sixth time',
-		file: policy,
-		find: 'rateLimitWaits >= MAX_RATE_LIMIT_WAITS',
-		replace: 'rateLimitWaits > MAX_RATE_LIMIT_WAITS',
-		check: slot,
-		expect: /waits on 429 6 times, more than 5|Retry-After .*, 5 waits/
-	},
-	{
-		name: 'a Retry-After of exactly 60 s stops the attempt',
-		file: policy,
-		find: 'ms > MAX_RETRY_AFTER_MS',
-		replace: 'ms >= MAX_RETRY_AFTER_MS',
-		check: slot,
-		expect: /Retry-After 60000/
-	},
-	{
-		name: 'requests start 20 a second',
-		file: policy,
-		find: 'MIN_REQUEST_INTERVAL_MS = 100',
-		replace: 'MIN_REQUEST_INTERVAL_MS = 50',
-		check: slot,
-		expect: /faster than 10 a second/
-	},
-	{
-		name: 'an attempt starts while another holds the lease',
-		file: policy,
-		find: '(a) => !a.finished && holdsLease(a.startedAt, at)',
-		replace: '(a) => !a.finished && holdsLease(a.startedAt, at) && false',
-		check: slot,
-		expect: /asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
-	},
-	{
-		name: 'a finished attempt holds the lease too',
-		file: policy,
-		find: '(a) => !a.finished && holdsLease(a.startedAt, at)',
-		replace: '(a) => holdsLease(a.startedAt, at)',
-		check: slot,
-		expect: /made no attempt at .*, though the slot had \d+ attempts and none ran/
-	},
-	{
-		name: 'the lease never expires',
-		file: policy,
-		find: 'return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;',
-		replace: 'return at.getTime() - startedAt.getTime() < Infinity;',
-		check: slot,
-		expect: /made no attempt, though attempt 1 started 15 min or more before/
-	},
-	{
-		name: 'the lease still holds at exactly 15 min',
-		file: policy,
-		find: 'return at.getTime() - startedAt.getTime() < ATTEMPT_LEASE_MS;',
-		replace: 'return at.getTime() - startedAt.getTime() <= ATTEMPT_LEASE_MS;',
-		check: slot,
-		expect: /made no attempt, though attempt 1 started 15 min or more before/
-	},
-	{
-		name: 'the lease lasts 14 min',
-		file: policy,
-		find: 'ATTEMPT_LEASE_MS = 15 * 60 * 1000',
-		replace: 'ATTEMPT_LEASE_MS = 14 * 60 * 1000',
-		check: slot,
-		expect: /while attempt \d+, started at slot \+ 0 min, runs/
-	},
-	{
-		name: 'the cap does not count an unfinished attempt',
-		file: policy,
-		find: 'const attempt = attempts.length + 1;',
-		replace: 'const attempt = attempts.filter((a) => a.finished).length + 1;',
-		check: slot,
-		expect: /the slot has 5 attempts, more than 4|attempt \d+ is recorded as attempt \d+/
-	},
-	{
-		name: 'startRun reads an unfinished Fetch Run as finished',
-		file: runFetch,
-		find: 'finished: row.status !== null',
-		replace: 'finished: true',
-		check: slot,
-		expect: /asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
-	},
-	{
-		name: 'a full slot is reported as outside the hour and the other way round',
-		file: policy,
-		find: "attempt > MAX_ATTEMPTS ? 'no-attempt-left' : 'outside-window'",
-		replace: "attempt > MAX_ATTEMPTS ? 'outside-window' : 'no-attempt-left'",
-		check: slot,
-		expect: /a job is turned away by a full slot/
-	},
-	{
-		name: 'startRun records an attempt the slot refused',
-		file: runFetch,
-		find: "if ('refused' in next) return { ...next, at: startedAt };\n\t\t\tconst { attempt } = next;",
-		replace: 'const attempt = attempts.length + 1;',
-		check: slot,
-		expect:
-			/more than 4|asked by attempts \d+ and \d+ at once|while attempt \d+, started at .*, runs/
-	},
-	{
-		name: 'an attempt keeps asking past its deadline',
-		file: runFetch,
-		find: 'if (clock.now().getTime() >= deadline) return null;',
-		replace: '',
-		check: runFetchTest,
-		expect: /FAIL .*asks nothing more once the attempt passes its 10-minute deadline/
-	},
-	{
-		name: 'a WeatherAPI request has no timeout',
-		file: weatherapi,
-		find: 'response = await fetch(url, { signal });',
-		replace: 'response = await fetch(url);',
-		check: runFetchTest,
-		expect: /FAIL .*cuts off a request that hangs at its timeout/
-	},
-	{
-		name: 'an attempt keeps asking after 403 code 2007',
-		file: runFetch,
-		find: "\t\t\tif (step.kind === 'stop-attempt') return step.stop;\n\t\t}\n\t\treturn null;",
-		replace: "\t\t\tif (step.kind === 'stop-attempt') stop ??= step.stop;\n\t\t}\n\t\treturn stop;",
-		also: [
-			[
-				'): Promise<AttemptStop | null> => {\n',
-				'): Promise<AttemptStop | null> => {\n\t\tlet stop: AttemptStop | null = null;\n'
-			]
-		],
-		check: slot,
-		expect: /keeps asking after 403 code 2007|moves on to the next Point after a 429/
-	},
-	{
-		name: 'an attempt keeps the sets that have expired',
-		file: runFetch,
-		find: '\t\t\ttx.delete(forecastHour)\n\t\t\t\t.where(inArray(forecastHour.scheduledSlot, expiredSlots(tx, finishedAt)))\n\t\t\t\t.run();\n',
-		replace: '\t\t\tvoid inArray, expiredSlots;\n',
-		check: slot,
-		expect: /left the set of .*, expired since/
-	},
-	{
-		name: 'a retry asks again for Points already in the set',
-		file: runFetch,
-		find: 'const pending = points.filter((point) => !inSet.has(point.dist_code));',
-		replace: 'const pending = points.filter(() => inSet.size >= 0);',
-		check: slot,
-		expect: /asks again for \d+, already in the set/
-	},
-	{
-		name: 'an attempt the quota stopped counts as partial',
-		file: policy,
-		find: "if (outcome.stoppedBy === 'quota') return 'failed';",
-		replace: '',
-		check: slot,
-		expect: /is (ok|partial), not failed/
-	},
-	{
-		name: 'the expiry delete takes a set at its fetch + 24 h instead of after it',
-		file: forecastSet,
-		find: '${fetchedAt} >= ${',
-		replace: '${fetchedAt} > ${',
-		check: forecastSetTest,
-		expect: /FAIL .*exactly 24 hours ago/
-	},
-	{
-		name: 'the expiry delete keeps a set up to 999 ms past its expiry',
-		file: forecastSet,
-		find: '.having(not(since(slotFetchedAt, forecastCutoff(now))));',
-		replace:
-			'.having(not(since(slotFetchedAt, new Date(Math.floor(forecastCutoff(now).getTime() / 1000) * 1000))));',
-		check: slot,
-		expect: /left the set of .*, expired since slot \+ 0 min(?! \d)/
-	},
-	{
-		name: 'for the expiry delete, a retry makes the set as new as its newest fetch',
-		file: forecastSet,
-		find: 'min(${forecastHour.fetchedAt}) filter',
-		replace: 'max(${forecastHour.fetchedAt}) filter',
-		check: forecastSetTest,
-		expect: /FAIL .*though a retry is newer/
-	},
-	{
-		name: 'the expiry delete goes by rows of khet that are no longer Points',
-		file: forecastSet,
-		find: 'coalesce(${setFetchedAt}, min(${forecastHour.fetchedAt}))',
-		replace: 'min(${forecastHour.fetchedAt})',
-		check: slot,
-		expect: /deleted rows of the set of 2026-04-12T22:30:00.000Z, which had not expired/
-	},
-	{
-		name: 'the expiry delete keeps a slot that holds only khet that are no longer Points',
-		file: forecastSet,
-		find: 'coalesce(${setFetchedAt}, min(${forecastHour.fetchedAt}))',
-		replace: '${setFetchedAt}',
-		check: slot,
-		expect: /left the set of 2026-04-12T21:00:00.000Z, expired since/
-	},
 	{
 		name: 'the cache ignores finished Fetch Runs',
 		file: dashboard,
@@ -416,36 +184,6 @@ const mutants = [
 		expect: /FAIL .*not one that is still running/
 	},
 	{
-		name: 'the page mixes in the WeatherAPI history',
-		file: dashboard,
-		find: 'const hours = db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all();',
-		replace:
-			'const hours = [\n\t\t...db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all(),\n\t\t...db.select().from(historyHour).where(inArray(historyHour.dateBkk, dates)).all()\n\t];',
-		also: [
-			[
-				"import { hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';",
-				"import { historyHour, hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';"
-			]
-		],
-		check: data,
-		expect: /AssertionError: .*now/
-	},
-	{
-		name: 'the page mixes in the WeatherAPI forecast',
-		file: dashboard,
-		find: 'const hours = db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all();',
-		replace:
-			'const hours = [\n\t\t...db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all(),\n\t\t...db.select().from(forecastHour).where(inArray(forecastHour.dateBkk, dates)).all()\n\t];',
-		also: [
-			[
-				"import { hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';",
-				"import { forecastHour, hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';"
-			]
-		],
-		check: data,
-		expect: /AssertionError: .*now/
-	},
-	{
 		name: 'a Province shows its highest temperature unrounded',
 		file: dashboard,
 		find: 'maxTempC: roundTenth(day.maxTempC)',
@@ -529,22 +267,6 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
-		name: 'the set counts rows of khet that are no longer Points',
-		file: runFetch,
-		find: 'inArray(forecastHour.pointId, currentPointIds)',
-		replace: 'undefined',
-		check: runFetchTest,
-		expect: /FAIL .*counts current Points only/
-	},
-	{
-		name: 'complete history counts khet that are no longer Points',
-		file: runFetch,
-		find: 'inArray(historyHour.pointId, currentPointIds)',
-		replace: 'undefined',
-		check: backfillTest,
-		expect: /FAIL .*counts current Points only/
-	},
-	{
 		name: 'an Outlook day without values shows today instead of no data',
 		file: dashboard,
 		find: 'reading: nationalReading(days)\n',
@@ -617,55 +339,6 @@ const mutants = [
 		replace: 'return instant.getHours();',
 		check: data,
 		expect: /AssertionError: .*now/
-	},
-	{
-		name: 'history is asked for Points whose yesterday is complete',
-		file: runFetch,
-		find: 'const complete = pointsWithCompleteHistory(db, yesterday);',
-		replace:
-			'const complete = new Set<string>([...pointsWithCompleteHistory(db, yesterday)].slice(1));',
-		check: slot,
-		expect: /whose yesterday has 24 hours already/
-	},
-	{
-		name: 'a history answer under 24 hours is kept',
-		file: runFetch,
-		find: 'if (day.length < HOURS_PER_DAY) return',
-		replace: 'if (day.length < HOURS_PER_DAY - 1) return',
-		check: slot,
-		expect: /a short or failed answer wrote|records \d+ history Points for \d+ complete answers/
-	},
-	{
-		name: 'history is asked after a quota stop',
-		file: runFetch,
-		find: '\t\tforecastStop ??\n',
-		replace: "\t\t(forecastStop === 'quota' ? null : forecastStop) ??\n",
-		check: slot,
-		expect: /asks history after 403 code 2007|keeps asking after 403 code 2007/
-	},
-	{
-		name: 'a quota stop in history makes the attempt failed',
-		file: runFetch,
-		find: '\t\t\t\tstoppedBy: forecastStop\n',
-		replace: '\t\t\t\tstoppedBy\n',
-		check: slot,
-		expect: /with \d+ of \d+ Points is failed, not (ok|partial)/
-	},
-	{
-		name: 'the expiry delete removes history too',
-		file: runFetch,
-		find: '\t\t\ttx.delete(forecastHour)\n',
-		replace:
-			'\t\t\ttx.delete(historyHour).where(not(gte(historyHour.fetchedAt, forecastCutoff(finishedAt)))).run();\n\t\t\ttx.delete(forecastHour)\n',
-		also: [
-			[', inArray } from', ', inArray, not } from'],
-			[
-				'import { currentPointIds, expiredSlots }',
-				'import { currentPointIds, expiredSlots, forecastCutoff }'
-			]
-		],
-		check: slot,
-		expect: /lost hours|hours of yesterday, not 24/
 	},
 	{
 		name: 'the page reads the dashboard in several statements',

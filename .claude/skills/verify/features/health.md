@@ -24,7 +24,7 @@ Preconditions:
 - **No forecast.** Run `C launch --run empty --scenario empty`, then `C drive health --run empty`. `status` 503, `problems` `["no-forecast","no-data-time","missing-provinces"]`, `dataTime` null, `missingProvinces` 77. An `all-fail` run answers the same. An `expired` run (see `no-data-banner.md`) answers `["no-forecast","stale","missing-provinces"]` with its old `dataTime`.
 - **Stale.** Run `C launch --run stale --fetch-at 2026-12-12T11:01:00Z` (the 18:00 slot of the day before, 14 hours before the server's clock), then `C drive health --run stale`. `status` 503, `problems` `["stale"]`, `missingProvinces` 1.
 - **Missing.** Run `C launch --run many-missing --scenario many-missing`, then `C drive health --run many-missing`. `status` 503, `problems` `["no-data-time","missing-provinces"]`, `dataTime` null, `missingProvinces` 11: 66 Points set no Data Time. A `ten-missing` run answers 200 with `missingProvinces` 10 and `dataTime` 23:00Z, and a `malformed` run 200 with 2.
-- **Short days.** A `short-today` run answers 503 with `problems` `["missing-provinces"]`, `missingProvinces` 77 and the `dataTime`. A `short-days` run answers 200 with `missingProvinces` 1.
+- **Short days.** A `short-today` run answers 503 with `problems` `["missing-provinces"]`, `missingProvinces` 77 and the `dataTime`. A `short-days` run at the default clock answers 200 with `missingProvinces` 1. At `--now 2026-12-13T12:00:00Z`, the clock of the `national-cards.md` journey, its 06:00 Data Time is 13 hours old, so it answers 503 with `["stale"]`.
 - **Proof.** `result.json` in `evidence/health-<browser>-1280x900/`.
 
 ## Gotchas

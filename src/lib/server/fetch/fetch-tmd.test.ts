@@ -4,12 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { loadDashboard } from '../dashboard.ts';
 import { openDb } from '../db/client.ts';
 import { FAKE_TMD_TOKEN, type FakeTmdAnswer } from '../testing/fake-tmd.ts';
-import { runFetchEntry } from '../testing/fetch-entry.ts';
 import { runFetchTmdEntry } from '../testing/fetch-tmd-entry.ts';
 import { runNode } from '../testing/spawn.ts';
 import { tempDbPath } from '../testing/temp-db.ts';
 
-/** 06:10 on 2026-12-16 in Asia/Bangkok, inside an hourly slot and a WeatherAPI one. */
+/** 06:10 on 2026-12-16 in Asia/Bangkok. */
 const now = new Date('2026-12-15T23:10:00Z');
 
 const query = (path: string, sql: string) => {
@@ -82,13 +81,8 @@ describe('the TMD fetch entry', () => {
 		expect(query(databasePath, RUNS)).toEqual([{ attempt: 1, status: 'partial', slot_points: 5 }]);
 	});
 
-	it('gives the page its values, and leaves the WeatherAPI data as it is', async () => {
+	it('gives an empty page its values', async () => {
 		const databasePath = tempDbPath();
-		await runFetchEntry({ databasePath, now });
-		const weatherApiRows = () =>
-			['fetch_run', 'forecast_hour', 'history_hour'].map((table) =>
-				query(databasePath, `SELECT * FROM ${table}`)
-			);
 		const page = () => {
 			const db = openDb(databasePath);
 			try {
@@ -97,8 +91,6 @@ describe('the TMD fetch entry', () => {
 				db.$client.close();
 			}
 		};
-		const before = weatherApiRows();
-		expect(before.map((rows) => rows.length)).toEqual([1, 77 * 39, 77 * 24]);
 		expect(page()).toMatchObject({ missingProvinces: 77, dataTime: null, fetchFailedBanner: true });
 
 		await runFetchTmdEntry({ databasePath, now });
@@ -107,7 +99,6 @@ describe('the TMD fetch entry', () => {
 			dataTime: new Date('2026-12-15T23:00:00Z'),
 			fetchFailedBanner: false
 		});
-		expect(weatherApiRows()).toEqual(before);
 	});
 
 	it('stops before any request without a token', async () => {

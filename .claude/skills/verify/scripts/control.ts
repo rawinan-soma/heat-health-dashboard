@@ -26,15 +26,9 @@ import {
 	type FakeTmdAnswer,
 	type RespondTmd
 } from '../../../../src/lib/server/testing/fake-tmd.ts';
-import {
-	QUOTA_EXCEEDED,
-	type FakeAnswer,
-	type Respond
-} from '../../../../src/lib/server/testing/fake-weatherapi.ts';
-import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
 import { runFetchTmdEntry } from '../../../../src/lib/server/testing/fetch-tmd-entry.ts';
 import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
-import type { Coordinates } from '../../../../src/lib/server/fetch/provider.ts';
+import type { Coordinates } from '../../../../src/lib/server/fetch/tmd.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
 	adviceCardText,
@@ -92,16 +86,13 @@ const ROOT = resolve(import.meta.dirname, '../../../..');
 const RUNS = join(ROOT, '.verify');
 const TITLE = 'ดัชนีความร้อนรายจังหวัด';
 
-/**
- * `tmd` runs the hourly TMD job, whose values the page shows, with the answers of its Asia/Bangkok
- * day. `weatherApi` runs the old job, which the page no longer reads, until #68 removes it.
- */
-type Fetch = { tmd: (day: string) => RespondTmd } | { weatherApi: Respond };
+/** What the fake TMD answers the fetch job on its Asia/Bangkok day. */
+type Answers = (day: string) => RespondTmd;
 
 type Scenario = {
 	description: string;
-	/** The job that fetches and what its fake API answers. null means no fetch runs at launch. */
-	fetch: Fetch | null;
+	/** null means no fetch runs at launch. */
+	fetch: Answers | null;
 	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
 	expectFailure?: boolean;
 	/** Launch fetches at each of these instants, in order, unless --fetch-at names one. */
@@ -146,12 +137,6 @@ const provincesAnswer =
 			? answer
 			: { kind: 'sample' };
 
-/** As provincesAnswer, for the old job's fake; `answer` may be null for the recorded sample. */
-const weatherApiProvincesAnswer =
-	(provCodes: string[], answer: (nth: number) => FakeAnswer | null): Respond =>
-	(at, nth) =>
-		(provCodes.includes(provinceAt(at)) && answer(nth)) || { kind: 'sample' };
-
 /** Pins the listed Provinces as no data, with the no-data tooltip. */
 function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 	return {
@@ -163,7 +148,6 @@ function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 const forecastHeading = (days: number) => `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`;
 
 const MALFORMED_PROVINCES = ['95', '96'];
-const SIX_PROVINCES_MIDWAY = ['56', '57', '58', '60', '61', '62'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
 const DATA_TIME = `ข้อมูลล่าสุด: ${expectedNational.dataTime}`;
 /** A Province with the recorded hours of a fetch on 2026-12-13. */
@@ -175,7 +159,7 @@ const scenarios: Record<string, Scenario> = {
 	e2e: {
 		description:
 			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data (76 of 77 Points)',
-		fetch: { tmd: () => e2eRespond },
+		fetch: () => e2eRespond,
 		pinned: {
 			levels: Object.fromEntries(
 				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
@@ -198,7 +182,7 @@ const scenarios: Record<string, Scenario> = {
 	full: {
 		description:
 			'every Point answers the recorded hours, so all 77 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
-		fetch: { tmd: () => () => ({ kind: 'sample' }) },
+		fetch: () => () => ({ kind: 'sample' }),
 		pinned: {
 			levels: { '10': 'warning' },
 			tooltip: recordedTooltip,
@@ -213,13 +197,13 @@ const scenarios: Record<string, Scenario> = {
 	'all-fail': {
 		description:
 			'every Point answers HTTP 500 on every attempt, so the slot ends failed with nothing stored',
-		fetch: { tmd: () => () => SERVER_ERROR },
+		fetch: () => () => SERVER_ERROR,
 		expectFailure: true
 	},
 	expired: {
 		description:
 			'every Point answers the recorded hours at 06:01 the day before, 26 hours before the server’s clock, so every Point has expired: the banner shows, with the Data Time and the chart’s past day',
-		fetch: { tmd: () => () => ({ kind: 'sample' }) },
+		fetch: () => () => ({ kind: 'sample' }),
 		fetchesAt: [new Date('2026-12-11T23:01:00Z')],
 		pinned: {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
@@ -237,25 +221,25 @@ const scenarios: Record<string, Scenario> = {
 	malformed: {
 		description:
 			'Yala and Narathiwat answer a temperature that is not a number on every attempt, so three partial attempts and two Provinces with no data',
-		fetch: { tmd: () => provincesAnswer(MALFORMED_PROVINCES, { kind: 'non-numeric' }) },
+		fetch: () => provincesAnswer(MALFORMED_PROVINCES, { kind: 'non-numeric' }),
 		pinned: pinnedNoData(MALFORMED_PROVINCES)
 	},
 	'many-missing': {
 		description:
 			'11 Provinces answer HTTP 500, one more than /health allows, so the slot has 66 Points and sets no Data Time',
-		fetch: { tmd: () => provincesAnswer(MANY_MISSING_PROVINCES, SERVER_ERROR) },
+		fetch: () => provincesAnswer(MANY_MISSING_PROVINCES, SERVER_ERROR),
 		pinned: pinnedNoData(MANY_MISSING_PROVINCES)
 	},
 	'ten-missing': {
 		description:
 			'10 Provinces answer HTTP 500, so the slot has 67 Points, the fewest that set the Data Time',
-		fetch: { tmd: () => provincesAnswer(MANY_MISSING_PROVINCES.slice(1), SERVER_ERROR) },
+		fetch: () => provincesAnswer(MANY_MISSING_PROVINCES.slice(1), SERVER_ERROR),
 		pinned: pinnedNoData(MANY_MISSING_PROVINCES.slice(1))
 	},
 	'chiang-mai-fails': {
 		description:
 			'only Chiang Mai answers HTTP 500, for a later run after e2e that must leave it the values it had',
-		fetch: { tmd: () => provincesAnswer(['50'], SERVER_ERROR) },
+		fetch: () => provincesAnswer(['50'], SERVER_ERROR),
 		pinned: {
 			levels: { '50': 'normal', '96': 'warning' },
 			tooltip: (code) => (code === '50' ? expectedTooltip(code) : recordedTooltip(code))
@@ -264,13 +248,11 @@ const scenarios: Record<string, Scenario> = {
 	evening: {
 		description:
 			'only the hours from 20:00 on 12-13, 10 °C cooler, for a run at 18:01 after e2e that must leave the highest values of today as they were',
-		fetch: {
-			tmd: () => () => ({
-				kind: 'sample',
-				tempOffsetC: -10,
-				hours: (time) => time >= '2026-12-13T20:00:00+07:00'
-			})
-		},
+		fetch: () => () => ({
+			kind: 'sample',
+			tempOffsetC: -10,
+			hours: (time) => time >= '2026-12-13T20:00:00+07:00'
+		}),
 		pinned: {
 			levels: Object.fromEntries(
 				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
@@ -287,7 +269,7 @@ const scenarios: Record<string, Scenario> = {
 	'short-days': {
 		description:
 			'every forecast ends at 07:00 on 12-15, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, so the second forecast card and Chonburi have no data (tests/e2e/scenario.ts)',
-		fetch: { tmd: () => shortDaysRespond },
+		fetch: () => shortDaysRespond,
 		pinned: {
 			levels: expectedShortDays.levels,
 			tooltip: (code) => expectedShortDays.tooltips[code as '20' | '50'],
@@ -304,9 +286,10 @@ const scenarios: Record<string, Scenario> = {
 	'short-today': {
 		description:
 			'every Point lacks 18:00 today, so no Province has data today, without the banner, as no Point has expired',
-		fetch: {
-			tmd: () => () => ({ kind: 'sample', hours: (time) => time !== '2026-12-13T18:00:00+07:00' })
-		},
+		fetch: () => () => ({
+			kind: 'sample',
+			hours: (time) => time !== '2026-12-13T18:00:00+07:00'
+		}),
 		pinned: {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
@@ -322,7 +305,7 @@ const scenarios: Record<string, Scenario> = {
 	trend: {
 		description:
 			'fetches at 06:01 on 2026-12-08, 12-09, 12-11, 12-12 and 12-13, each before the last bringing its own day alone, warmer or cooler by the day, so the trend of 12-13 has four points and none for 12-10; 10 Provinces lack 12-11, which keeps its point (tests/e2e/scenario.ts)',
-		fetch: { tmd: trendRespond },
+		fetch: trendRespond,
 		fetchesAt: TREND_FETCHES_AT,
 		pinned: {
 			levels: {},
@@ -332,68 +315,13 @@ const scenarios: Record<string, Scenario> = {
 	'trend-few': {
 		description:
 			'the trend scenario with 11 Provinces lacking 12-11, more than the 10 a trend day may lack, so 12-11 has no point either',
-		fetch: { tmd: (day) => trendRespond(day, 11) },
+		fetch: (day) => trendRespond(day, 11),
 		fetchesAt: TREND_FETCHES_AT,
 		pinned: {
 			levels: {},
 			trend: expectedTrend.map(
 				(day) => `${day.date} ${day.date === PARTIAL_TREND_DAY ? '-' : (day.heatIndex ?? '-')}`
 			)
-		}
-	},
-	'old-job': {
-		description:
-			'old job, until #68: every Point answers WeatherAPI’s recorded sample, 8 °C warmer, which the page must not show',
-		fetch: { weatherApi: () => ({ kind: 'sample', tempOffsetC: 8 }) }
-	},
-	retry: {
-		description:
-			'old job, until #68: Phitsanulok answers HTTP 500 twice, so attempts 1 and 2 are partial and attempt 3 completes the set',
-		fetch: {
-			weatherApi: weatherApiProvincesAnswer(['65'], (nth) =>
-				nth <= 2 ? { ...SERVER_ERROR, code: 0 } : null
-			)
-		}
-	},
-	'rate-limit': {
-		description:
-			'old job, until #68: Phitsanulok and Chiang Mai answer HTTP 429 with Retry-After 2 once, then the sample: one ok attempt',
-		fetch: {
-			weatherApi: weatherApiProvincesAnswer(['65', '50'], (nth) =>
-				nth === 1 ? { kind: 'rate-limited', retryAfterS: 2 } : null
-			)
-		}
-	},
-	'rate-limit-stop': {
-		description:
-			'old job, until #68: the Points of six Provinces midway through the list, from Phayao to Kamphaeng Phet, answer HTTP 429 with Retry-After 1 on their first request, so attempt 1 stops at the sixth 429 and attempt 2 completes the set',
-		fetch: {
-			weatherApi: (at, nth, endpoint) =>
-				endpoint.name === 'forecast' && nth === 1 && SIX_PROVINCES_MIDWAY.includes(provinceAt(at))
-					? { kind: 'rate-limited', retryAfterS: 1 }
-					: { kind: 'sample' }
-		}
-	},
-	quota: {
-		description:
-			'old job, until #68: every Point answers HTTP 403 code 2007, so the first request stops the attempt and no retry follows',
-		fetch: { weatherApi: () => QUOTA_EXCEEDED },
-		expectFailure: true
-	},
-	'history-short': {
-		description:
-			'old job, until #68: every history answer has 13 of 24 hours, so the fetch writes no history',
-		fetch: {
-			weatherApi: (_, __, endpoint) =>
-				endpoint.name === 'history' ? { kind: 'short' } : { kind: 'sample' }
-		}
-	},
-	'history-quota': {
-		description:
-			'old job, until #68: every history answer is HTTP 403 code 2007, so the attempt stops at the first history request, stays ok for its complete Forecast Set and retries no more',
-		fetch: {
-			weatherApi: (_, __, endpoint) =>
-				endpoint.name === 'history' ? QUOTA_EXCEEDED : { kind: 'sample' }
 		}
 	},
 	empty: {
@@ -502,7 +430,7 @@ type Target = {
 	serverLog(): string;
 	hasDatabase(): boolean;
 	sql(statement: string): Rows;
-	fetch(job: Fetch, at: Date | undefined): Promise<ProcessResult & { requests: number }>;
+	fetch(answers: Answers, at: Date | undefined): Promise<ProcessResult & { requests: number }>;
 	/** Runs the image job; `url` replaces the render page (node runs only). */
 	makeImage(url?: string): Promise<ProcessResult>;
 	stop(): Promise<void>;
@@ -567,14 +495,10 @@ function nodeTarget(run: Run): Target {
 				sqlite.close();
 			}
 		},
-		async fetch(job, at = new Date()) {
-			if ('weatherApi' in job) {
-				return runFetchEntry({ databasePath: p.db, respond: job.weatherApi, now: at });
-			}
-			const respond = job.tmd(dateBkk(at));
+		async fetch(answers, at = new Date()) {
 			const { results, requests } = await runFetchTmdEntry({
 				databasePath: p.db,
-				respond,
+				respond: answers(dateBkk(at)),
 				now: at
 			});
 			return { ...results[0], requests };
@@ -646,9 +570,8 @@ function composeTarget(run: Run): Target {
 			const out = composeOrFail(run, ['exec', '-T', 'web', 'sh', '-c', script, 'sh', statement]);
 			return out.trim() ? (JSON.parse(out) as Rows) : [];
 		},
-		async fetch(job, at = new Date()) {
-			if ('weatherApi' in job) fail('the Compose project has no old job; use a node run');
-			const fake = await fakeTmdForContainers(job.tmd(dateBkk(at)), at);
+		async fetch(answers, at = new Date()) {
+			const fake = await fakeTmdForContainers(answers(dateBkk(at)), at);
 			try {
 				const result = await collect(composeFetch(run, fake, at));
 				return { ...result, requests: fake.requests.length };
@@ -764,9 +687,9 @@ async function waitReady(run: Run, timeoutMs = 60_000) {
 }
 
 async function runFetch(run: Run, scenario: string, at: Date | undefined) {
-	const { fetch: job } = scenarios[scenario];
-	if (!job) return null;
-	const result = await targetOf(run).fetch(job, at);
+	const { fetch: answers } = scenarios[scenario];
+	if (!answers) return null;
+	const result = await targetOf(run).fetch(answers, at);
 	run.fetches += 1;
 	run.scenario = scenario;
 	writeRun(run);
@@ -774,7 +697,7 @@ async function runFetch(run: Run, scenario: string, at: Date | undefined) {
 	writeFileSync(
 		log,
 		`scenario ${scenario}, at ${at?.toISOString() ?? 'real clock'}, exit ${result.status}, ` +
-			`${result.requests} requests to the fake ${'tmd' in job ? 'TMD' : 'WeatherAPI'}\n${result.stdout}${result.stderr}`
+			`${result.requests} requests to the fake TMD\n${result.stdout}${result.stderr}`
 	);
 	const lines = result.stdout.trim().split('\n');
 	return { exit: result.status, requests: result.requests, log, lastLines: lines.slice(-2) };
@@ -911,11 +834,7 @@ async function doctor(args: string[]) {
 			'point_fetch by slot':
 				'SELECT scheduled_slot, count(*) AS points, min(fetched_at) AS first, max(fetched_at) AS last FROM point_fetch GROUP BY scheduled_slot ORDER BY scheduled_slot',
 			'point_hour by day':
-				'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM point_hour GROUP BY date_bkk ORDER BY date_bkk',
-			'fetch_run (old job)':
-				'SELECT id, attempt, status, forecast_points, fetched_points, history_points, scheduled_slot, started_at, error FROM fetch_run ORDER BY id',
-			'history_hour by day (old job)':
-				'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM history_hour GROUP BY date_bkk ORDER BY date_bkk'
+				'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM point_hour GROUP BY date_bkk ORDER BY date_bkk'
 		};
 		for (const [name, query] of Object.entries(queries)) {
 			console.log(`info ${name} ${JSON.stringify(target.sql(query))}`);
@@ -1453,7 +1372,10 @@ console.log(rows);`;
  * 6 s, and the backup runs 1.5 s into it. The copy must pass integrity_check and hold some of the
  * rows but not all. Then restore must refuse while web runs, while a fetch runs (one whose fake TMD
  * never answers, as a timer job mid-attempt) and while the data volume holds a database, and
- * restore into an emptied volume, after which web serves the restored Fetch Runs.
+ * restore into an emptied volume, after which web serves the restored Fetch Runs. Before that, the
+ * emptied volume gets a database as the version before the switch to TMD made it: backup must copy
+ * it, and restore must refuse that copy and leave the volume empty. `restore.sh --check` must accept
+ * the good copy while web runs and refuse the one from before the switch.
  */
 async function backup(args: string[]) {
 	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
@@ -1513,6 +1435,7 @@ async function backup(args: string[]) {
 	const latestSlot = count('SELECT max(scheduled_slot) FROM hourly_fetch_run');
 	const hangAt = new Date(latestSlot + 61 * 60_000);
 
+	const checked = script('restore.sh', '--check', name);
 	const whileRunning = script('restore.sh', name);
 	composeOrFail(run, ['stop', 'web']);
 	composeOrFail(run, ['rm', '-f', 'web']);
@@ -1539,6 +1462,20 @@ async function backup(args: string[]) {
 	const volume = `${run.compose.project}_data`;
 	const removed = spawnSync('docker', ['volume', 'rm', volume], { encoding: 'utf8' });
 	if (removed.status !== 0) fail(`docker volume rm ${volume} failed: ${removed.stderr}`);
+	// The migrations of the version before the switch, from the image itself.
+	const inBackup = (shell: string) =>
+		composeOrFail(run, ['run', '--rm', '--no-deps', '-T', 'backup', 'sh', '-euc', shell]);
+	inBackup(
+		'cat drizzle/0000_init.sql drizzle/0001_fetch_run_fetched_points.sql | sqlite3 "$DATABASE_PATH"'
+	);
+	const madeBeforeSwitch = script('backup.sh');
+	const beforeSwitch = /^backup: (\S+)$/m.exec(madeBeforeSwitch.output)?.[1];
+	if (!beforeSwitch) fail(`ops/backup.sh named no file:\n${madeBeforeSwitch.output}`);
+	inBackup('rm "$DATABASE_PATH"');
+	const checkedBeforeSwitch = script('restore.sh', '--check', beforeSwitch);
+	const fromBeforeSwitch = script('restore.sh', beforeSwitch);
+	const leftEmpty = inBackup('ls -A /data') === '';
+
 	const restored = script('restore.sh', name);
 	composeOrFail(run, ['up', '-d', '--wait', 'web']);
 	const health = await fetch(`${run.url}/health`);
@@ -1557,12 +1494,25 @@ async function backup(args: string[]) {
 		'the copy holds every Fetch Run': copy.fetchRuns === fetchRuns,
 		'the copy holds some written rows but not all':
 			copy.rowsWritten > 0 && copy.rowsWritten < rowsWritten,
+		'restore --check accepts the copy while web runs':
+			checked.exit === 0 && checked.output.includes(`check ok: ${name}`),
 		'restore refuses while web runs, with exit 3': whileRunning.exit === 3,
 		'a fetch was running and asking the fake': fetchRunning,
 		'restore refuses while a fetch runs, with exit 3':
 			whileFetching.exit === 3 && whileFetching.output.includes('a fetch is running'),
 		'restore refuses over a database, with exit 3': overData.exit === 3,
+		'backup.sh copies a database from before the switch':
+			madeBeforeSwitch.exit === 0 && madeBeforeSwitch.output.includes('from before the switch'),
+		'restore --check refuses that copy, with exit 3':
+			checkedBeforeSwitch.exit === 3 &&
+			checkedBeforeSwitch.output.includes('from before the switch'),
+		'restore refuses that copy, with exit 3':
+			fromBeforeSwitch.exit === 3 && fromBeforeSwitch.output.includes('from before the switch'),
+		'the refused restore leaves the volume empty': leftEmpty,
 		'restore into an empty volume exits 0': restored.exit === 0,
+		'restore counts every Fetch Run': restored.output.includes(
+			`restored: ${fetchRuns} fetch runs, `
+		),
 		'web serves the restored Fetch Runs': after.fetchRuns === fetchRuns,
 		'web reads the copy as it was': after.rowsWritten === copy.rowsWritten,
 		'web turns WAL back on': after.journalMode === 'wal'
@@ -1573,10 +1523,18 @@ async function backup(args: string[]) {
 		run: run.id,
 		ok,
 		checks,
-		backup: { name, output: made.output },
+		backup: { name, output: made.output, beforeSwitch: madeBeforeSwitch.output },
 		rowsWritten,
 		copy,
-		restore: { whileRunning, whileFetching, overData, restored },
+		restore: {
+			checked,
+			whileRunning,
+			whileFetching,
+			overData,
+			checkedBeforeSwitch,
+			fromBeforeSwitch,
+			restored
+		},
 		after,
 		out
 	};

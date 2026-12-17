@@ -1,6 +1,6 @@
 # Checks every push and pull request, and publishes the tested image from main. The workflow never
-# deploys and holds no TMD token and no WeatherAPI key: tests use fake APIs. The only secret it uses
-# is the run's own GITHUB_TOKEN, with packages: write in the publish job alone.
+# deploys and holds no TMD token: tests use a fake TMD. The only secret it uses is the run's own
+# GITHUB_TOKEN, with packages: write in the publish job alone.
 name: CI
 
 on:
@@ -110,22 +110,16 @@ jobs:
           docker build "${labels[@]}" --target dashboard-image --tag "$JOB_IMAGE:$TAG" .
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-      # The fetch entries ship as TypeScript source, so run each once on an empty database to prove the
-      # image holds everything it imports. CI holds no TMD token and no WeatherAPI key, so each entry
-      # must load, migrate and then stop with the name of the variable it lacks. compose.yaml runs the
-      # first; the second ships until #68 removes it.
-      - name: Run the fetch entries in the image without a token
+      # The fetch entry ships as TypeScript source, so run it once on an empty database to prove the
+      # image holds everything it imports. CI holds no TMD token, so the entry must load, migrate and
+      # then stop with the name of the variable it lacks.
+      - name: Run the fetch entry in the image without a token
         run: |
-          while read -r entry variable; do
-            if output=$(docker run --rm --tmpfs /data:uid=1000,gid=1000 "$IMAGE:$TAG" node "src/lib/server/fetch/$entry" 2>&1); then
-              echo "::error::$entry ran without $variable"
-              exit 1
-            fi
-            grep "$variable is not set" <<<"$output" || { echo "$output"; exit 1; }
-          done <<'ENTRIES'
-          fetch-tmd.ts TMD_NWP_TOKEN
-          main.ts WEATHERAPI_KEY
-          ENTRIES
+          if output=$(docker run --rm --tmpfs /data:uid=1000,gid=1000 "$IMAGE:$TAG" node src/lib/server/fetch/fetch-tmd.ts 2>&1); then
+            echo "::error::fetch-tmd.ts ran without TMD_NWP_TOKEN"
+            exit 1
+          fi
+          grep "TMD_NWP_TOKEN is not set" <<<"$output" || { echo "$output"; exit 1; }
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # A Playwright version pins one Chromium build, so equal versions mean the job photographs
@@ -139,8 +133,8 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # The job runs from its own image against web over a Docker network, as in compose.yaml. On an
-      # empty database the render page shows no Forecast Set, so the job must start Chromium, read
-      # the page, make no image and exit 0.
+      # empty database the render page shows no forecast, so the job must start Chromium, read the
+      # page, make no image and exit 0.
       - name: Run the dashboard-image job against web
         run: |
           docker network create image-check
@@ -154,7 +148,7 @@ jobs:
           output=$(docker run --rm --network image-check --tmpfs /images:uid=1000,gid=1000 \
             --env DASHBOARD_IMAGE_URL=http://heat-health-web:3000/dashboard-image \
             --env DASHBOARD_IMAGE_DIR=/images "$JOB_IMAGE:$TAG" 2>&1) || { echo "$output"; exit 1; }
-          grep -q 'the page shows no Forecast Set' <<<"$output" || { echo "$output"; exit 1; }
+          grep -q 'the page shows no forecast, so no image' <<<"$output" || { echo "$output"; exit 1; }
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       # Only a push to main hands its images on, so publish pushes the images this job built.

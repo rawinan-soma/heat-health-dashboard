@@ -51,13 +51,12 @@ const isPoint = new Set(points.map((point) => point.dist_code));
 let migrated: Buffer | undefined;
 
 /**
- * An in-memory database with the app's migrations applied and the WeatherAPI rows below, copied from
- * one template, or a copy of `from` (a serialized database).
+ * An in-memory database with the app's migrations applied, copied from one template, or a copy of
+ * `from` (a serialized database).
  */
 export function freshDb(from?: Buffer): Db {
 	if (!migrated) {
 		const template = openDb(':memory:');
-		writeWeatherApiRows(template);
 		migrated = template.$client.serialize();
 		template.$client.close();
 	}
@@ -66,36 +65,6 @@ export function freshDb(from?: Buffer): Db {
 
 /** The Asia/Bangkok day of an instant. Thailand keeps UTC+7 all year. */
 export const bangkokDay = (ms: number) => new Date(ms + 7 * HOUR).toISOString().slice(0, 10);
-
-/**
- * Rows of the WeatherAPI job in its own tables, which no value on the page may come from (#65): a
- * finished run for each status and, for three Points, hours hotter than any TMD ones on every day a
- * check shows.
- */
-function writeWeatherApiRows(db: Db) {
-	const { $client: sqlite } = db;
-	const run = sqlite.prepare(
-		'INSERT INTO fetch_run (id, scheduled_slot, attempt, started_at, finished_at, status, forecast_points) VALUES (?, ?, 1, 0, 0, ?, 77)'
-	);
-	const aLaterSlot = Date.parse('2026-04-20T11:00:00Z') / 1000;
-	['ok', 'partial', 'failed'].forEach((status, i) => run.run(1000 + i, aLaterSlot, status));
-	const columns = 'point_id, time_epoch, date_bkk, fetched_at, temp_c, humidity, heatindex_c';
-	const forecast = sqlite.prepare(
-		`INSERT INTO forecast_hour (scheduled_slot, ${columns}) VALUES (${aLaterSlot}, ?, ?, ?, ${aLaterSlot}, 45, 90, 99)`
-	);
-	const history = sqlite.prepare(
-		`INSERT INTO history_hour (${columns}) VALUES (?, ?, ?, ${aLaterSlot}, 45, 90, 99)`
-	);
-	for (const date of daysFrom(Date.parse('2026-04-08T12:00:00+07:00'), 10)) {
-		for (const { dist_code } of [points[0], points[38], points[76]]) {
-			for (const hour of MIDDAY) {
-				const row = [dist_code, hourOn(date, hour) / 1000, date];
-				forecast.run(row);
-				history.run(row);
-			}
-		}
-	}
-}
 
 /** What the page must show at `now` for the rows in `db`. */
 export function expectedDashboard(db: Db, now: number): Dashboard {

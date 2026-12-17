@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { points } from '../reference/index.ts';
 import { loadDashboard, type Dashboard } from './dashboard.ts';
 import { openDb, type Db } from './db/client.ts';
-import { fetchRun, forecastHour, historyHour, hourlyFetchRun } from './db/schema.ts';
+import { hourlyFetchRun } from './db/schema.ts';
 import { healthOf } from './health.ts';
 import { finishRun, type Hour } from './testing/finish-run.ts';
 import { OLD_KHET } from './testing/old-khet.ts';
@@ -803,59 +803,6 @@ describe('the chart from the first day on', () => {
 		});
 		expect(chart).toEqual([[], ['2026-12-13'], ['2026-12-13', '2026-12-14']]);
 	});
-});
-
-describe('a database that still holds WeatherAPI data', () => {
-	/** Finished runs of every status and extreme values for every Point, from six days ago on. */
-	function addWeatherApiData(db: Db) {
-		const days = Array.from({ length: 10 }, (_, i) =>
-			new Date(Date.parse(`${today}T00:00:00Z`) + (i - 6) * 24 * HOUR).toISOString().slice(0, 10)
-		);
-		const rows = country(days, 45, 90).map(({ pointId, day, hour, tempC, humidity }) => ({
-			pointId,
-			timeEpoch: Date.parse(`${day}T${hour}:00:00+07:00`) / 1000,
-			dateBkk: day,
-			fetchedAt: now,
-			tempC,
-			humidity,
-			heatindexC: 99
-		}));
-		for (const pointRows of Map.groupBy(rows, (row) => row.pointId).values()) {
-			db.insert(forecastHour)
-				.values(pointRows.map((row) => ({ ...row, scheduledSlot: now })))
-				.run();
-			db.insert(historyHour).values(pointRows).run();
-		}
-		for (const status of ['ok', 'partial', 'failed', null] as const) {
-			db.insert(fetchRun)
-				.values({
-					scheduledSlot: now,
-					attempt: 1,
-					startedAt: now,
-					finishedAt: status && now,
-					status,
-					forecastPoints: 77
-				})
-				.run();
-		}
-	}
-
-	it.each(['nothing', 'some days of 70 Points'])(
-		'shows the same page as without it, with %s from TMD',
-		(tmd) => {
-			const page = (withWeatherApi: boolean) => {
-				const db = openDb(tempDbPath());
-				if (tmd !== 'nothing') {
-					seed(db, country(['2026-12-11', today, '2026-12-14'], 34, 70, points.slice(7)));
-				}
-				if (withWeatherApi) addWeatherApiData(db);
-				return loadDashboard(db, () => now, FORECAST_DAYS);
-			};
-			const shown = page(true);
-			expect(shown).toEqual(page(false));
-			expect(shown.missingProvinces).toBe(tmd === 'nothing' ? 77 : 7);
-		}
-	);
 });
 
 describe('the latest Fetch Run', () => {

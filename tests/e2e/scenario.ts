@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { FakeTmdAnswer, RespondTmd } from '../../src/lib/server/testing/fake-tmd.ts';
 import { points } from '../../src/lib/reference/index.ts';
 import type { MapLevel } from '../../src/lib/map-level.ts';
+import type { Coordinates } from '../../src/lib/server/fetch/tmd.ts';
 
 /**
  * What the fake TMD answers in the e2e run, and what the page must then show. Every Point gets the
@@ -57,20 +58,23 @@ export function expectedTodayCards(): { maxTemp: string; heatIndex: string } {
 	};
 }
 
-const SERVER_ERROR: FakeTmdAnswer = {
+export const SERVER_ERROR: FakeTmdAnswer = {
 	kind: 'error',
 	status: 500,
 	message: 'Internal application error.'
 };
+
+/** The code of the Province whose Point is at `at`, or undefined when no Point is there. */
+export const provinceAt = (at: Coordinates): string | undefined =>
+	points.find((p) => p.lat === at.lat && p.lon === at.lon)?.prov_code;
 
 /** Answers by Province: `answer` gets the code of the Province whose Point was asked for. */
 const byProvince =
 	(answer: (provCode: string) => FakeTmdAnswer | undefined): RespondTmd =>
 	(request) => {
 		if (request.endpoint === 'range') return { kind: 'sample' };
-		const { lat, lon } = request.at;
-		const point = points.find((p) => p.lat === lat && p.lon === lon);
-		return (point && answer(point.prov_code)) ?? { kind: 'sample' };
+		const provCode = provinceAt(request.at);
+		return (provCode && answer(provCode)) || { kind: 'sample' };
 	};
 
 const answers: Record<string, FakeTmdAnswer> = {

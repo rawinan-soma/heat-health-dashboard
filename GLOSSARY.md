@@ -73,5 +73,5 @@ _Avoid_: Actuals, observations
 ### Sharing
 
 **Dashboard Image** (ภาพแดชบอร์ด):
-A JPG of the whole dashboard page in its wide-screen layout, made once after each fetch job ends and tied to the latest Fetch Run with a status at that moment. It carries the time of its data and the site's address, and no visitor's pinned tooltip or highlight, so it is the same for everyone. It may be downloaded only while that Fetch Run is still the latest one with a status, and is removed once its forecast expires.
+A JPG of the whole dashboard page in its wide-screen layout, made once after each fetch job ends and tied to the latest Fetch Run with a status at that moment. It carries the time of its data and the site's address, and no visitor's pinned tooltip or highlight, so it is the same for everyone. It may be downloaded only while that Fetch Run is still the latest one with a status, and is removed once the first Point with a value in it expires.
 _Avoid_: Snapshot, screenshot, infographic, export

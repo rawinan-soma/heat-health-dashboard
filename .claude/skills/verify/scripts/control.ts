@@ -16,7 +16,7 @@ import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { mapLevels } from '../../../../src/lib/map-level.ts';
-import { points, provinces } from '../../../../src/lib/reference/index.ts';
+import { provinces } from '../../../../src/lib/reference/index.ts';
 import { dateBkk, hourlySlotAt } from '../../../../src/lib/server/bangkok-time.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
@@ -28,7 +28,6 @@ import {
 } from '../../../../src/lib/server/testing/fake-tmd.ts';
 import { runFetchTmdEntry } from '../../../../src/lib/server/testing/fetch-tmd-entry.ts';
 import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
-import type { Coordinates } from '../../../../src/lib/server/fetch/tmd.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
 	adviceCardText,
@@ -61,7 +60,9 @@ import {
 	expectedTrend,
 	legendColour,
 	PARTIAL_TREND_DAY,
+	provinceAt,
 	respond as e2eRespond,
+	SERVER_ERROR,
 	shortDaysRespond,
 	trendRespond
 } from '../../../../tests/e2e/scenario.ts';
@@ -118,22 +119,13 @@ type PinnedCards = {
 	forecast: string[];
 };
 
-const SERVER_ERROR: FakeTmdAnswer = {
-	kind: 'error',
-	status: 500,
-	message: 'Internal application error.'
-};
-
 const provinceName = (code: string) => provinces.find((p) => p.prov_code === code)?.prov_th ?? code;
-
-const provinceAt = (at: Coordinates) =>
-	points.find((p) => p.lat === at.lat && p.lon === at.lon)?.prov_code ?? '';
 
 /** The recorded hours for every Point, except `answer` for the Points of the given Provinces. */
 const provincesAnswer =
 	(provCodes: string[], answer: FakeTmdAnswer): RespondTmd =>
 	(request) =>
-		request.endpoint === 'hourly' && provCodes.includes(provinceAt(request.at))
+		request.endpoint === 'hourly' && provCodes.includes(provinceAt(request.at) ?? '')
 			? answer
 			: { kind: 'sample' };
 

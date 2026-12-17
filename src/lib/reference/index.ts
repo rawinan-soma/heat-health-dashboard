@@ -1,7 +1,7 @@
 /**
  * Reference data shared by the whole system: the 77 Provinces and the one Point weather is fetched
- * for in each. The database refers to a Point by point_id = dist_code, and may still hold rows of
- * the 49 other Bangkok khet, which were Points before #62.
+ * for in each. The database refers to a Point by point_id = dist_code, and keeps the rows of a Point
+ * that is taken out of this list.
  * points.json is generated from data/thai_mueang_and_bkk_khet_coordinates.csv by
  * scripts/build-points.ts; provinces.topo.json by scripts/build-provinces-topojson.sh.
  */

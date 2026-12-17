@@ -16,6 +16,8 @@ keep=${BACKUP_KEEP:-7}
 [[ $keep =~ ^[1-9][0-9]*$ ]] || { echo "BACKUP_KEEP must be a whole number from 1, not '$keep'" >&2; exit 2; }
 name=heat-health-$(date -u +%Y%m%dT%H%M%SZ).db
 echo "$(date -Is) backup $name: start"
+# Without /dev/null, docker would swallow the commands pasted after this script in the operator's
+# terminal.
 docker compose run --rm --no-deps -T backup sh -eu -c '
 	file=/backups/$1 keep=$2
 	trap "rm -f \"$file.partial\"" EXIT
@@ -33,6 +35,6 @@ docker compose run --rm --no-deps -T backup sh -eu -c '
 	mv "$file.partial" "$file"
 	ls -1t /backups/heat-health-*.db | tail -n +$((keep + 1)) | xargs -r rm -f --
 	echo "$(stat -c %s "$file") bytes, $holds; kept: $(ls /backups/heat-health-*.db | wc -l) backups"
-' sh "$name" "$keep"
+' sh "$name" "$keep" </dev/null
 echo "$(date -Is) backup $name: done"
 echo "backup: $name"

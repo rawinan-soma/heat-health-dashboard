@@ -25,6 +25,8 @@ if grep -qx fetch <<<"$running"; then
 	echo "refused: a fetch is running; stop heat-health-fetch.timer and wait for the fetch to end" >&2
 	exit 3
 fi
+# Without /dev/null, docker would swallow the commands pasted after this script in the operator's
+# terminal, and web and the timers would stay stopped.
 docker compose run --rm --no-deps -T backup sh -eu -c '
 	from=/backups/$1 to=$DATABASE_PATH
 	[ -f "$from" ] || { echo "no such backup: $from" >&2; ls -1 /backups >&2; exit 2; }
@@ -41,5 +43,5 @@ docker compose run --rm --no-deps -T backup sh -eu -c '
 	cp "$from" "$to.partial"
 	mv "$to.partial" "$to"
 	sqlite3 -readonly "$to" "SELECT '\''restored: '\'' || (SELECT count(*) FROM hourly_fetch_run) || '\'' fetch runs, '\'' || (SELECT count(*) FROM point_hour) || '\'' point hours'\''"
-' sh "$name"
+' sh "$name" </dev/null
 echo "now start web: docker compose up -d"

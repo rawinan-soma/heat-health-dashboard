@@ -13,11 +13,11 @@ import {
 	expectedDashboard,
 	expectedHealth,
 	FORECAST_DAYS,
-	writeSets,
-	type SetSeed
+	writeSlots,
+	type SlotSeed
 } from './data-state.ts';
 import { explore, type Choose } from './explore.ts';
-import { HOUR, MINUTE, SECOND } from './units.ts';
+import { DAY, HOUR, MINUTE, SECOND } from './units.ts';
 import { STATE, TURN, WriterState, type AttemptPlan, type WriterJob } from './writer-protocol.ts';
 
 /**
@@ -31,8 +31,8 @@ import { STATE, TURN, WriterState, type AttemptPlan, type WriterJob } from './wr
 const slot = Date.parse('2026-04-13T23:00:00Z');
 
 type Setup = {
-	/** The sets already in the database when the fetch job starts. */
-	before: SetSeed[];
+	/** What earlier slots' attempts left in the database before the fetch job starts. */
+	before: SlotSeed[];
 	attempts: AttemptPlan[];
 	/** When each request comes, by the web process's clock. */
 	requests: number[];
@@ -40,7 +40,13 @@ type Setup = {
 	via: 'page' | 'health';
 };
 
-const everyPoint = (at: number) => () => at;
+/** An earlier slot that got every Point 7 s after it. */
+const wholeSlot = (at: number): SlotSeed => ({
+	slot: at,
+	fetchedAt: () => at + 7 * SECOND,
+	oldKhetAt: null,
+	humidity: 50
+});
 
 type Via = Setup['via'];
 
@@ -127,25 +133,26 @@ class Writer {
 async function scenario(choose: Choose, setup: Setup): Promise<number[]> {
 	const path = tempDbPath();
 	const seed = openDb(path);
-	writeSets(seed, setup.before);
+	writeSlots(seed, setup.before);
 	seed.$client.close();
 
 	const page = openDb(path);
 	const reference = drizzle(new Database(path), { schema }) as unknown as Db;
-	// The page's cache sees new data through the count of finished Fetch Runs, so history may only
-	// be written by a transaction that finishes one.
-	const counts = reference.$client.prepare(
-		'SELECT (SELECT count(*) FROM history_hour) AS history, (SELECT count(*) FROM fetch_run WHERE status IS NOT NULL) AS finished'
+	// The page's cache sees new data through the id of the latest finished Fetch Run, so a value may
+	// only be written by a transaction that finishes a run with a higher id.
+	const stored = reference.$client.prepare(
+		"SELECT (SELECT group_concat(point_id || ' ' || time_epoch || ' ' || temp_c || ' ' || humidity) FROM point_hour) AS hours, (SELECT group_concat(point_id || ' ' || fetched_at) FROM point_fetch) AS fetches, (SELECT max(id) FROM hourly_fetch_run WHERE status IS NOT NULL) AS finished"
 	);
-	let last = counts.get() as { history: number; finished: number };
-	let historyWrites = 0;
+	type Stored = { hours: string; fetches: string; finished: number | null };
+	let last = stored.get() as Stored;
+	let valueWrites = 0;
 	const writer = new Writer({ path, slot, startsAt: slot, attempts: setup.attempts }, () => {
-		const now = counts.get() as { history: number; finished: number };
-		if (now.history !== last.history) {
-			historyWrites++;
-			if (now.finished === last.finished) {
+		const now = stored.get() as Stored;
+		if (now.hours !== last.hours || now.fetches !== last.fetches) {
+			valueWrites++;
+			if ((now.finished ?? 0) <= (last.finished ?? 0)) {
 				throw new Error(
-					`commit ${writer.commits} of the fetch job writes history_hour without finishing a Fetch Run`
+					`commit ${writer.commits} of the fetch job writes values without finishing a Fetch Run later than the last`
 				);
 			}
 		}
@@ -165,7 +172,7 @@ async function scenario(choose: Choose, setup: Setup): Promise<number[]> {
 			statuses.push(check(answer, allowed, now, writer.commits));
 		}
 		writer.finish();
-		if (historyWrites === 0) throw new Error('the fetch job never wrote history_hour');
+		if (valueWrites === 0) throw new Error('the fetch job never wrote a value');
 		// Once the job is done, a request at the last instant must answer the final state: no cache
 		// may keep what an earlier request saw.
 		const last = setup.requests.at(-1)!;
@@ -220,7 +227,7 @@ async function ask(
 	return { answer, reads: { transactions: reads.transactions, outside: reads.outside } };
 }
 
-/** Fails unless the request read in exactly one read transaction, the cache's count included. */
+/** Fails unless the request read in exactly one read transaction, the cache's key included. */
 function expectOneTransaction(via: Via, reads: Reads, request: string) {
 	expect(
 		reads.outside,
@@ -237,7 +244,7 @@ function check(answer: Answer, allowed: Dashboard[], now: number, commits: numbe
 		const match = allowed.find((expected) => isDeepStrictEqual(shown, expected));
 		if (!match) {
 			throw new Error(
-				`at ${at} the page shows the set fetched at ${shown.fetchedAt?.toISOString() ?? 'none'} with ${shown.missingProvinces} Provinces missing and the banner ${shown.fetchFailedBanner ? 'on' : 'off'}, which no committed state gives (after ${commits} commits)`
+				`at ${at} the page shows the Data Time ${shown.dataTime?.toISOString() ?? 'none'} with ${shown.missingProvinces} Provinces missing and the banner ${shown.fetchFailedBanner ? 'on' : 'off'}, which no committed state gives (after ${commits} commits)`
 			);
 		}
 		const health = healthOf(shown, new Date(now));
@@ -265,15 +272,13 @@ async function exploreStatuses(setup: Setup) {
 
 describe.each(['page', 'health'] as const)('%s reading while the fetch job writes', (via) => {
 	// The checks below explore commits only where a request reads outside a transaction or takes
-	// its snapshot. A statement outside the transaction, such as the cache's count of finished Fetch
-	// Runs, could read another state than the one the request answers with (#36), even where no
-	// answer the paths reach shows it.
-	it("reads in one read transaction, the cache's count included", async () => {
+	// its snapshot. A statement outside the transaction, such as the cache's latest finished Fetch Run,
+	// could read another state than the one the request answers with (#36), even where no answer the
+	// paths reach shows it.
+	it("reads in one read transaction, the cache's key included", async () => {
 		const path = tempDbPath();
 		const db = openDb(path);
-		writeSets(db, [
-			{ slot: slot - 12 * HOUR, fetchedAt: everyPoint(slot - 12 * HOUR + 7 * SECOND), humidity: 50 }
-		]);
+		writeSlots(db, [wholeSlot(slot - 12 * HOUR)]);
 		try {
 			for (const request of ['computed', 'from the cache']) {
 				const { reads } = await ask(via, db, slot + MINUTE, () => {});
@@ -284,46 +289,45 @@ describe.each(['page', 'health'] as const)('%s reading while the fetch job write
 		}
 	});
 
-	// A set from 12 h earlier answers 200, the attempt's partial set 503 (it never falls back to the
-	// older set), and the retry's whole set 200 again. The set's time, its readings and its missing
-	// Provinces must all come from one of those states.
-	it('answers as a committed state when a retry completes a partial set', async () => {
+	// An empty database answers 503, the attempt's half of the Points 503 too, with other values, and
+	// the retry's 77 Points 200. The Data Time, the readings and the missing Provinces must all come
+	// from one of those states.
+	it('answers as a committed state when a retry completes the first slot', async () => {
 		const { runs, statuses } = await exploreStatuses({
-			before: [
-				{
-					slot: slot - 12 * HOUR,
-					fetchedAt: everyPoint(slot - 12 * HOUR + 7 * SECOND),
-					humidity: 50
-				}
-			],
+			before: [],
 			attempts: ['half', 'all'],
 			requests: [slot + MINUTE, slot + 20 * MINUTE],
 			via
 		});
-		console.info(`${via}, a retry completes a partial set: ${runs} paths`);
+		console.info(`${via}, a retry completes the first slot: ${runs} paths`);
 		expect(runs).toBeGreaterThan(10);
 		expect(statuses).toEqual([200, 503]);
 	}, 120_000);
 
-	// The request picks the set and reads its hours. The set is still valid at the request's
-	// instant, but the fetch job, whose clock is a few seconds later, deletes it as expired. Before
-	// #20 the page read in separate statements, and a commit in between showed the deleted set's
-	// time with every Province missing, and /health answered 503 for it (#36). Before the commit
-	// /health answers 503 stale (the set is over 13 h old), after it 200 with the new set.
-	it('answers as a committed state when an attempt deletes the only set', async () => {
+	// Half of the Points get new values over those of 2 h before, then the rest: no answer may mix
+	// the readings of one commit with the Data Time or the run of another.
+	it('answers as a committed state while new values replace older ones', async () => {
 		const { runs, statuses } = await exploreStatuses({
-			before: [
-				{
-					slot: slot - 24 * HOUR,
-					fetchedAt: everyPoint(slot - 24 * HOUR + 7 * SECOND),
-					humidity: 50
-				}
-			],
-			attempts: ['all'],
-			requests: [slot + 5 * SECOND],
+			before: [wholeSlot(slot - 2 * HOUR)],
+			attempts: ['half', 'all'],
+			requests: [slot + MINUTE, slot + 20 * MINUTE],
 			via
 		});
-		console.info(`${via}, the attempt that deletes the only set: ${runs} paths`);
+		console.info(`${via}, new values replace older ones: ${runs} paths`);
+		expect(runs).toBeGreaterThan(10);
+		expect(statuses).toEqual([200]);
+	}, 120_000);
+
+	// The Points of the day before expire between the two requests. Before the commit /health answers
+	// 503 (the Data Time is over 3 h old, then no Point has an unexpired forecast), after it 200 with the new values.
+	it('answers as a committed state when the old values expire as an attempt brings new ones', async () => {
+		const { runs, statuses } = await exploreStatuses({
+			before: [wholeSlot(slot - DAY)],
+			attempts: ['all'],
+			requests: [slot + 7 * SECOND, slot + 7 * SECOND + 1],
+			via
+		});
+		console.info(`${via}, old values expire as new ones come: ${runs} paths`);
 		expect(runs).toBeGreaterThan(2);
 		expect(statuses).toEqual([200, 503]);
 	}, 120_000);

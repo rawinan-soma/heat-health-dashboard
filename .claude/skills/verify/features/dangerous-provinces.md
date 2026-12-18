@@ -30,6 +30,7 @@ Preconditions:
 - **Touch.** Same command in Chromium. The `touch:` steps tap the first listed Province three times in a 393x852 touch context: shown, pinned, hidden. Firefox skips them.
 - **Screen reader.** Same command. `treeRows` is 78 (a header and 77 Provinces) and every Province has one of the six level labels in the accessibility tree. `provinces.aria.yml` is the ARIA snapshot of the page.
 - **Empty level.** Run it on a `full` run. `lines` reads `อันตรายมาก 0 จังหวัด`, `ไม่มีจังหวัดระดับอันตรายมาก`, `อันตราย 0 จังหวัด`, `ไม่มีจังหวัดระดับอันตราย`. On an `empty` run it reads `อันตรายมาก ไม่มีข้อมูล`, `อันตราย ไม่มีข้อมูล`, and the steps use Bangkok on the map only.
+- **A hot Province without data.** On a `short-days` run, Chonburi is as hot as Chiang Mai but its day lacks 18:00, so `lines` has `เชียงใหม่ 46.8 °C` under `อันตราย 1 จังหวัด` and no Chonburi.
 - **Proof.** `list-pinned.png`, `map-pinned.png`, `keyboard-pinned.png`, `touch-pinned.png`, `provinces.aria.yml` and `result.json` in `evidence/provinces-<browser>-<viewport>/`.
 
 ## Gotchas

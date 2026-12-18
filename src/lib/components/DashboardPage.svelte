@@ -56,10 +56,10 @@
 	<div class="page">
 		<header>
 			<h1>ดัชนีความร้อนรายจังหวัด</h1>
-			{#if data.fetchedAt}
+			{#if data.dataTime}
 				<p class="stamp">
 					<CalendarClock size={18} aria-hidden="true" />
-					ข้อมูลล่าสุด: {thaiDateTime(data.fetchedAt)}
+					ข้อมูลล่าสุด: {thaiDateTime(data.dataTime)}
 				</p>
 			{/if}
 			{@render headerEnd?.()}

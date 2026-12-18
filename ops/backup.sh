@@ -7,6 +7,7 @@
 # .partial name, checked with `PRAGMA integrity_check`, and renamed only then, so a file ending in
 # .db is always a whole, sound copy. Only the newest BACKUP_KEEP copies (default 7) stay in the
 # volume; the snapshots keep older nights.
+# It also copies a database from before the switch to TMD, which has no hourly_fetch_run table.
 # On success the last line is `backup: <file name>`.
 # Run it from anywhere: it uses the Compose project in the folder above this script.
 set -euo pipefail
@@ -15,6 +16,8 @@ keep=${BACKUP_KEEP:-7}
 [[ $keep =~ ^[1-9][0-9]*$ ]] || { echo "BACKUP_KEEP must be a whole number from 1, not '$keep'" >&2; exit 2; }
 name=heat-health-$(date -u +%Y%m%dT%H%M%SZ).db
 echo "$(date -Is) backup $name: start"
+# Without /dev/null, docker would swallow the commands pasted after this script in the operator's
+# terminal.
 docker compose run --rm --no-deps -T backup sh -eu -c '
 	file=/backups/$1 keep=$2
 	trap "rm -f \"$file.partial\"" EXIT
@@ -24,10 +27,14 @@ docker compose run --rm --no-deps -T backup sh -eu -c '
 	sqlite3 "$file.partial" "PRAGMA journal_mode = DELETE" >/dev/null
 	check=$(sqlite3 -readonly "$file.partial" "PRAGMA integrity_check")
 	[ "$check" = ok ] || { echo "integrity_check of the copy: $check" >&2; exit 1; }
-	runs=$(sqlite3 -readonly "$file.partial" "SELECT count(*) FROM fetch_run")
+	if [ "$(sqlite3 -readonly "$file.partial" "SELECT count(*) FROM sqlite_master WHERE name = '\''hourly_fetch_run'\''")" = 0 ]; then
+		holds="no TMD data, from before the switch"
+	else
+		holds="$(sqlite3 -readonly "$file.partial" "SELECT count(*) FROM hourly_fetch_run") fetch runs"
+	fi
 	mv "$file.partial" "$file"
 	ls -1t /backups/heat-health-*.db | tail -n +$((keep + 1)) | xargs -r rm -f --
-	echo "$(stat -c %s "$file") bytes, $runs fetch runs; kept: $(ls /backups/heat-health-*.db | wc -l) backups"
-' sh "$name" "$keep"
+	echo "$(stat -c %s "$file") bytes, $holds; kept: $(ls /backups/heat-health-*.db | wc -l) backups"
+' sh "$name" "$keep" </dev/null
 echo "$(date -Is) backup $name: done"
 echo "backup: $name"

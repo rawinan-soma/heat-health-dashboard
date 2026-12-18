@@ -1,20 +1,20 @@
 ---
 name: verify
-description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real fetch entry against the fake WeatherAPI with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, dangerous-Province lists with highlight, pin and keyboard use, national and forecast cards, the trend chart with its Outlook, banner, /health, the gzip size and WCAG 2.2 AA gates of #24) and saves screenshots, ARIA snapshots and JSON results. Also runs the production Compose project (web, the fetch container, the dashboard-image job from its own image, backup and restore) on disposable containers and volumes. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job, /health or the deploy files.
+description: Drive the heat-health-dashboard web app the way a user does and capture proof. Builds the SvelteKit app, serves it on a disposable SQLite file filled by the real hourly TMD fetch entry against the fake TMD with a stopped clock, then drives the page in Chromium or Firefox (Risk Level map, tooltips, dangerous-Province lists with highlight, pin and keyboard use, national and forecast cards, the trend chart with its Outlook, banner, /health, the gzip size and WCAG 2.2 AA gates of #24) and saves screenshots, ARIA snapshots and JSON results. Also runs the production Compose project (web, the fetch container, the dashboard-image job from its own image, backup and restore) on disposable containers and volumes. Use it to confirm a change works in the real app, to reproduce a UI or data bug, or before opening a PR that touches the page, the fetch job, /health or the deploy files.
 ---
 
 # Verify heat-health-dashboard
 
-The user surface is one public Thai web page (`/`) and the `/health` endpoint. Behind them, the fetch job (`src/lib/server/fetch/main.ts`) fills SQLite from WeatherAPI. This skill runs both for real, except that WeatherAPI is the local fake in `src/lib/server/testing/fake-weatherapi.ts`.
+The user surface is one public Thai web page (`/`) and the `/health` endpoint. Behind them, the hourly fetch job (`src/lib/server/fetch/fetch-tmd.ts`) fills SQLite from TMD. This skill runs both for real, except that TMD is the local fake in `src/lib/server/testing/fake-tmd.ts`.
 
 Everything goes through one helper, `.claude/skills/verify/scripts/control.ts`. Run it from the repository root. Run it with no arguments to print its usage and the scenarios.
 
-## Secrets: never the real WeatherAPI
+## Secrets: never a real API
 
-- The helper fetches only through `runFetchEntry` (`src/lib/server/testing/fetch-entry.ts`). It starts the fake WeatherAPI on a random local port and passes `WEATHERAPI_BASE_URL` and the fake key `fake-weatherapi-key`.
-- The web server starts with a clean environment (`PATH`, `HOST`, `PORT`, `DATABASE_PATH`, `FORECAST_DAYS`, `FIXED_NOW`). It never sees a key, even if your shell or `.env` has one.
-- Never run `pnpm fetch` or `node src/lib/server/fetch/main.ts` yourself for verification. Without `WEATHERAPI_BASE_URL` it calls the real API.
-- Never print, log or commit a WeatherAPI key. The evidence files hold only fake-API traffic.
+- The helper fetches only through `runFetchTmdEntry` (`src/lib/server/testing/fetch-tmd-entry.ts`), which starts the fake TMD on a random local port and passes `TMD_BASE_URL` and a made-up token.
+- The web server starts with a clean environment (`PATH`, `HOST`, `PORT`, `DATABASE_PATH`, `FORECAST_DAYS`, `FIXED_NOW`). It never sees a token, even if your shell or `.env` has one.
+- Never run `pnpm fetch:tmd` yourself for verification. Without `TMD_BASE_URL` it calls the real API.
+- Never print, log or commit a TMD token. The evidence files hold only fake-API traffic.
 
 ## Launch
 
@@ -28,24 +28,23 @@ Launch does these steps in order:
 2. Copies `build/` into `.verify/<run>/build`, so a later rebuild never changes a running instance.
 3. Starts `node .verify/<run>/build` on a free port (or `--port <n>`), on the empty database `.verify/<run>/heat-health.db`. The server applies the migrations when it starts.
 4. Waits until `GET /` answers 200 with the page heading `ดัชนีความร้อนรายจังหวัด` (an `<h1>` with any attributes). Ready means the page renders, not only that the port is open.
-5. Runs the real fetch entry once against the fake WeatherAPI, as the `fetch` service does in production, into the database the server already serves.
+5. Runs the real hourly fetch entry once against the fake TMD into the database the server already serves.
 
 Launch prints the run as JSON: `url`, `pid`, the clock, the scenario, the fetch result and the evidence folder.
 
 Options:
 
-- `--scenario <name>` chooses what the fake WeatherAPI answers. `e2e` is the default. It is the pinned scenario of `tests/e2e/scenario.ts`: one Province per Risk Level and Narathiwat (`96`) failing with HTTP 500, so the run is `partial` with 125 points. Its pinned levels and tooltip texts are checked by the `map` and `tooltip` recipes. `full` gives every Point the recorded sample, so the run is `ok` with all 126 points and every Province is `warning`, which leaves both dangerous-Province lists empty. `all-fail` makes every Point fail on every attempt, so the slot ends `failed` and the page shows the no-data banner. `retry`, `rate-limit`, `rate-limit-stop`, `quota` and `malformed` cover the fetch job's retries and errors, `many-missing` fails 11 Provinces for `/health`, and `chiang-mai-missing` is a later partial set (see `features/fetch-job.md` and `features/health.md`). `trend` fetches on four days so the trend has four points and a gap, and `history-short` answers every history request with 13 hours, so no history is kept (see `features/trend.md`). `history-quota` answers every history request with HTTP 403 code 2007, so the attempt stops at the first one but stays `ok` for its complete set (see `features/fetch-job.md`). `empty` runs no fetch, as on a first deploy.
-- A scenario's answer applies to a Point's forecast and its history alike, unless its `respond` reads the endpoint it is given (`rate-limit-stop`, `trend`, `history-short` and `history-quota` do).
-- A scenario is an entry of `scenarios` in `control.ts`: `respond` (the fake's answer per Point, per request count and per endpoint, or null for no fetch), `expectFailure` (the fetch is meant to exit 1), `fetchesAt` (the instants launch fetches at, when `--fetch-at` is not given) and `pinned` (levels, tooltip texts, national cards and trend the recipes check). The recipes check the pins of the latest fetch's scenario.
-- A slot has at most four attempts, all starting within the hour after it, and a fetch outside that hour calls nothing. The fetch runs on a stopped clock that its waits move forward, so four attempts 15 minutes apart take seconds.
-- `--forecast-days <n>` sets `FORECAST_DAYS`, the forecast days after today, for the server and the fetch (default 2, as in production). `--fetch-forecast-days <n>` gives the fetch another value, for example a server on 3 days over a set fetched for 2, so a configured day is missing from the set. `fetch --forecast-days <n>` sets it for that fetch only; otherwise a fetch keeps the run's last value.
-- `--now <iso>` stops the server's clock (`FIXED_NOW`, read by `clockFromEnv` in `src/lib/server/clock.ts`). The default is `FETCHED_NOW` from `tests/e2e/database.ts`, 2026-12-13 12:00 Asia/Bangkok. `--live-clock` runs the server on the real clock instead.
-- `--fetch-at <iso>` stops the fetch's clock. The default is `FETCH_AT` from `tests/e2e/database.ts`, 06:01 Asia/Bangkok on 2026-12-13, inside the 06:00 slot's hour. With `--live-clock` the default is the real clock, which makes no attempt outside a slot's hour. Pick another slot's hour to make a set older than the server's "now": `2026-12-11T23:01:00Z` for an expired set, `2026-12-12T11:01:00Z` for a stale one. `fetch --at` takes the same defaults.
+- `--scenario <name>` chooses what the fake TMD answers. `e2e` is the default. It is the pinned scenario of `tests/e2e/scenario.ts`: one Province per Risk Level and Narathiwat (`96`) failing with HTTP 500, so each attempt is `partial` with 76 Points. `full` gives every Point the recorded hours, so the run is `ok` with all 77 Points and every Province is `warning`, which leaves both dangerous-Province lists empty. `all-fail` makes every Point fail on every attempt. `expired` fetches 26 hours before the server's clock, so every Point has expired. `malformed` gives two Provinces a temperature that is not a number. `ten-missing` and `many-missing` fail 10 and 11 Provinces, so the slot has 67 or 66 Points: one sets the Data Time, the other does not. `chiang-mai-fails` and `evening` are later runs over `e2e` that must leave values alone (see `features/fetch-job.md`). `short-days` and `short-today` lack hours (see `features/national-cards.md`). `trend` and `trend-few` fetch on five days, so the trend has a gap (see `features/trend.md`). `empty` runs no fetch, as on a first deploy.
+- A scenario is an entry of `scenarios` in `control.ts`: `fetch` (the fake TMD's answer per request for an Asia/Bangkok day, or null for no fetch), `expectFailure` (the fetch is meant to exit 1), `fetchesAt` (the instants launch fetches at, when `--fetch-at` is not given) and `pinned` (levels, tooltip texts, national cards and trend the recipes check). The recipes check the pins of the latest fetch's scenario.
+- A slot is one hour and has at most three attempts. The fetch runs on a stopped clock that its waits move forward, so attempts minutes apart take seconds.
+- `--forecast-days <n>` sets the server's `FORECAST_DAYS`, the days after today the page shows: 0, 1 or 2 (default 2, as in production). The fetch does not read it: TMD always gives its whole range.
+- `--now <iso>` stops the server's clock (`FIXED_NOW`, read by `clockFromEnv` in `src/lib/server/clock.ts`). The default is `FETCHED_NOW` from `tests/e2e/database.ts`, 2026-12-13 08:00 Asia/Bangkok. `--live-clock` runs the server on the real clock instead.
+- `--fetch-at <iso>` stops the fetch's clock. The default is `FETCH_AT` from `tests/e2e/database.ts`, 06:01 Asia/Bangkok on 2026-12-13, in the 06:00 slot. With `--live-clock` the default is the real clock. Pick another hour to make the values older than the server's "now": `2026-12-12T11:01:00Z` for a stale Data Time. `fetch --at` takes the same defaults.
 
 A second fetch into a live run:
 
 ```sh
-./.claude/skills/verify/scripts/control.ts fetch --run demo [--scenario all-fail] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
+./.claude/skills/verify/scripts/control.ts fetch --run demo [--scenario all-fail] [--at <iso>] [--unfinished-since <iso>]
 ```
 
 `--unfinished-since <iso>` first records the next attempt of the fetch's slot as started then, with no status, as a fetch job killed mid-attempt leaves it (see `fetch-lease` in `features/fetch-job.md`).
@@ -56,15 +55,15 @@ The Dashboard Image, made by the real `dashboard-image` job from the run's rende
 ./.claude/skills/verify/scripts/control.ts image --run demo [--url <url>]
 ```
 
-The job runs on the run's clock: a run with a fixed clock passes its `FIXED_NOW` to the job, so the job judges a Forecast Set's expiry at the same time as the server (a compose run passes it through `compose.verify.yaml`); a `--live-clock` run passes none. On a node run, `--url` points the job at another render page, for example one that does not answer, to see a failed render exit 1 and keep the image.
+The job runs on the run's clock: a run with a fixed clock passes its `FIXED_NOW` to the job, so the job judges the image's expiry at the same time as the server (a compose run passes it through `compose.verify.yaml`); a `--live-clock` run passes none. On a node run, `--url` points the job at another render page, for example one that does not answer, to see a failed render exit 1 and keep the image.
 
 Several runs can live side by side. Each has its own port, build copy, database and evidence folder. `list` shows them.
 
 ## The production Compose project
 
-`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the app image and the `dashboard-image` job's image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake WeatherAPI on the Docker bridge's gateway. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume. `image --run <id>` runs `docker compose run --rm dashboard-image`, the command the systemd unit runs after each fetch job. `stop` takes the project down with its volumes and removes both images. See `features/deploy.md`.
+`launch --target compose` runs `compose.yaml` instead of `node build`: it builds the app image and the `dashboard-image` job's image from this checkout, starts `web` in a disposable Compose project with `.claude/skills/verify/compose.verify.yaml` laid over it (web on `127.0.0.1:<port>`, cloudflared down), and runs each fetch as `docker compose run --rm fetch`, the command the systemd timer runs, against the fake TMD on the Docker bridge's gateway. `fetch`, `doctor` and every `drive` recipe work on it as on a node run. `backup --run <id>` runs `ops/backup.sh` while the database is written and `ops/restore.sh` into an emptied volume, and checks that a copy from before the switch to TMD is refused. `image --run <id>` runs `docker compose run --rm dashboard-image`, the command the systemd unit runs after each fetch job. `stop` takes the project down with its volumes and removes both images. See `features/deploy.md`.
 
-The Compose calls get an environment built from nothing and the run's own `compose.env`, which holds only the fake key, so a real `.env` or `WEATHERAPI_KEY` in your shell never reaches a container.
+The Compose calls get an environment built from nothing and the run's own `compose.env`, which holds only made-up values, so a real `.env`, or a `TMD_NWP_TOKEN` in your shell, never reaches a container.
 
 ## Doctor
 
@@ -72,7 +71,7 @@ The Compose calls get an environment built from nothing and the run's own `compo
 ./.claude/skills/verify/scripts/control.ts doctor --run demo
 ```
 
-Read-only. It checks that the recorded pid is alive and is `node .verify/<run>/build` (so the port is ours), that `GET /` answers 200 with the right `<title>`, prints `/health` with its status, problems, set time and missing Provinces, compares the commit the run was built from with the worktree's commit, and prints the `fetch_run` rows with the points each attempt fetched, the Points whose history it kept, its start time and its error, and the `history_hour` Points and hours per day. It exits 1 when the instance is not worth driving. A `warn` on the build line means the code changed since launch. Launch a new run to verify the change.
+Read-only. It checks that the recorded pid is alive and is `node .verify/<run>/build` (so the port is ours), that `GET /` answers 200 with the right `<title>`, prints `/health` with its status, problems, Data Time and missing Provinces, compares the commit the run was built from with the worktree's commit, and prints the `hourly_fetch_run` rows with the Points of the slot and of the attempt, its start time and its error, the `point_hour` Points and hours per day, and the last fetches in `point_fetch`. It exits 1 when the instance is not worth driving. A `warn` on the build line means the code changed since launch. Launch a new run to verify the change.
 
 ## Drive
 
@@ -89,8 +88,8 @@ Recipes:
 - `map` reads every `path[data-prov-code]`. It checks that there are 77 and that each fill equals the legend swatch of its `data-level`. In the `e2e` scenario it also checks the level of each Province in `expectedProvinces`. It saves a screenshot of `figure.map`.
 - `tooltip [codes...]` clicks a point inside each Province (`pointInsideProvince` in `tests/e2e/province-point.ts`), reads the `role=tooltip` text and screenshots the map with the tooltip open. With no codes it uses the six Provinces of `expectedProvinces` in the `e2e` scenario, or `10` otherwise. In the `e2e` scenario it compares each text with the expected one.
 - `provinces` reads the dangerous-Province section and compares it with the scenario's pinned lines (`e2e`, `full`, `empty`). It then drives the first listed Province (or Bangkok): a click on its name and a second click, hover, click, mouse leave and a second click on the map, Tab with Enter, Space and Escape, and in Chromium three taps in a touch context. Each step checks the highlighted path, the tooltip and its `data-pinned`. Last, it checks that the hidden table gives every Province a level in the accessibility tree and that the map stays out of it. It saves `list-pinned.png`, `map-pinned.png`, `keyboard-pinned.png`, `touch-pinned.png` and `provinces.aria.yml`.
-- `cards` loads `/` and reads the data time under the heading, the two today cards, the forecast heading and every forecast card, as whitespace-collapsed text. In the `e2e` scenario it compares them with `expectedNational` in `tests/e2e/scenario.ts`, for the run's `FORECAST_DAYS` and the latest fetch's, so a day past the set must read `ไม่มีข้อมูล`. In every scenario it checks that each badge names one of the six levels. It saves `cards.png` (the whole `main`) and `cards.aria.yml`.
-- `trend` reads the trend section: every marker's `data-date`, `data-value`, `data-level` and `data-source` (`trend` or `outlook`), the solid and dashed line counts, the eight day labels, the value under each day, today's highlight, the legend and the hidden table's rows. It checks each value label against its marker, each Outlook value against today's card and the forecast cards, the heading, that the highlight is on the first Outlook day and that no dashed line starts before yesterday (`dashedFrom` names the day each starts on), and in the `trend` and `history-short` scenarios compares the Trend days with the pinned ones. It saves `trend.png` and `trend.aria.yml`.
+- `cards` loads `/` and reads the data time under the heading, the two today cards, the forecast heading and every forecast card, as whitespace-collapsed text. In the `e2e` scenario it compares them with `expectedNational` in `tests/e2e/scenario.ts`, for the run's `FORECAST_DAYS`. In every scenario it checks that each badge names one of the six levels. It saves `cards.png` (the whole `main`) and `cards.aria.yml`.
+- `trend` reads the trend section: every marker's `data-date`, `data-value`, `data-level` and `data-source` (`trend` or `outlook`), the solid and dashed line counts, the eight day labels, the value under each day, today's highlight, the legend and the hidden table's rows. It checks each value label against its marker, each Outlook value against today's card and the forecast cards, the heading, that the highlight is on the first Outlook day and that no dashed line starts before yesterday (`dashedFrom` names the day each starts on), and in the `trend` and `trend-few` scenarios compares the Trend days with the pinned ones. It saves `trend.png` and `trend.aria.yml`.
 - `health` requests `/health` and records the status and body. It does not judge them: compare them with `features/health.md`.
 - `weight` loads `/` and gzips every resource the page loaded at level 9. It checks the budgets of #24: at most 150 KB of JavaScript and 400 KB in all (a KB is 1,000 bytes). Use it on a `full` run.
 - `a11y [code]` loads `/`, pins the Province `code` from the dangerous-Province list with the keyboard when one is given, and runs axe-core with the WCAG 2.2 AA tags. It saves `a11y.png` and `a11y.aria.yml`. `violations` must be `[]`.
@@ -108,9 +107,9 @@ Every run keeps its proof in `.verify/<run>/evidence/` (gitignored):
 Proof standards:
 
 - Drive the real user path: a page load, a mouse click on the map. Never call `loadDashboard` or query the database in place of looking at the page.
-- Capture the action and the state it produced: the tooltip screenshot after the click, the `fetch-<n>.log` with the `fetch_run` row that `doctor` prints.
-- Check the side effect next to what is visible. A fetch writes `fetch_run`, `forecast_hour` and `history_hour` rows. `doctor` shows the runs and the history per day.
-- The only mock is the fake WeatherAPI, at the production HTTP boundary. Nothing inside the app is replaced.
+- Capture the action and the state it produced: the tooltip screenshot after the click, the `fetch-<n>.log` with the `hourly_fetch_run` row that `doctor` prints.
+- Check the side effect next to what is visible. A fetch writes `hourly_fetch_run`, `point_hour` and `point_fetch` rows. `doctor` shows the runs and the hours per day.
+- The only mock is the fake TMD, at the production HTTP boundary. Nothing inside the app is replaced.
 - Report the run id, recipe, browser and viewport with every artifact.
 
 ## Cleanup
@@ -130,7 +129,7 @@ Proof standards:
 
 ## Extending it for the coming tickets
 
-Add a scenario to `scenarios` or a recipe to `recipes` in `control.ts`, and a feature file to `features/`, in the same PR as the feature. Keep every new journey on the fake WeatherAPI.
+Add a scenario to `scenarios` or a recipe to `recipes` in `control.ts`, and a feature file to `features/`, in the same PR as the feature. Keep every new journey on the fake TMD.
 
 - **#24 CI quality gates** are done. CI runs them as `pnpm test:gates` and its image publish job needs them. `weight` and `a11y` reproduce the size and accessibility gates here, and `pnpm test:gates render-time` the render time (see `features/quality-gates.md`). If the page fails a gate, fix the page. Never move the limit.
 

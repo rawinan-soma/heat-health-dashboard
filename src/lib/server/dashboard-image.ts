@@ -1,24 +1,25 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Dashboard } from './dashboard.ts';
-import type { ForecastSet } from './forecast-set.ts';
 
 /**
- * What the `dashboard-image` job records beside the JPG it writes: the Fetch Run the image shows,
- * read from the render page itself, and the Forecast Set that page showed.
+ * What the `dashboard-image` job records beside the JPG it writes, read from the render page itself:
+ * the Fetch Run the image shows and when the first forecast value on it expires.
  */
 export type DashboardImageMeta = {
 	fetchRunId: number;
+	/** That Fetch Run's slot. */
 	scheduledSlot: Date;
-	/** When the image's Forecast Set expires; #51's job removes the image from then on. */
+	/** The image may be shown until then, and the job's next run after it removes the image. */
 	forecastExpiresAt: Date;
 	/** The JPG's name in the image folder, also the name a download saves it under. */
 	fileName: string;
 };
 
 /**
- * The button's state. A ready image names its slot's time, HH:MM, and its file. A server with no
- * image folder set makes no Dashboard Image at all, so its state is `off`.
+ * The button's state. A ready image names its slot's time, HH:MM, and its file. That time is later
+ * than the Data Time when the slot has fewer than 67 Points. A server with no image folder set makes
+ * no Dashboard Image at all, so its state is `off`.
  */
 export type DashboardImageStatus =
 	| { state: 'ready'; slotTime: string; fileName: string }
@@ -34,20 +35,21 @@ export function temporaryName(name: string): string {
 }
 
 /**
- * A Dashboard Image is ready while it shows the latest Fetch Run with a status and the Forecast
- * Set on show has not expired.
+ * A Dashboard Image is ready while it shows the latest Fetch Run with a status and no forecast value
+ * on it has expired. The slot must match too: ids repeat in a new or restored database, while the
+ * image folder keeps the image of the old one. The page's own first expiry does not serve here: it
+ * moves to the next Point once one has expired.
  */
 export function dashboardImageStatus(
 	meta: DashboardImageMeta | null,
-	latestFinishedRunId: number | null,
-	forecastSet: ForecastSet | null,
+	latestRun: Dashboard['latestRun'],
 	now: Date
 ): Exclude<DashboardImageStatus, { state: 'off' }> {
 	if (
 		meta === null ||
-		forecastSet === null ||
-		meta.fetchRunId !== latestFinishedRunId ||
-		now.getTime() > forecastSet.expiresAt.getTime()
+		meta.fetchRunId !== latestRun?.id ||
+		meta.scheduledSlot.getTime() !== latestRun.scheduledSlot.getTime() ||
+		now > meta.forecastExpiresAt
 	) {
 		return { state: 'not-ready' };
 	}
@@ -86,7 +88,7 @@ export function imageFileName(slot: Date): string {
  * broken image never takes the page down with it (#48, story 22).
  */
 export function imageOnShow(
-	dashboard: Pick<Dashboard, 'latestFinishedRunId' | 'forecastSet'>,
+	dashboard: Pick<Dashboard, 'latestRun'>,
 	dir: string | null,
 	now: Date
 ): DashboardImageStatus {
@@ -98,7 +100,7 @@ export function imageOnShow(
 		console.error(`dashboard-image: cannot read ${META_FILE}: ${error}`);
 		meta = null;
 	}
-	return dashboardImageStatus(meta, dashboard.latestFinishedRunId, dashboard.forecastSet, now);
+	return dashboardImageStatus(meta, dashboard.latestRun, now);
 }
 
 const FILE_NAME = /^heat-health-\d{4}-\d{2}-\d{2}-\d{4}\.jpg$/;

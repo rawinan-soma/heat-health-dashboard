@@ -4,7 +4,7 @@ WeatherAPI returns an hourly `heatindex_c`, but its formula is undocumented and 
 
 ## Consequences
 
-- We store hourly `temp_c`, `humidity` and the provider's `heatindex_c` per Point, so values can be recomputed if the formula is fixed and compared against the provider. `heatindex_c` is never shown or used for classification.
+- We store hourly `temp_c` and `humidity` per Point, so values can be recomputed if the formula is fixed. WeatherAPI's `heatindex_c` was stored too, for comparison only, until the move to TMD (ADR 0006), whose answer has no heat index.
 - Tests pin the formula to the DoH Phrae example (35.8 °C, RH 79 % → 59.5 °C), NOAA table cells covering each branch, and rounding at band edges.
 
 See research: https://github.com/rawinan-soma/heat-health-dashboard/issues/3

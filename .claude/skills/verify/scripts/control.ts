@@ -16,20 +16,18 @@ import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { mapLevels } from '../../../../src/lib/map-level.ts';
-import { points, provinces } from '../../../../src/lib/reference/index.ts';
-import { scheduledSlotAt } from '../../../../src/lib/server/bangkok-time.ts';
+import { provinces } from '../../../../src/lib/reference/index.ts';
+import { dateBkk, hourlySlotAt } from '../../../../src/lib/server/bangkok-time.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
-	FAKE_WEATHERAPI_KEY,
-	QUOTA_EXCEEDED,
-	startFakeWeatherApi,
-	type FakeAnswer,
-	type FakeWeatherApi,
-	type Respond
-} from '../../../../src/lib/server/testing/fake-weatherapi.ts';
-import { runFetchEntry } from '../../../../src/lib/server/testing/fetch-entry.ts';
+	FAKE_TMD_TOKEN,
+	startFakeTmd,
+	type FakeTmd,
+	type FakeTmdAnswer,
+	type RespondTmd
+} from '../../../../src/lib/server/testing/fake-tmd.ts';
+import { runFetchTmdEntry } from '../../../../src/lib/server/testing/fetch-tmd-entry.ts';
 import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
-import type { Coordinates } from '../../../../src/lib/server/fetch/weatherapi.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
 	adviceCardText,
@@ -56,21 +54,24 @@ import {
 	expectedForecastCards,
 	expectedNational,
 	expectedProvinces,
+	expectedShortDays,
 	expectedTodayCards,
 	expectedTooltip,
 	expectedTrend,
 	legendColour,
 	PARTIAL_TREND_DAY,
+	provinceAt,
 	respond as e2eRespond,
-	trendRespond,
-	trendRespondLacking
+	SERVER_ERROR,
+	shortDaysRespond,
+	trendRespond
 } from '../../../../tests/e2e/scenario.ts';
 
 const usage =
 	() => `control.ts: drive heat-health-dashboard for verification (see .claude/skills/verify/SKILL.md)
 
-  launch  [--run <id>] [--target node|compose] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--fetch-forecast-days <n>] [--port <n>] [--no-build]
-  fetch   --run <id> [--scenario <name>] [--at <iso>] [--forecast-days <n>] [--unfinished-since <iso>]
+  launch  [--run <id>] [--target node|compose] [--scenario <name>] [--now <iso> | --live-clock] [--fetch-at <iso>] [--forecast-days <n>] [--port <n>] [--no-build]
+  fetch   --run <id> [--scenario <name>] [--at <iso>] [--unfinished-since <iso>]
   image   --run <id> [--url <url>]   (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run; --url is for a node run)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
@@ -86,10 +87,13 @@ const ROOT = resolve(import.meta.dirname, '../../../..');
 const RUNS = join(ROOT, '.verify');
 const TITLE = 'ดัชนีความร้อนรายจังหวัด';
 
+/** What the fake TMD answers the fetch job on its Asia/Bangkok day. */
+type Answers = (day: string) => RespondTmd;
+
 type Scenario = {
 	description: string;
-	/** What the fake WeatherAPI answers for each Point. null means no fetch runs at launch. */
-	respond: Respond | null;
+	/** null means no fetch runs at launch. */
+	fetch: Answers | null;
 	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
 	expectFailure?: boolean;
 	/** Launch fetches at each of these instants, in order, unless --fetch-at names one. */
@@ -98,8 +102,8 @@ type Scenario = {
 	pinned?: {
 		levels: Record<string, string>;
 		tooltip?(provCode: string): string;
-		/** The national cards, for a page showing `shown` forecast days of a set fetched with `fetched`. */
-		cards?(shown: number, fetched: number): PinnedCards;
+		/** The national cards, for a page showing `shown` days after today. */
+		cards?(shown: number): PinnedCards;
 		/** The trend's days, oldest first, as `<date> <value or ->`. */
 		trend?: string[];
 		/** The dangerous-Province section: each level heading, then its names or its empty note. */
@@ -115,53 +119,49 @@ type PinnedCards = {
 	forecast: string[];
 };
 
-const SERVER_ERROR: FakeAnswer = {
-	kind: 'error',
-	status: 500,
-	code: 0,
-	message: 'Internal application error.'
-};
-
 const provinceName = (code: string) => provinces.find((p) => p.prov_code === code)?.prov_th ?? code;
 
-const pointAt = (at: Coordinates) => points.find((p) => p.lat === at.lat && p.lon === at.lon);
-
-/** The recorded sample for every Point, except `answer` for the Points of the given Provinces. */
-function provincesAnswer(provCodes: string[], answer: (nth: number) => FakeAnswer | null): Respond {
-	return (at, nth) =>
-		(provCodes.includes(pointAt(at)?.prov_code ?? '') && answer(nth)) || { kind: 'sample' };
-}
+/** The recorded hours for every Point, except `answer` for the Points of the given Provinces. */
+const provincesAnswer =
+	(provCodes: string[], answer: FakeTmdAnswer): RespondTmd =>
+	(request) =>
+		request.endpoint === 'hourly' && provCodes.includes(provinceAt(request.at) ?? '')
+			? answer
+			: { kind: 'sample' };
 
 /** Pins the listed Provinces as no data, with the no-data tooltip. */
 function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 	return {
 		levels: Object.fromEntries(provCodes.map((code) => [code, 'no-data'])),
-		tooltip: (code) => `${provinces.find((p) => p.prov_code === code)?.prov_th} ไม่มีข้อมูล`
+		tooltip: (code) => `${provinceName(code)} ไม่มีข้อมูล`
 	};
 }
 
+const forecastHeading = (days: number) => `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`;
+
 const MALFORMED_PROVINCES = ['95', '96'];
-const FIRST_SIX_KHET = points
-	.filter((p) => p.prov_code === '10')
-	.slice(0, 6)
-	.map((p) => p.dist_code);
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
+const DATA_TIME = `ข้อมูลล่าสุด: ${expectedNational.dataTime}`;
+/** A Province with the recorded hours of a fetch on 2026-12-13. */
+const RECORDED = expectedProvinces['65'];
+const recordedTooltip = (code: string) =>
+	`${provinceName(code)} ดัชนีความร้อน ${RECORDED.heatIndex} °C ระดับ ${RECORDED.label} อุณหภูมิสูงสุด ${RECORDED.maxTemp} °C`;
 
 const scenarios: Record<string, Scenario> = {
 	e2e: {
 		description:
-			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data (125 of 126 Points)',
-		respond: e2eRespond,
+			'the pinned answers of tests/e2e/scenario.ts: one Province per level, Narathiwat with no data (76 of 77 Points)',
+		fetch: () => e2eRespond,
 		pinned: {
 			levels: Object.fromEntries(
 				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
 			),
 			tooltip: expectedTooltip,
-			cards: (shown, fetched) => ({
-				stamp: `ข้อมูลล่าสุด: ${expectedNational.fetchedAt}`,
+			cards: (shown) => ({
+				stamp: DATA_TIME,
 				...expectedTodayCards(),
-				forecastHeading: `การคาดการณ์ ${shown} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`,
-				forecast: expectedForecastCards(shown, fetched)
+				forecastHeading: forecastHeading(shown),
+				forecast: expectedForecastCards(shown)
 			}),
 			dangerous: [
 				'อันตรายมาก 1 จังหวัด',
@@ -173,10 +173,11 @@ const scenarios: Record<string, Scenario> = {
 	},
 	full: {
 		description:
-			'every Point answers the recorded sample, so all 126 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
-		respond: () => ({ kind: 'sample' }),
+			'every Point answers the recorded hours, so all 77 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
+		fetch: () => () => ({ kind: 'sample' }),
 		pinned: {
 			levels: { '10': 'warning' },
+			tooltip: recordedTooltip,
 			dangerous: [
 				'อันตรายมาก 0 จังหวัด',
 				'ไม่มีจังหวัดระดับอันตรายมาก',
@@ -188,65 +189,115 @@ const scenarios: Record<string, Scenario> = {
 	'all-fail': {
 		description:
 			'every Point answers HTTP 500 on every attempt, so the slot ends failed with nothing stored',
-		respond: () => SERVER_ERROR,
+		fetch: () => () => SERVER_ERROR,
 		expectFailure: true
 	},
-	retry: {
+	expired: {
 		description:
-			'Phitsanulok answers HTTP 500 twice, so attempts 1 and 2 are partial and attempt 3 completes the set',
-		respond: provincesAnswer(['65'], (nth) => (nth <= 2 ? SERVER_ERROR : null))
-	},
-	'rate-limit': {
-		description:
-			'Phitsanulok and Chiang Mai answer HTTP 429 with Retry-After 2 once, then the sample: one ok attempt',
-		respond: provincesAnswer(['65', '50'], (nth) =>
-			nth === 1 ? { kind: 'rate-limited', retryAfterS: 2 } : null
-		)
-	},
-	'rate-limit-stop': {
-		description:
-			'six Bangkok khet answer HTTP 429 with Retry-After 1 on their first request, so attempt 1 stops at the sixth 429 and attempt 2 completes the set',
-		respond: (at, nth, endpoint) =>
-			endpoint.name === 'forecast' &&
-			nth === 1 &&
-			FIRST_SIX_KHET.includes(pointAt(at)?.dist_code ?? '')
-				? { kind: 'rate-limited', retryAfterS: 1 }
-				: { kind: 'sample' }
-	},
-	quota: {
-		description:
-			'every Point answers HTTP 403 code 2007, so the first request stops the attempt and no retry follows',
-		respond: () => QUOTA_EXCEEDED,
-		expectFailure: true
+			'every Point answers the recorded hours at 06:01 the day before, 26 hours before the server’s clock, so every Point has expired: the banner shows, with the Data Time and the chart’s past day',
+		fetch: () => () => ({ kind: 'sample' }),
+		fetchesAt: [new Date('2026-12-11T23:01:00Z')],
+		pinned: {
+			...pinnedNoData(provinces.map((p) => p.prov_code)),
+			cards: (shown) => ({
+				stamp: 'ข้อมูลล่าสุด: 12 ธ.ค. 2569 06:00 น.',
+				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				forecastHeading: forecastHeading(shown),
+				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', '15 ธ.ค. — ไม่มีข้อมูล']
+			}),
+			trend: ['2026-12-08 -', '2026-12-09 -', '2026-12-10 -', '2026-12-11 -', '2026-12-12 38.2'],
+			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
+		}
 	},
 	malformed: {
 		description:
-			'Yala and Narathiwat answer a malformed body on every attempt, so four partial attempts and two Provinces with no data',
-		respond: provincesAnswer(MALFORMED_PROVINCES, () => ({ kind: 'malformed' })),
+			'Yala and Narathiwat answer a temperature that is not a number on every attempt, so three partial attempts and two Provinces with no data',
+		fetch: () => provincesAnswer(MALFORMED_PROVINCES, { kind: 'non-numeric' }),
 		pinned: pinnedNoData(MALFORMED_PROVINCES)
 	},
 	'many-missing': {
-		description: '11 Provinces answer HTTP 500, one more than /health allows',
-		respond: provincesAnswer(MANY_MISSING_PROVINCES, () => SERVER_ERROR),
+		description:
+			'11 Provinces answer HTTP 500, one more than /health allows, so the slot has 66 Points and sets no Data Time',
+		fetch: () => provincesAnswer(MANY_MISSING_PROVINCES, SERVER_ERROR),
 		pinned: pinnedNoData(MANY_MISSING_PROVINCES)
 	},
-	'chiang-mai-missing': {
+	'ten-missing': {
 		description:
-			'only Chiang Mai answers HTTP 500, for a later partial set that must not fall back to the earlier one',
-		respond: provincesAnswer(['50'], () => SERVER_ERROR),
+			'10 Provinces answer HTTP 500, so the slot has 67 Points, the fewest that set the Data Time',
+		fetch: () => provincesAnswer(MANY_MISSING_PROVINCES.slice(1), SERVER_ERROR),
+		pinned: pinnedNoData(MANY_MISSING_PROVINCES.slice(1))
+	},
+	'chiang-mai-fails': {
+		description:
+			'only Chiang Mai answers HTTP 500, for a later run after e2e that must leave it the values it had',
+		fetch: () => provincesAnswer(['50'], SERVER_ERROR),
 		pinned: {
-			levels: { '50': 'no-data', '96': 'warning' },
-			tooltip: (code) => {
-				if (code === '50') return pinnedNoData(['50']).tooltip!(code);
-				const { heatIndex, maxTemp } = expectedProvinces['65'];
-				return `นราธิวาส ดัชนีความร้อน ${heatIndex} °C ระดับ เตือนภัย อุณหภูมิสูงสุด ${maxTemp} °C`;
-			}
+			levels: { '50': 'normal', '96': 'warning' },
+			tooltip: (code) => (code === '50' ? expectedTooltip(code) : recordedTooltip(code))
+		}
+	},
+	evening: {
+		description:
+			'only the hours from 20:00 on 12-13, 10 °C cooler, for a run at 18:01 after e2e that must leave the highest values of today as they were',
+		fetch: () => () => ({
+			kind: 'sample',
+			tempOffsetC: -10,
+			hours: (time) => time >= '2026-12-13T20:00:00+07:00'
+		}),
+		pinned: {
+			levels: Object.fromEntries(
+				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
+			),
+			tooltip: expectedTooltip,
+			cards: (shown) => ({
+				stamp: 'ข้อมูลล่าสุด: 13 ธ.ค. 2569 18:00 น.',
+				...expectedTodayCards(),
+				forecastHeading: forecastHeading(shown),
+				forecast: ['พรุ่งนี้ 14 ธ.ค. 23.2 °C ปกติ', '15 ธ.ค. 22.4 °C ปกติ']
+			})
+		}
+	},
+	'short-days': {
+		description:
+			'every forecast ends at 07:00 on 12-15, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, so the second forecast card and Chonburi have no data (tests/e2e/scenario.ts)',
+		fetch: () => shortDaysRespond,
+		pinned: {
+			levels: expectedShortDays.levels,
+			tooltip: (code) => expectedShortDays.tooltips[code as '20' | '50'],
+			cards: (shown) => ({
+				stamp: DATA_TIME,
+				maxTemp: expectedShortDays.maxTemp,
+				heatIndex: expectedShortDays.heatIndex,
+				forecastHeading: forecastHeading(shown),
+				forecast: expectedShortDays.forecast
+			}),
+			dangerous: expectedShortDays.dangerous.toSpliced(1, 0, 'ไม่มีจังหวัดระดับอันตรายมาก')
+		}
+	},
+	'short-today': {
+		description:
+			'every Point lacks 18:00 today, so no Province has data today, without the banner, as no Point has expired',
+		fetch: () => () => ({
+			kind: 'sample',
+			hours: (time) => time !== '2026-12-13T18:00:00+07:00'
+		}),
+		pinned: {
+			...pinnedNoData(provinces.map((p) => p.prov_code)),
+			cards: (shown) => ({
+				stamp: DATA_TIME,
+				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				forecastHeading: forecastHeading(shown),
+				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', '15 ธ.ค. 37.3 °C เตือนภัย']
+			}),
+			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
 		}
 	},
 	trend: {
 		description:
-			'fetches at 06:01 on 2026-12-09, 12-10, 12-12 and 12-13 with history warmer or cooler by the day, so the trend of 12-13 has four points and none for 12-10; 10 Provinces lack the history of 12-11, which keeps its point (tests/e2e/scenario.ts)',
-		respond: trendRespond,
+			'fetches at 06:01 on 2026-12-08, 12-09, 12-11, 12-12 and 12-13, each before the last bringing its own day alone, warmer or cooler by the day, so the trend of 12-13 has four points and none for 12-10; 10 Provinces lack 12-11, which keeps its point (tests/e2e/scenario.ts)',
+		fetch: trendRespond,
 		fetchesAt: TREND_FETCHES_AT,
 		pinned: {
 			levels: {},
@@ -255,8 +306,8 @@ const scenarios: Record<string, Scenario> = {
 	},
 	'trend-few': {
 		description:
-			'the trend scenario with 11 Provinces lacking the history of 12-11, more than the 10 a trend day may lack, so 12-11 has no point either',
-		respond: trendRespondLacking(11),
+			'the trend scenario with 11 Provinces lacking 12-11, more than the 10 a trend day may lack, so 12-11 has no point either',
+		fetch: (day) => trendRespond(day, 11),
 		fetchesAt: TREND_FETCHES_AT,
 		pinned: {
 			levels: {},
@@ -265,23 +316,9 @@ const scenarios: Record<string, Scenario> = {
 			)
 		}
 	},
-	'history-short': {
-		description:
-			'every history answer has 13 of 24 hours, so the fetch writes no history and the trend has no point',
-		respond: (_, __, endpoint) =>
-			endpoint.name === 'history' ? { kind: 'short' } : { kind: 'sample' },
-		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
-	},
-	'history-quota': {
-		description:
-			'every history answer is HTTP 403 code 2007, so the attempt stops at the first history request, stays ok for its complete Forecast Set and retries no more',
-		respond: (_, __, endpoint) =>
-			endpoint.name === 'history' ? QUOTA_EXCEEDED : { kind: 'sample' },
-		pinned: { levels: {}, trend: expectedTrend.map((day) => `${day.date} -`) }
-	},
 	empty: {
 		description: 'no fetch at all, as on a first deploy',
-		respond: null,
+		fetch: null,
 		pinned: { levels: {}, dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล'] }
 	}
 };
@@ -300,8 +337,6 @@ type Run = {
 	fetches: number;
 	/** The server's FORECAST_DAYS. */
 	forecastDays: number;
-	/** The FORECAST_DAYS of the latest fetch, which sets how many days its set holds. */
-	fetchForecastDays: number;
 	/** The Compose project of a `--target compose` run; absent for a `node build` run. */
 	compose?: { project: string; image: string; jobImage: string };
 };
@@ -347,15 +382,15 @@ function instant(value: string | undefined, flag: string): Date | undefined {
 	return date;
 }
 
-/** The page's and the fetch's default when FORECAST_DAYS is unset. */
+/** The page's default when FORECAST_DAYS is unset. */
 const DEFAULT_FORECAST_DAYS = forecastDaysFromEnv({});
 
 function days(value: string | undefined, flag: string): number | undefined {
 	if (value === undefined) return undefined;
 	try {
 		return forecastDaysFromEnv({ FORECAST_DAYS: value });
-	} catch {
-		fail(`${flag} is not a whole number of days: ${value}`);
+	} catch (error) {
+		fail(`${flag}: ${(error as Error).message}`);
 	}
 }
 
@@ -387,11 +422,7 @@ type Target = {
 	serverLog(): string;
 	hasDatabase(): boolean;
 	sql(statement: string): Rows;
-	fetch(
-		respond: Respond,
-		at: Date | undefined,
-		forecastDays: number
-	): Promise<ProcessResult & { requests: number }>;
+	fetch(answers: Answers, at: Date | undefined): Promise<ProcessResult & { requests: number }>;
 	/** Runs the image job; `url` replaces the render page (node runs only). */
 	makeImage(url?: string): Promise<ProcessResult>;
 	stop(): Promise<void>;
@@ -423,7 +454,7 @@ function nodeTarget(run: Run): Target {
 			if (!existsSync(join(ROOT, 'build/index.js'))) fail('no build/ yet; drop --no-build');
 			cpSync(join(ROOT, 'build'), p.build, { recursive: true });
 			const log = openSync(join(p.evidence, 'server.log'), 'a');
-			// A clean environment: the server never needs, and must never see, the WeatherAPI key.
+			// A clean environment: the server never needs, and must never see, the TMD token.
 			const server = spawn(process.execPath, [p.build], {
 				cwd: ROOT,
 				detached: true,
@@ -456,13 +487,14 @@ function nodeTarget(run: Run): Target {
 				sqlite.close();
 			}
 		},
-		fetch: (respond, at, forecastDays) =>
-			runFetchEntry({
+		async fetch(answers, at = new Date()) {
+			const { results, requests } = await runFetchTmdEntry({
 				databasePath: p.db,
-				respond,
-				now: at,
-				env: { FORECAST_DAYS: String(forecastDays) }
-			}),
+				respond: answers(dateBkk(at)),
+				now: at
+			});
+			return { ...results[0], requests };
+		},
 		makeImage: (url) =>
 			collect(
 				spawn(process.execPath, ['src/jobs/dashboard-image.ts'], {
@@ -499,11 +531,11 @@ function composeTarget(run: Run): Target {
 	return {
 		describe: `web of Compose project ${project} is running`,
 		start({ build, now, forecastDays }) {
-			// Made-up values only: the fake key, and the variables compose.verify.yaml reads.
+			// Made-up values only: the token, and the variables compose.verify.yaml reads.
 			writeFileSync(
 				p.composeEnv,
 				[
-					`WEATHERAPI_KEY=${FAKE_WEATHERAPI_KEY}`,
+					`TMD_NWP_TOKEN=${FAKE_TMD_TOKEN}`,
 					`FORECAST_DAYS=${forecastDays}`,
 					'CLOUDFLARE_TUNNEL_TOKEN=',
 					`SITE_URL=${VERIFY_SITE_URL}`,
@@ -530,10 +562,10 @@ function composeTarget(run: Run): Target {
 			const out = composeOrFail(run, ['exec', '-T', 'web', 'sh', '-c', script, 'sh', statement]);
 			return out.trim() ? (JSON.parse(out) as Rows) : [];
 		},
-		async fetch(respond, at, forecastDays) {
-			const fake = await fakeForContainers(respond, at);
+		async fetch(answers, at = new Date()) {
+			const fake = await fakeTmdForContainers(answers(dateBkk(at)), at);
 			try {
-				const result = await collect(composeFetch(run, fake, at, forecastDays));
+				const result = await collect(composeFetch(run, fake, at));
 				return { ...result, requests: fake.requests.length };
 			} finally {
 				await fake.close();
@@ -558,8 +590,8 @@ function composeTarget(run: Run): Target {
 
 /**
  * Runs `docker compose` on a compose run's project. The environment is built from nothing, so a
- * WEATHERAPI_KEY in your shell or a .env in the repository root never reaches a container: Compose
- * reads only the run's compose.env, which holds the fake key.
+ * TMD_NWP_TOKEN in your shell or a .env in the repository root never reaches a container: Compose
+ * reads only the run's compose.env, which holds a made-up token.
  */
 function compose(run: Run, args: string[]): SpawnSyncReturns<string> {
 	return spawnSync('docker', ['compose', ...args], {
@@ -588,37 +620,25 @@ function composeOrFail(run: Run, args: string[]): string {
 }
 
 /**
- * The fake WeatherAPI on the Docker bridge's gateway, which host.docker.internal names in the
- * fetch container (compose.verify.yaml).
+ * The fake TMD on the Docker bridge's gateway, which host.docker.internal names in the fetch
+ * container (compose.verify.yaml).
  */
-async function fakeForContainers(respond: Respond, at: Date | undefined) {
+async function fakeTmdForContainers(respond: RespondTmd, at: Date): Promise<FakeTmd> {
 	const result = spawnSync(
 		'docker',
 		['network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}'],
 		{ encoding: 'utf8' }
 	);
-	const gateway = result.stdout.trim();
-	if (result.status !== 0 || !gateway) fail(`no Docker bridge gateway: ${result.stderr}`);
-	return startFakeWeatherApi({ respond, now: at ? () => at : undefined, host: gateway });
+	const host = result.stdout.trim();
+	if (result.status !== 0 || !host) fail(`no Docker bridge gateway: ${result.stderr}`);
+	return startFakeTmd({ respond, now: () => at, host });
 }
 
-/**
- * Starts `docker compose run --rm fetch`, as the systemd timer does, against `fake` in place of
- * the real WeatherAPI.
- */
-function composeFetch(
-	run: Run,
-	fake: FakeWeatherApi,
-	at: Date | undefined,
-	forecastDays: number
-): ChildProcess {
-	const env = {
-		WEATHERAPI_BASE_URL: `http://host.docker.internal:${new URL(fake.baseUrl).port}`,
-		FORECAST_DAYS: String(forecastDays),
-		...(at ? { FIXED_NOW: at.toISOString() } : {})
-	};
-	const flags = Object.entries(env).flatMap(([name, value]) => ['-e', `${name}=${value}`]);
-	return spawn('docker', ['compose', 'run', '--rm', '-T', ...flags, 'fetch'], {
+/** Starts the `fetch` service as the systemd timer does, against `fake`. */
+function composeFetch(run: Run, fake: FakeTmd, at: Date): ChildProcess {
+	const baseUrl = `http://host.docker.internal:${new URL(fake.baseUrl).port}`;
+	const env = ['-e', `TMD_BASE_URL=${baseUrl}`, '-e', `FIXED_NOW=${at.toISOString()}`];
+	return spawn('docker', ['compose', 'run', '--rm', '-T', ...env, 'fetch'], {
 		cwd: ROOT,
 		env: composeEnv(run)
 	});
@@ -658,19 +678,18 @@ async function waitReady(run: Run, timeoutMs = 60_000) {
 	fail(`server did not become ready; last log lines:\n${log.slice(-2000)}`);
 }
 
-async function runFetch(run: Run, scenario: string, at: Date | undefined, forecastDays: number) {
-	const { respond } = scenarios[scenario];
-	if (!respond) return null;
-	const result = await targetOf(run).fetch(respond, at, forecastDays);
+async function runFetch(run: Run, scenario: string, at: Date | undefined) {
+	const { fetch: answers } = scenarios[scenario];
+	if (!answers) return null;
+	const result = await targetOf(run).fetch(answers, at);
 	run.fetches += 1;
 	run.scenario = scenario;
-	run.fetchForecastDays = forecastDays;
 	writeRun(run);
 	const log = join(paths(run.dir).evidence, `fetch-${run.fetches}.log`);
 	writeFileSync(
 		log,
-		`scenario ${scenario}, at ${at?.toISOString() ?? 'real clock'}, FORECAST_DAYS ${forecastDays}, exit ${result.status}, ` +
-			`${result.requests} requests to the fake WeatherAPI\n${result.stdout}${result.stderr}`
+		`scenario ${scenario}, at ${at?.toISOString() ?? 'real clock'}, exit ${result.status}, ` +
+			`${result.requests} requests to the fake TMD\n${result.stdout}${result.stderr}`
 	);
 	const lines = result.stdout.trim().split('\n');
 	return { exit: result.status, requests: result.requests, log, lastLines: lines.slice(-2) };
@@ -687,7 +706,6 @@ async function launch(args: string[]) {
 			'live-clock': { type: 'boolean' },
 			'fetch-at': { type: 'string' },
 			'forecast-days': { type: 'string' },
-			'fetch-forecast-days': { type: 'string' },
 			port: { type: 'string' },
 			'no-build': { type: 'boolean' }
 		}
@@ -701,8 +719,6 @@ async function launch(args: string[]) {
 	const now = values['live-clock'] ? null : (instant(values.now, '--now') ?? FETCHED_NOW);
 	const fetchAt = instant(values['fetch-at'], '--fetch-at') ?? (now ? FETCH_AT : undefined);
 	const forecastDays = days(values['forecast-days'], '--forecast-days') ?? DEFAULT_FORECAST_DAYS;
-	const fetchForecastDays =
-		days(values['fetch-forecast-days'], '--fetch-forecast-days') ?? forecastDays;
 
 	const p = paths(dir);
 	mkdirSync(p.evidence, { recursive: true });
@@ -717,8 +733,7 @@ async function launch(args: string[]) {
 		scenario,
 		revision: revision(),
 		fetches: 0,
-		forecastDays,
-		fetchForecastDays
+		forecastDays
 	};
 	if (values.target === 'compose') {
 		const name = id.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
@@ -736,7 +751,7 @@ async function launch(args: string[]) {
 		fetchAt
 	];
 	const fetched = [];
-	for (const at of instants) fetched.push(await runFetch(run, scenario, at, fetchForecastDays));
+	for (const at of instants) fetched.push(await runFetch(run, scenario, at));
 	console.log(JSON.stringify({ ...run, fetched, evidence: p.evidence }, null, '\t'));
 	for (const result of fetched) {
 		if (result && (result.exit !== 0) !== Boolean(scenarios[scenario].expectFailure)) {
@@ -752,30 +767,27 @@ async function fetchAgain(args: string[]) {
 			run: { type: 'string' },
 			scenario: { type: 'string' },
 			at: { type: 'string' },
-			'forecast-days': { type: 'string' },
 			'unfinished-since': { type: 'string' }
 		}
 	});
 	const run = readRun(values.run);
 	const scenario = scenarioOf(values.scenario, run.scenario);
-	if (!scenarios[scenario].respond) fail(`scenario ${scenario} has no fetch`);
+	if (!scenarios[scenario].fetch) fail(`scenario ${scenario} has no fetch`);
 	const at = instant(values.at, '--at') ?? (run.now ? FETCH_AT : undefined);
-	const forecastDays = days(values['forecast-days'], '--forecast-days') ?? run.fetchForecastDays;
 	const unfinishedSince = instant(values['unfinished-since'], '--unfinished-since');
 	if (unfinishedSince) recordUnfinishedAttempt(run, at ?? new Date(), unfinishedSince);
-	console.log(JSON.stringify(await runFetch(run, scenario, at, forecastDays), null, '\t'));
+	console.log(JSON.stringify(await runFetch(run, scenario, at), null, '\t'));
 }
 
 /**
- * Records the next attempt of the slot the fetch at `at` belongs to as started at `since` with no
- * status, as a fetch job killed mid-attempt leaves it.
+ * Records the next attempt of the hourly slot the TMD fetch at `at` belongs to as started at `since`
+ * with no status, as a fetch job killed mid-attempt leaves it.
  */
 function recordUnfinishedAttempt(run: Run, at: Date, since: Date) {
-	const slot = scheduledSlotAt(at).getTime() / 1000;
-	const started = Math.floor(since.getTime() / 1000);
+	const slot = hourlySlotAt(at).getTime();
 	targetOf(run).sql(
-		`INSERT INTO fetch_run (scheduled_slot, attempt, started_at) ` +
-			`SELECT ${slot}, count(*) + 1, ${started} FROM fetch_run WHERE scheduled_slot = ${slot}`
+		`INSERT INTO hourly_fetch_run (scheduled_slot, attempt, started_at) ` +
+			`SELECT ${slot}, count(*) + 1, ${since.getTime()} FROM hourly_fetch_run WHERE scheduled_slot = ${slot}`
 	);
 }
 
@@ -808,14 +820,17 @@ async function doctor(args: string[]) {
 	);
 	console.log(`info clock ${run.now ?? 'real'}; scenario ${run.scenario}; ${run.fetches} fetches`);
 	if (target.hasDatabase()) {
-		const rows = target.sql(
-			'SELECT id, attempt, status, forecast_points, fetched_points, history_points, scheduled_slot, started_at, error FROM fetch_run ORDER BY id'
-		);
-		const history = target.sql(
-			'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM history_hour GROUP BY date_bkk ORDER BY date_bkk'
-		);
-		console.log(`info fetch_run ${JSON.stringify(rows)}`);
-		console.log(`info history_hour by day ${JSON.stringify(history)}`);
+		const queries = {
+			hourly_fetch_run:
+				'SELECT id, attempt, status, slot_points, fetched_points, scheduled_slot, started_at, error FROM hourly_fetch_run ORDER BY id',
+			'point_fetch by slot':
+				'SELECT scheduled_slot, count(*) AS points, min(fetched_at) AS first, max(fetched_at) AS last FROM point_fetch GROUP BY scheduled_slot ORDER BY scheduled_slot',
+			'point_hour by day':
+				'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM point_hour GROUP BY date_bkk ORDER BY date_bkk'
+		};
+		for (const [name, query] of Object.entries(queries)) {
+			console.log(`info ${name} ${JSON.stringify(target.sql(query))}`);
+		}
 	}
 	if (!healthy) process.exit(1);
 }
@@ -1128,10 +1143,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 				),
 			badges: await page.locator('.badge').allInnerTexts()
 		};
-		const expected = scenarios[run.scenario].pinned?.cards?.(
-			run.forecastDays,
-			run.fetchForecastDays
-		);
+		const expected = scenarios[run.scenario].pinned?.cards?.(run.forecastDays);
 		const mismatches = expected
 			? (Object.keys(expected) as (keyof PinnedCards)[])
 					.filter((key) => JSON.stringify(shown[key]) !== JSON.stringify(expected[key]))
@@ -1149,7 +1161,6 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		return {
 			ok: mismatches.length === 0,
 			forecastDays: run.forecastDays,
-			fetchForecastDays: run.fetchForecastDays,
 			pinned: Boolean(expected),
 			shown,
 			mismatches
@@ -1351,9 +1362,12 @@ console.log(rows);`;
  * The backup and restore of a compose run, through ops/backup.sh and ops/restore.sh in the order
  * docs/runbook.md gives. A writer in the web container inserts rows into a verify_write table for
  * 6 s, and the backup runs 1.5 s into it. The copy must pass integrity_check and hold some of the
- * rows but not all. Then restore must refuse while web runs, while a fetch runs (one whose fake
- * WeatherAPI never answers, as a timer job mid-attempt) and while the data volume holds a
- * database, and restore into an emptied volume, after which web serves the restored Fetch Runs.
+ * rows but not all. Then restore must refuse while web runs, while a fetch runs (one whose fake TMD
+ * never answers, as a timer job mid-attempt) and while the data volume holds a database, and
+ * restore into an emptied volume, after which web serves the restored Fetch Runs. Before that, the
+ * emptied volume gets a database as the version before the switch to TMD made it: backup must copy
+ * it, and restore must refuse that copy and leave the volume empty. `restore.sh --check` must accept
+ * the good copy while web runs and refuse the one from before the switch.
  */
 async function backup(args: string[]) {
 	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
@@ -1374,7 +1388,7 @@ async function backup(args: string[]) {
 		return { exit: result.status, output: (result.stdout + result.stderr).trim() };
 	};
 	const count = (statement: string) => Number(firstCell(target.sql(statement)));
-	const fetchRuns = count('SELECT count(*) FROM fetch_run');
+	const fetchRuns = count('SELECT count(*) FROM hourly_fetch_run');
 
 	const writer = collect(
 		spawn(
@@ -1405,19 +1419,21 @@ async function backup(args: string[]) {
 	const copy = {
 		integrity: inCopy('PRAGMA integrity_check'),
 		journalMode: inCopy('PRAGMA journal_mode'),
-		fetchRuns: Number(inCopy('SELECT count(*) FROM fetch_run')),
+		fetchRuns: Number(inCopy('SELECT count(*) FROM hourly_fetch_run')),
 		rowsWritten: Number(inCopy('SELECT count(*) FROM verify_write'))
 	};
 
+	// A minute into the hour after the latest slot, which has no attempt yet, so the fetch starts one.
+	const latestSlot = count('SELECT max(scheduled_slot) FROM hourly_fetch_run');
+	const hangAt = new Date(latestSlot + 61 * 60_000);
+
+	const checked = script('restore.sh', '--check', name);
 	const whileRunning = script('restore.sh', name);
 	composeOrFail(run, ['stop', 'web']);
 	composeOrFail(run, ['rm', '-f', 'web']);
 
-	// 18:01 on the day of the run's clock: the 18:00 slot has no attempt yet, so the fetch starts
-	// one and then waits on the fake for good.
-	const hangAt = new Date('2026-12-13T11:01:00Z');
-	const hang = await fakeForContainers(() => ({ kind: 'hang' }), hangAt);
-	const hanging = collect(composeFetch(run, hang, hangAt, run.fetchForecastDays));
+	const hang = await fakeTmdForContainers(() => ({ kind: 'hang' }), hangAt);
+	const hanging = collect(composeFetch(run, hang, hangAt));
 	// `ps -a`, as ops/restore.sh: `ps fetch` misses the one-off container once web is stopped.
 	const fetchIds = () =>
 		compose(run, ['ps', '-a', '--format', '{{.Service}} {{.ID}} {{.State}}'])
@@ -1438,12 +1454,26 @@ async function backup(args: string[]) {
 	const volume = `${run.compose.project}_data`;
 	const removed = spawnSync('docker', ['volume', 'rm', volume], { encoding: 'utf8' });
 	if (removed.status !== 0) fail(`docker volume rm ${volume} failed: ${removed.stderr}`);
+	// The migrations of the version before the switch, from the image itself.
+	const inBackup = (shell: string) =>
+		composeOrFail(run, ['run', '--rm', '--no-deps', '-T', 'backup', 'sh', '-euc', shell]);
+	inBackup(
+		'cat drizzle/0000_init.sql drizzle/0001_fetch_run_fetched_points.sql | sqlite3 "$DATABASE_PATH"'
+	);
+	const madeBeforeSwitch = script('backup.sh');
+	const beforeSwitch = /^backup: (\S+)$/m.exec(madeBeforeSwitch.output)?.[1];
+	if (!beforeSwitch) fail(`ops/backup.sh named no file:\n${madeBeforeSwitch.output}`);
+	inBackup('rm "$DATABASE_PATH"');
+	const checkedBeforeSwitch = script('restore.sh', '--check', beforeSwitch);
+	const fromBeforeSwitch = script('restore.sh', beforeSwitch);
+	const leftEmpty = inBackup('ls -A /data') === '';
+
 	const restored = script('restore.sh', name);
 	composeOrFail(run, ['up', '-d', '--wait', 'web']);
 	const health = await fetch(`${run.url}/health`);
 	const after = {
 		health: { status: health.status, body: await health.json() },
-		fetchRuns: count('SELECT count(*) FROM fetch_run'),
+		fetchRuns: count('SELECT count(*) FROM hourly_fetch_run'),
 		rowsWritten: count('SELECT count(*) FROM verify_write'),
 		journalMode: String(firstCell(target.sql('PRAGMA journal_mode')))
 	};
@@ -1456,12 +1486,25 @@ async function backup(args: string[]) {
 		'the copy holds every Fetch Run': copy.fetchRuns === fetchRuns,
 		'the copy holds some written rows but not all':
 			copy.rowsWritten > 0 && copy.rowsWritten < rowsWritten,
+		'restore --check accepts the copy while web runs':
+			checked.exit === 0 && checked.output.includes(`check ok: ${name}`),
 		'restore refuses while web runs, with exit 3': whileRunning.exit === 3,
 		'a fetch was running and asking the fake': fetchRunning,
 		'restore refuses while a fetch runs, with exit 3':
 			whileFetching.exit === 3 && whileFetching.output.includes('a fetch is running'),
 		'restore refuses over a database, with exit 3': overData.exit === 3,
+		'backup.sh copies a database from before the switch':
+			madeBeforeSwitch.exit === 0 && madeBeforeSwitch.output.includes('from before the switch'),
+		'restore --check refuses that copy, with exit 3':
+			checkedBeforeSwitch.exit === 3 &&
+			checkedBeforeSwitch.output.includes('from before the switch'),
+		'restore refuses that copy, with exit 3':
+			fromBeforeSwitch.exit === 3 && fromBeforeSwitch.output.includes('from before the switch'),
+		'the refused restore leaves the volume empty': leftEmpty,
 		'restore into an empty volume exits 0': restored.exit === 0,
+		'restore counts every Fetch Run': restored.output.includes(
+			`restored: ${fetchRuns} fetch runs, `
+		),
 		'web serves the restored Fetch Runs': after.fetchRuns === fetchRuns,
 		'web reads the copy as it was': after.rowsWritten === copy.rowsWritten,
 		'web turns WAL back on': after.journalMode === 'wal'
@@ -1472,10 +1515,18 @@ async function backup(args: string[]) {
 		run: run.id,
 		ok,
 		checks,
-		backup: { name, output: made.output },
+		backup: { name, output: made.output, beforeSwitch: madeBeforeSwitch.output },
 		rowsWritten,
 		copy,
-		restore: { whileRunning, whileFetching, overData, restored },
+		restore: {
+			checked,
+			whileRunning,
+			whileFetching,
+			overData,
+			checkedBeforeSwitch,
+			fromBeforeSwitch,
+			restored
+		},
 		after,
 		out
 	};

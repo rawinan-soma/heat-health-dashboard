@@ -17,9 +17,9 @@ import {
  * and installs only @playwright/test, so the job may import from src/lib anything that needs no
  * other npm package.
  *
- * The image holds forecast values, so the 24-hour rule of WeatherAPI's terms applies to it (#48,
- * story 20). Every run first removes an image whose Forecast Set has expired, even a run that then
- * fails; a page with no Forecast Set on show removes the image; a render that fails exits 1 and
+ * The image holds forecast values, so the 24-hour rule of the Current Forecast applies to it (#48,
+ * story 20). Every run first removes an image on which a value has expired, even a run that then
+ * fails; a page that shows no forecast value removes the image; a render that fails exits 1 and
  * leaves an image that has not expired, which no longer shows the latest Fetch Run and so is not
  * ready. Two runs must not overlap: each removes files the other is writing.
  */
@@ -34,7 +34,8 @@ if (image) {
 	console.log(`dashboard-image: ${image.meta.fileName} of Fetch Run ${image.meta.fetchRunId}`);
 } else {
 	await prune([]);
-	console.log('dashboard-image: the page shows no Forecast Set, so no image');
+	// CI's image job looks for these words.
+	console.log('dashboard-image: the page shows no forecast, so no image');
 }
 
 function hasUnexpiredImage(): boolean {
@@ -46,7 +47,7 @@ function hasUnexpiredImage(): boolean {
 	}
 }
 
-/** The render page's picture and what it shows, or null when it shows no Forecast Set. */
+/** The render page's picture and what it shows, or null when it shows no forecast value. */
 async function render(): Promise<{ jpg: Buffer; meta: DashboardImageMeta } | null> {
 	const browser = await chromium.launch();
 	try {

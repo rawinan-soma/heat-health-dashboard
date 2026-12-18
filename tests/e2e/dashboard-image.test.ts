@@ -9,19 +9,19 @@ import {
 	EXPIRED_IMAGE_DIR,
 	EXPIRED_URL,
 	FETCHED_URL,
+	GAP_URL,
 	IMAGE_DIR,
 	IMAGE_FILE_NAME as FILE_NAME,
 	SITE_URL,
 	STALE_IMAGE_DIR,
-	STALE_URL,
-	THREE_DAYS_URL
+	STALE_URL
 } from './database.ts';
 import { copyImage, runDashboardImage } from './image-job.ts';
 import { layoutBoxes, layoutProblems } from './page-layout.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
-const LABEL = 'บันทึกเป็นภาพ (ข้อมูล 06:00 น.)';
+const LABEL = 'บันทึกเป็นภาพ (รอบ 06:00 น.)';
 const NOT_READY = 'ภาพยังไม่พร้อม';
 const PHONE = { width: 360, height: 800 };
 const TAP_HINT = 'แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด';
@@ -65,7 +65,7 @@ test('leaves only the image and its metadata in the folder, no file a crashed jo
 	expect((await readdir(IMAGE_DIR)).sort()).toEqual([FILE_NAME, META_FILE].sort());
 });
 
-test('renders the image page in the wide-screen layout with its data time and address, even on a phone', async ({
+test('renders the image page in the wide-screen layout with its Data Time, address and source, even on a phone', async ({
 	page
 }) => {
 	await page.setViewportSize(PHONE);
@@ -73,6 +73,7 @@ test('renders the image page in the wide-screen layout with its data time and ad
 	expect(layoutProblems(await layoutBoxes(page), 1280)).toEqual([]);
 	await expect(page.getByText('ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.')).toBeVisible();
 	await expect(page.getByText(SITE_URL)).toBeVisible();
+	await expect(page.getByText('ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา')).toBeVisible();
 	await expect(page.getByRole('link', { name: /บันทึกเป็นภาพ/ })).toHaveCount(0);
 	await expect(page.getByRole('tooltip')).toHaveCount(0);
 	await expect(page.getByText(TAP_HINT), 'nothing can be tapped in an image').toHaveCount(0);
@@ -137,7 +138,7 @@ test.describe('after a newer Fetch Run than the image', () => {
 });
 
 for (const [name, url, dir] of [
-	['once the Forecast Set has expired', EXPIRED_URL, EXPIRED_IMAGE_DIR],
+	['once every Point has expired', EXPIRED_URL, EXPIRED_IMAGE_DIR],
 	['on an empty database', E2E_URL, E2E_IMAGE_DIR]
 ]) {
 	test.describe(name, () => {
@@ -153,7 +154,7 @@ for (const [name, url, dir] of [
 }
 
 test.describe('on a server with no image folder set', () => {
-	test.use({ baseURL: THREE_DAYS_URL });
+	test.use({ baseURL: GAP_URL });
 
 	test('shows no button at all, and the download answers 404', async ({ page }) => {
 		await page.goto('/');
@@ -184,16 +185,21 @@ test.describe('a job whose render page cannot open', () => {
 		}
 	});
 
-	test('still removes an old image whose Forecast Set has expired', async () => {
+	test('keeps an old image at the instant the first Point on it expires, and removes it 1 ms later', async () => {
 		const dir = test.info().outputPath('image');
 		await copyImage(IMAGE_DIR, dir);
-		const expiresAt = readImageMeta(dir)!.forecastExpiresAt;
-		const job = await runDashboardImage({
-			DASHBOARD_IMAGE_URL: brokenUrl,
-			DASHBOARD_IMAGE_DIR: dir,
-			FIXED_NOW: new Date(expiresAt.getTime() + 1000).toISOString()
-		});
-		expect(job.status, job.stderr).toBe(1);
-		expect(await readdir(dir)).toEqual([]);
+		const expiresAt = readImageMeta(dir)!.forecastExpiresAt.getTime();
+		for (const [now, left] of [
+			[expiresAt, [FILE_NAME, META_FILE].sort()],
+			[expiresAt + 1, []]
+		] as const) {
+			const job = await runDashboardImage({
+				DASHBOARD_IMAGE_URL: brokenUrl,
+				DASHBOARD_IMAGE_DIR: dir,
+				FIXED_NOW: new Date(now).toISOString()
+			});
+			expect(job.status, job.stderr).toBe(1);
+			expect((await readdir(dir)).sort()).toEqual(left);
+		}
 	});
 });

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { desc, gte, inArray, isNotNull } from 'drizzle-orm';
 import {
 	heatIndexC,
 	riskLevel,
@@ -9,19 +9,21 @@ import {
 	type RiskLevel,
 	type RoundedHeatIndex
 } from '../heat-index.ts';
-import { provinces } from '../reference/index.ts';
-import { addDays, dateBkk } from './bangkok-time.ts';
+import { points, provinces } from '../reference/index.ts';
+import { addDays, dateBkk, hourBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
-import { fetchRun, forecastHour, historyHour } from './db/schema.ts';
-import { latestForecastSet, type ForecastSet } from './forecast-set.ts';
+import { hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';
 import { MAX_MISSING_PROVINCES } from './health.ts';
 
-/** Today's values of a Province. A Province with no forecast hour today has no reading. */
+/**
+ * Today's values of a Province. A Province whose Point lacks any of MIDDAY_HOURS today has no
+ * reading.
+ */
 export type ProvinceReading = {
 	provinceHeatIndex: RoundedHeatIndex;
 	/** null below 27.0 °C: the Province is normal. */
 	riskLevel: RiskLevel | null;
-	/** The highest temperature today at the Point that gives the Province Heat Index. */
+	/** The highest temperature today at the Province's Point, rounded to one decimal place. */
 	maxTempC: number;
 };
 
@@ -45,34 +47,43 @@ export type NationalReading = {
 	nationalHeatIndex: RoundedHeatIndex;
 	/** null below 27.0 °C. */
 	riskLevel: RiskLevel | null;
-	/** The mean of the Provinces' highest temperatures, each from its Province Heat Index Point. */
+	/** The mean of the Provinces' highest temperatures. */
 	maxTempC: number;
 };
 
 /**
- * A day's national values, or null when no Province has a reading that day in the data the day
- * comes from: the Forecast Set on show for today and the forecast, history for the trend.
+ * A day's national values, or null when no Province has a reading that day. Today and the Outlook
+ * take them from the Current Forecast of unexpired Points, the trend from History.
  */
 export type NationalDay = { date: string; reading: NationalReading | null };
 
 /** The trend shows this many days before today. */
 export const TREND_DAYS = 5;
 
+/** A Point's Current Forecast may be shown up to and including this long after its last fetch. */
+const POINT_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** A Scheduled Slot sets the Data Time when it fetched at least this many of the 77 Points. */
+const MIN_DATA_TIME_POINTS = 67;
+
 export type Dashboard = {
 	/** The Asia/Bangkok day the page shows, YYYY-MM-DD. */
 	today: string;
 	/**
-	 * When the Forecast Set on show was fetched (its oldest fetch), or null
-	 * when there is none to show.
+	 * The latest Scheduled Slot that fetched at least MIN_DATA_TIME_POINTS, or null before any did.
+	 * It says when data was last fetched, so it stays after every Point has expired.
 	 */
-	fetchedAt: Date | null;
-	/** The Forecast Set on show, or null when there is none to show. */
-	forecastSet: ForecastSet | null;
+	dataTime: Date | null;
+	/**
+	 * When the first Point whose value today or in the Outlook is on the page expires, or null when
+	 * none has a value. A Dashboard Image may be offered until then.
+	 */
+	firstExpiry: Date | null;
 	/**
 	 * The latest Fetch Run with a status, read with the rest of the page, or null before any run
 	 * finished. A Dashboard Image is ready only while it shows this run.
 	 */
-	latestFinishedRunId: number | null;
+	latestRun: { id: number; scheduledSlot: Date } | null;
 	provinces: ProvinceToday[];
 	/**
 	 * Today's Provinces at each listed Risk Level, hottest first, Provinces with the same Province
@@ -80,165 +91,163 @@ export type Dashboard = {
 	 */
 	dangerousProvinces: Record<DangerousRiskLevel, DangerousProvince[]>;
 	national: NationalDay;
-	/** The configured number of days after today, in order, from the same Forecast Set. */
+	/** The configured number of days after today, in order. */
 	forecast: NationalDay[];
 	/**
-	 * The TREND_DAYS days before today, oldest first, from recorded history only: never from a
-	 * forecast, so a day without history, or with more than MAX_MISSING_PROVINCES Provinces
-	 * lacking it, has no reading. Shown whether or not a set is on show.
+	 * The TREND_DAYS days before today, oldest first, from History whatever the age of its Points. A
+	 * day on which more than MAX_MISSING_PROVINCES Provinces lack a reading has none itself.
 	 */
 	trend: NationalDay[];
 	/** How many Provinces have no reading today. */
 	missingProvinces: number;
 	/**
-	 * The page warns that fetching failed only when no forecast that has not expired is left, so
-	 * every Province is no data. A partial set shows its missing Provinces as no data, without it.
+	 * The page warns that fetching failed only when every Point has expired. Unexpired Points whose days
+	 * lack hours show no data, without it.
 	 */
 	fetchFailedBanner: boolean;
 };
 
-/**
- * A computed Dashboard and what it was computed from: how many Fetch Runs had finished, the last
- * history row, the day, and when the oldest hours of its Forecast Set expire (null with no set).
- */
-export type DashboardCache = {
-	finishedRuns: number;
-	lastHistoryRow: number | null;
+/** What a Dashboard was computed from, and the last instant at which it still holds. */
+type DashboardCache = {
+	latestRunId: number | null;
 	today: string;
 	forecastDays: number;
-	expiresAt: Date | null;
+	/** When the next unexpired Point expires, with or without a value; null when there is none. */
+	holdsUntil: Date | null;
 	dashboard: Dashboard;
 };
 
 /**
- * A cached Dashboard still holds while no Fetch Run has finished and no history was added since,
- * the day is the same, and none of its forecast hours has expired. Every write to forecast hours
- * happens in the transaction that finishes a Fetch Run, and runs are never deleted, so the count of
- * finished runs changes whenever the forecast does, even when two runs overlap and finish out of
- * order. The history backfill finishes no run, so history has its own key: rows are only ever
- * appended, so the last rowid changes with every write. The trend's days move only with the day.
+ * A cached Dashboard holds while no Fetch Run has finished, the day is the same and no Point has
+ * expired since. Every value is written in the transaction that finishes a Fetch Run, and runs
+ * finish in the order of their ids: an attempt stores nothing once another may start.
  */
-export function cacheHolds(
+function cacheHolds(
 	cached: DashboardCache | undefined,
-	probe: Omit<DashboardCache, 'expiresAt' | 'dashboard'> & { now: Date }
+	probe: Pick<DashboardCache, 'latestRunId' | 'today' | 'forecastDays'>,
+	now: Date
 ): cached is DashboardCache {
 	return (
 		cached !== undefined &&
-		cached.finishedRuns === probe.finishedRuns &&
-		cached.lastHistoryRow === probe.lastHistoryRow &&
+		cached.latestRunId === probe.latestRunId &&
 		cached.today === probe.today &&
 		cached.forecastDays === probe.forecastDays &&
-		(cached.expiresAt === null || probe.now.getTime() <= cached.expiresAt.getTime())
+		(cached.holdsUntil === null || now <= cached.holdsUntil)
 	);
 }
 
 const cache = new WeakMap<Db, DashboardCache>();
 
 /**
- * The page's view model, from the latest Forecast Set, with `forecastDays` days after today.
- * Computed again only when cacheHolds fails.
+ * The page's view model, with `forecastDays` days after today. Computed again only when cacheHolds
+ * fails.
  */
-export function loadDashboard(db: Db, now: () => Date, forecastDays: number): Dashboard {
-	// One read transaction, so every statement sees the same committed state: the fetch job may
-	// commit between two statements, and its one transaction writes forecast and history together.
-	// The count that keys the cache is read in it too, so the key always matches the data it keys.
+export function loadDashboard(db: Db, clock: () => Date, forecastDays: number): Dashboard {
+	// One read transaction, so every statement sees the same committed state, the cache's key too:
+	// the fetch job may commit between two statements.
 	return db.transaction((tx) => {
-		const probe = {
-			finishedRuns: finishedRunCount(tx),
-			lastHistoryRow: lastHistoryRow(tx),
-			today: dateBkk(now()),
-			forecastDays,
-			now: now()
-		};
+		const now = clock();
+		const latestRun = latestFinishedRun(tx);
+		const probe = { latestRunId: latestRun?.id ?? null, today: dateBkk(now), forecastDays };
 		const cached = cache.get(db);
-		if (cacheHolds(cached, probe)) return cached.dashboard;
+		if (cacheHolds(cached, probe, now)) return cached.dashboard;
 
-		const forecastSet = latestForecastSet(tx, now);
-		const dashboard = computeDashboard(tx, probe.today, forecastDays, forecastSet);
-		cache.set(db, {
-			finishedRuns: probe.finishedRuns,
-			lastHistoryRow: probe.lastHistoryRow,
+		const expiries = unexpiredPoints(tx, now);
+		const dashboard: Dashboard = {
 			today: probe.today,
-			forecastDays,
-			expiresAt: forecastSet?.expiresAt ?? null,
-			dashboard
-		});
+			dataTime: latestDataTime(tx),
+			latestRun,
+			...forecastAndTrend(tx, probe.today, forecastDays, expiries),
+			fetchFailedBanner: expiries.size === 0
+		};
+		cache.set(db, { ...probe, holdsUntil: earliest(expiries.values()), dashboard });
 		return dashboard;
 	});
 }
 
-function finishedRunCount(db: Reader): number {
-	const [{ finished }] = db
-		.select({ finished: count() })
-		.from(fetchRun)
-		.where(isNotNull(fetchRun.status))
+function latestFinishedRun(db: Reader): Dashboard['latestRun'] {
+	const [run] = db
+		.select({ id: hourlyFetchRun.id, scheduledSlot: hourlyFetchRun.scheduledSlot })
+		.from(hourlyFetchRun)
+		.where(isNotNull(hourlyFetchRun.status))
+		.orderBy(desc(hourlyFetchRun.id))
+		.limit(1)
 		.all();
-	return finished;
+	return run ?? null;
 }
 
-function lastHistoryRow(db: Reader): number | null {
-	const [{ last }] = db
-		.select({ last: sql<number | null>`max(rowid)` })
-		.from(historyHour)
+function latestDataTime(db: Reader): Date | null {
+	const [run] = db
+		.select({ scheduledSlot: hourlyFetchRun.scheduledSlot })
+		.from(hourlyFetchRun)
+		.where(gte(hourlyFetchRun.slotPoints, MIN_DATA_TIME_POINTS))
+		.orderBy(desc(hourlyFetchRun.scheduledSlot))
+		.limit(1)
 		.all();
-	return last;
+	return run?.scheduledSlot ?? null;
+}
+
+/** When each unexpired Point expires, by Point. An expired Point is not in it. */
+type Expiries = ReadonlyMap<string, Date>;
+
+function unexpiredPoints(db: Reader, now: Date): Expiries {
+	const fetches = db
+		.select()
+		.from(pointFetch)
+		.where(
+			inArray(
+				pointFetch.pointId,
+				points.map((point) => point.dist_code)
+			)
+		)
+		.all();
+	return new Map(
+		fetches
+			.map((fetch) => [fetch.pointId, new Date(fetch.fetchedAt.getTime() + POINT_TTL_MS)] as const)
+			.filter(([, expiry]) => now <= expiry)
+	);
+}
+
+function earliest(instants: Iterable<Date>): Date | null {
+	const times = Array.from(instants, (instant) => instant.getTime());
+	return times.length ? new Date(Math.min(...times)) : null;
 }
 
 /**
- * The Fetch Run that recorded its status last. An older attempt may finish after a newer one, and
- * its writes are then the latest data, so this goes by finish time, not by id.
+ * A Point's day has a value only when it holds every one of these hours, 10:00 to 18:00
+ * Asia/Bangkok: the hottest hours are among them, so a day that lacks one could read too low.
  */
-function latestFinishedRunId(db: Reader): number | null {
-	const [row] = db
-		.select({ id: fetchRun.id })
-		.from(fetchRun)
-		.where(isNotNull(fetchRun.status))
-		.orderBy(desc(fetchRun.finishedAt), desc(fetchRun.id))
-		.limit(1)
-		.all();
-	return row?.id ?? null;
-}
+const MIDDAY_HOURS: ReadonlySet<number> = new Set([10, 11, 12, 13, 14, 15, 16, 17, 18]);
 
 type PointDay = { dailyMaxHeatIndex: number; maxTempC: number };
 
-function computeDashboard(
-	db: Reader,
-	today: string,
-	forecastDays: number,
-	forecastSet: ForecastSet | null
-): Dashboard {
-	const dates = Array.from({ length: 1 + forecastDays }, (_, offset) => addDays(today, offset));
-	const pointDays = forecastSet
-		? forecastDailyMax(db, forecastSet, dates)
-		: new Map<string, Map<string, PointDay>>();
+function forecastAndTrend(db: Reader, today: string, forecastDays: number, expiries: Expiries) {
 	const trendDates = Array.from({ length: TREND_DAYS }, (_, i) => addDays(today, i - TREND_DAYS));
-	const historyDays = historyDailyMax(db, trendDates);
-	const [todayHottest, ...forecastHottest] = dates.map((date) =>
-		hottestPerProvince(pointDays.get(date) ?? new Map<string, PointDay>())
-	);
+	const shownDates = Array.from({ length: 1 + forecastDays }, (_, i) => addDays(today, i));
+	const pointDays = dailyMaxByPoint(db, [...trendDates, ...shownDates]);
+	const historyOn = (date: string) =>
+		provinces.map(({ point }) => pointDays.get(date)?.get(point.dist_code) ?? null);
+	const forecastOn = (date: string) =>
+		historyOn(date).map((day, i) => (expiries.has(provinces[i].point.dist_code) ? day : null));
+
+	const [todayDays, ...laterDays] = shownDates.map(forecastOn);
 	const provincesToday = provinces.map((province, index): ProvinceToday => ({
 		provCode: province.prov_code,
 		name: province.prov_th,
-		reading: todayHottest[index] && provinceReading(todayHottest[index])
+		reading: todayDays[index] && provinceReading(todayDays[index])
 	}));
+	const withValue = provinces.filter((_, i) => [todayDays, ...laterDays].some((days) => days[i]));
 	return {
-		today,
-		fetchedAt: forecastSet?.fetchedAt ?? null,
-		forecastSet,
-		latestFinishedRunId: latestFinishedRunId(db),
+		firstExpiry: earliest(withValue.map(({ point }) => expiries.get(point.dist_code)!)),
 		provinces: provincesToday,
 		dangerousProvinces: dangerousProvinces(provincesToday),
-		national: { date: today, reading: nationalReading(todayHottest) },
-		forecast: forecastHottest.map((hottest, index) => ({
-			date: dates[index + 1],
-			reading: nationalReading(hottest)
+		national: { date: today, reading: nationalReading(todayDays) },
+		forecast: laterDays.map((days, index) => ({
+			date: shownDates[index + 1],
+			reading: nationalReading(days)
 		})),
-		trend: trendDates.map((date) => ({
-			date,
-			reading: trendReading(hottestPerProvince(historyDays.get(date) ?? new Map()))
-		})),
-		missingProvinces: provincesToday.filter((province) => province.reading === null).length,
-		fetchFailedBanner: forecastSet === null
+		trend: trendDates.map((date) => ({ date, reading: trendReading(historyOn(date)) })),
+		missingProvinces: todayDays.filter((day) => day === null).length
 	};
 }
 
@@ -259,44 +268,28 @@ function dangerousProvinces(
 	>;
 }
 
-/**
- * Each Province's Point with the highest Daily Max Heat Index (one of 50 for Bangkok), in the order
- * of `provinces`, or null when none of its Points has an hour that day. The temperature shown with
- * a Province comes from that same Point, so Bangkok never pairs one khet's Heat Index with another
- * khet's temperature.
- */
-function hottestPerProvince(pointDays: Map<string, PointDay>): (PointDay | null)[] {
-	return provinces.map((province) => {
-		const days = province.points
-			.map((point) => pointDays.get(point.dist_code))
-			.filter((day): day is PointDay => day !== undefined);
-		if (days.length === 0) return null;
-		return days.reduce((a, b) => (b.dailyMaxHeatIndex > a.dailyMaxHeatIndex ? b : a));
-	});
-}
-
-function provinceReading(hottest: PointDay): ProvinceReading {
-	const provinceHeatIndex = roundHeatIndex(hottest.dailyMaxHeatIndex);
+function provinceReading(day: PointDay): ProvinceReading {
+	const provinceHeatIndex = roundHeatIndex(day.dailyMaxHeatIndex);
 	return {
 		provinceHeatIndex,
 		riskLevel: riskLevel(provinceHeatIndex),
-		maxTempC: hottest.maxTempC
+		maxTempC: roundTenth(day.maxTempC)
 	};
 }
 
 /**
- * A trend day's reading: the national values over the Provinces with history that day, or null
- * when more than MAX_MISSING_PROVINCES lack it, so a day fetched for only part of the country
+ * A trend day's reading: the national values over the Provinces with a reading that day, or
+ * null when more than MAX_MISSING_PROVINCES lack one, so a day fetched for only part of the country
  * leaves a gap instead of a mean that cannot be compared with the other days.
  */
-function trendReading(hottest: (PointDay | null)[]): NationalReading | null {
-	const missing = hottest.filter((day) => day === null).length;
-	return missing > MAX_MISSING_PROVINCES ? null : nationalReading(hottest);
+function trendReading(days: (PointDay | null)[]): NationalReading | null {
+	const missing = days.filter((day) => day === null).length;
+	return missing > MAX_MISSING_PROVINCES ? null : nationalReading(days);
 }
 
 /** The National Heat Index averages the unrounded Province Heat Indexes, then rounds. */
-function nationalReading(hottest: (PointDay | null)[]): NationalReading | null {
-	const read = hottest.filter((day): day is PointDay => day !== null);
+function nationalReading(days: (PointDay | null)[]): NationalReading | null {
+	const read = days.filter((day): day is PointDay => day !== null);
 	if (read.length === 0) return null;
 	const mean = (value: (day: PointDay) => number) =>
 		read.reduce((sum, day) => sum + value(day), 0) / read.length;
@@ -310,59 +303,31 @@ function nationalReading(hottest: (PointDay | null)[]): NationalReading | null {
 
 type Reader = Pick<Db, 'select'>;
 
-/** Each Point's Daily Max Heat Index and highest temperature, per day of `dates`, in the set. */
-function forecastDailyMax(
-	db: Reader,
-	forecastSet: ForecastSet,
-	dates: string[]
-): Map<string, Map<string, PointDay>> {
-	return dailyMaxByPoint(
-		db
-			.select(hourColumns(forecastHour))
-			.from(forecastHour)
-			.where(
-				and(
-					eq(forecastHour.scheduledSlot, forecastSet.scheduledSlot),
-					inArray(forecastHour.dateBkk, dates)
-				)
-			)
-			.all()
+/**
+ * Each day's Points that hold all of MIDDAY_HOURS, with the highest values over every hour held.
+ * point_hour keeps every past hour, so this reads `dates` alone, through its index on date_bkk.
+ */
+function dailyMaxByPoint(db: Reader, dates: string[]): Map<string, Map<string, PointDay>> {
+	const hours = db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all();
+	// Every Point shares the same few instants, and reading the wall clock for each row is slow.
+	const hourAt = new Map(
+		Array.from(new Set(hours.map((row) => row.timeEpoch)), (epoch) => [
+			epoch,
+			hourBkk(new Date(epoch * 1000))
+		])
 	);
-}
-
-/** The same per day of `dates`, from recorded history. */
-function historyDailyMax(db: Reader, dates: string[]): Map<string, Map<string, PointDay>> {
-	return dailyMaxByPoint(
-		db
-			.select(hourColumns(historyHour))
-			.from(historyHour)
-			.where(inArray(historyHour.dateBkk, dates))
-			.all()
-	);
-}
-
-function hourColumns(table: typeof forecastHour | typeof historyHour) {
-	return {
-		pointId: table.pointId,
-		dateBkk: table.dateBkk,
-		tempC: table.tempC,
-		humidity: table.humidity
-	};
-}
-
-type HourRow = { pointId: string; dateBkk: string; tempC: number; humidity: number };
-
-function dailyMaxByPoint(hours: HourRow[]): Map<string, Map<string, PointDay>> {
 	const byDate = new Map<string, Map<string, PointDay>>();
-	for (const hour of hours) {
-		let byPoint = byDate.get(hour.dateBkk);
-		if (!byPoint) byDate.set(hour.dateBkk, (byPoint = new Map()));
-		const heatIndex = heatIndexC(hour.tempC, hour.humidity);
-		const seen = byPoint.get(hour.pointId);
-		byPoint.set(hour.pointId, {
-			dailyMaxHeatIndex: Math.max(seen?.dailyMaxHeatIndex ?? -Infinity, heatIndex),
-			maxTempC: Math.max(seen?.maxTempC ?? -Infinity, hour.tempC)
-		});
+	for (const [date, dayRows] of Map.groupBy(hours, (row) => row.dateBkk)) {
+		const byPoint = new Map<string, PointDay>();
+		for (const [pointId, rows] of Map.groupBy(dayRows, (row) => row.pointId)) {
+			const held = new Set(rows.map((row) => hourAt.get(row.timeEpoch)));
+			if (!MIDDAY_HOURS.isSubsetOf(held)) continue;
+			byPoint.set(pointId, {
+				dailyMaxHeatIndex: Math.max(...rows.map((row) => heatIndexC(row.tempC, row.humidity))),
+				maxTempC: Math.max(...rows.map((row) => row.tempC))
+			});
+		}
+		byDate.set(date, byPoint);
 	}
 	return byDate;
 }

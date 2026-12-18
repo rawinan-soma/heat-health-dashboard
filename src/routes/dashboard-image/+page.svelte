@@ -12,16 +12,16 @@
 
 <DashboardPage {data} image>
 	{#snippet headerEnd()}
-		<!-- The job reads which Fetch Run and Forecast Set this page shows from these attributes. -->
+		<!-- The job reads which Fetch Run this page shows, and how long it may, from these attributes. -->
 		<div
 			class="imprint"
 			data-dashboard-image
-			data-fetch-run-id={data.latestFinishedRunId}
-			data-scheduled-slot={data.forecastSet?.scheduledSlot.toISOString()}
-			data-forecast-expires-at={data.forecastSet?.expiresAt.toISOString()}
+			data-fetch-run-id={data.latestRun?.id}
+			data-scheduled-slot={data.latestRun?.scheduledSlot.toISOString()}
+			data-forecast-expires-at={data.firstExpiry?.toISOString()}
 		>
-			{#if data.forecastSet}
-				<p>ข้อมูล ณ {thaiDateTime(data.forecastSet.scheduledSlot)}</p>
+			{#if data.dataTime}
+				<p>ข้อมูล ณ {thaiDateTime(data.dataTime)}</p>
 			{/if}
 			<p>{data.siteUrl}</p>
 		</div>

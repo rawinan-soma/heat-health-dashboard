@@ -11,7 +11,7 @@ All weather data therefore comes from the hourly endpoint of the TMD Weather For
 
 A TMD forecast starts part-way through a day. Shown alone, a forecast that starts at 19:00 would drop the afternoon and lower today's Daily Max Heat Index. We therefore keep one value per Point and hour. A fetch replaces the hours it brings, and every other hour keeps its last value. That is the **Current Forecast**. The same rows become **History** when their day has passed, and nothing deletes them. Three rules go with it:
 
-- A day has a value only with every hour from 10:00 to 18:00, so a part of a day never shows as a value that is too low (#63).
+- A day has a value only with every hour from 10:00 to 18:00, so a part of a day never shows as a value that is too low (#63). For the next two days, ADR 0007 replaces this rule with the Partial Day.
 - A Point's forecast expires 24 hours after its last successful fetch, each Point by itself. A failed Point keeps its values until then, in place of a gap on the map (#64, #65).
 - The page shows the **Data Time**, the latest Scheduled Slot that fetched at least 67 of the 77 Points. `/health` answers 503 when it is more than 3 hours old (#65, #66).
 

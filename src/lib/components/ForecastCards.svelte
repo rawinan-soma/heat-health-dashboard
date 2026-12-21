@@ -24,6 +24,11 @@
 					{day.reading ? celsius(day.reading.nationalHeatIndex) : '—'}
 				</span>
 				<LevelBadge reading={day.reading} />
+				{#if day.reading?.coveredUntil !== undefined}
+					<span class="covered">
+						ข้อมูลถึง {String(day.reading.coveredUntil).padStart(2, '0')}:00 น.
+					</span>
+				{/if}
 			</li>
 		{/each}
 	</ol>
@@ -50,6 +55,10 @@
 	}
 	.name {
 		font-weight: 600;
+	}
+	.covered {
+		color: var(--color-muted);
+		font-size: 0.875rem;
 	}
 	.value {
 		font-size: 1.5rem;

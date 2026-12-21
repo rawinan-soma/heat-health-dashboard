@@ -321,7 +321,8 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 - **Some Points fail** → they keep the values and the age they had, and the next attempt of the slot asks for them again (FR-02).
 - **Every Point fails** → nothing is stored, and the attempt is recorded with its error (FR-06). The page keeps showing the values it has until each Point's forecast expires (FR-12).
 - **HTTP 401: TMD refuses the token** → the attempt and the job stop at once, with no retry and a non-zero exit code (C6).
-- **An answer does not have the expected shape, has an hour outside the requested days, or has a temperature or humidity that is not a number** → the whole answer is refused and that Point counts as failed (#61).
+- **An answer does not have the expected shape, has an hour without a valid time, or has an hour outside the requested days** → the whole answer is refused and that Point counts as failed (#61).
+- **An hour of an answer has no temperature or humidity that is a number, such as the `"data":[]` TMD sends for the last hours of its range** → that hour is left out, as an hour TMD does not have, and the other hours are kept (#81).
 - **TMD has no hour at all for a Point** → that Point counts as failed (#64).
 
 **Alternate conditions:**
@@ -521,7 +522,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **`temp_c` or `humidity` is missing for an hour** → The Point has no value for that hour. A TMD answer with a value that is not a number is refused whole, so its Points keep their last values (FR-01, FR-05). FR-08 says what a missing hour does to the day (OQ-26).
+- **`temp_c` or `humidity` is missing for an hour** → The Point has no value for that hour. A TMD hour with a value that is not a number is left out, so the Point keeps the value it had for that hour, if any (FR-01, FR-05, #81). FR-08 says what a missing hour does to the day (OQ-26).
 
 **Alternate conditions:**
 

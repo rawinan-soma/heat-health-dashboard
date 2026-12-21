@@ -157,6 +157,45 @@ describe('hourly', () => {
 		});
 	});
 
+	it('leaves out the hours TMD sends with "data":[], as at the end of its range on 2026-12-21', async () => {
+		const range = { min: '2026-12-16T14:00:00+07:00', max: '2026-12-18T13:00:00+07:00' };
+		const empty = (time: string) => time >= '2026-12-18T12';
+		const { api } = await tmd({ range, answer: { kind: 'sample', empty } });
+		const answer = await api.hourly(at, { date: '2026-12-18', days: 1 });
+		expect(answer.kind === 'hours' && answer.hours.map((hour) => hour.timeEpoch)).toEqual(
+			Array.from({ length: 12 }, (_, i) => Date.parse(`2026-12-17T17:00:00Z`) / 1000 + i * 3600)
+		);
+	});
+
+	it('succeeds with no hours when every hour TMD sends is empty', async () => {
+		const { api } = await tmd({ answer: { kind: 'sample', empty: () => true } });
+		expect(await api.hourly(at, { date: '2026-12-17', days: 1 })).toEqual({
+			kind: 'hours',
+			hours: []
+		});
+	});
+
+	it.each<[string, unknown]>([
+		['an empty object', {}],
+		['null', null],
+		['a value that is not a number', { tc: '-', rh: 47 }],
+		['a missing value', { tc: 33.1 }],
+		['an infinite value', { tc: 'Infinity', rh: 47 }]
+	])('leaves out an hour whose data is %s and keeps the others', async (_, data) => {
+		const { api } = await tmd({
+			answer: {
+				kind: 'body',
+				body: JSON.stringify(
+					forecasts({ time: '2026-12-17T12:00:00+07:00', data }, hour13)
+				).replace('"Infinity"', '1e999')
+			}
+		});
+		expect(await api.hourly(at, { date: '2026-12-17', days: 1 })).toEqual({
+			kind: 'hours',
+			hours: [{ timeEpoch: Date.parse(hour13.time) / 1000, tempC: 33.1, humidity: 47 }]
+		});
+	});
+
 	it.each([
 		['before the first day', { date: '2026-12-15', days: 1 }, at],
 		['after the last day', { date: '2026-12-20', days: 1 }, at],
@@ -172,19 +211,26 @@ describe('hourly', () => {
 		['null', { kind: 'body', body: null }],
 		['no place', { kind: 'body', body: { WeatherForecasts: [] } }],
 		['no list of hours', { kind: 'body', body: { WeatherForecasts: [{ location: at }] } }],
-		['a value that is not a number', { kind: 'non-numeric' }],
-		['a missing value', { kind: 'body', body: oneHour({ tc: 33.1 }) }],
+		[
+			'hours that are not a list',
+			{ kind: 'body', body: { WeatherForecasts: [{ forecasts: {} }] } }
+		],
+		['an hour without a time', { kind: 'body', body: forecasts({ data: hour13.data }) }],
+		[
+			'an empty hour without a time',
+			{ kind: 'body', body: forecasts({ time: '', data: [] }, hour13) }
+		],
+		[
+			'an hour whose time does not name its offset',
+			{ kind: 'body', body: forecasts({ ...hour13, time: '2026-12-17T13:00:00' }) }
+		],
 		[
 			'an hour of a day before the requested one',
-			{ kind: 'body', body: oneHour({ tc: 33.1, rh: 47 }, '2026-12-16T23:00:00+07:00') }
+			{ kind: 'body', body: forecasts({ ...hour13, time: '2026-12-16T23:00:00+07:00' }) }
 		],
 		[
 			'an hour of a day after the requested one',
-			{ kind: 'body', body: oneHour({ tc: 33.1, rh: 47 }, '2026-12-18T00:00:00+07:00') }
-		],
-		[
-			'an infinite value',
-			{ kind: 'body', body: JSON.stringify(oneHour({ tc: 33.1, rh: 47 })).replace('33.1', '1e999') }
+			{ kind: 'body', body: forecasts({ ...hour13, time: '2026-12-18T00:00:00+07:00' }) }
 		]
 	])('fails on a 200 with %s', async (_, answer) => {
 		const { api } = await tmd({ answer });
@@ -196,10 +242,10 @@ describe('hourly', () => {
 	});
 });
 
-function oneHour(data: Record<string, number>, time = '2026-12-17T13:00:00+07:00') {
-	return {
-		WeatherForecasts: [{ location: at, forecasts: [{ time, data }] }]
-	};
+const hour13 = { time: '2026-12-17T13:00:00+07:00', data: { tc: 33.1, rh: 47 } };
+
+function forecasts(...hours: Record<string, unknown>[]) {
+	return { WeatherForecasts: [{ location: at, forecasts: hours }] };
 }
 
 describe.each(['availableRange', 'hourly'] as const)('%s when TMD refuses or fails', (endpoint) => {

@@ -139,7 +139,7 @@ export function createTmdApi(options: {
 			const answer = await get('/forecast/location/hourly/at', params, deadline);
 			if (answer.kind !== 'body') return answer;
 			const hours = parseHours(answer.body);
-			if (!hours) return malformed('no list of hours with numeric tc and rh');
+			if (!hours) return malformed('no list of hours with valid times');
 			const asked = [date, addDays(date, days - 1)];
 			if (!hours.every((hour) => asked.includes(dateBkk(new Date(hour.timeEpoch * 1000))))) {
 				return malformed('an hour outside the requested days');
@@ -205,7 +205,8 @@ function parseRange(body: unknown): AvailableRange | null {
 
 /**
  * `{"WeatherForecasts":[{"location":{…},"forecasts":[{"time":"…","data":{"tc":33.14,"rh":47.32}}]}]}`
- * One bad hour rejects the whole answer: a gap must never look like an hour TMD does not have.
+ * An hour without a numeric tc and rh, such as the `"data":[]` TMD sends for the last hours of its
+ * range, is left out as an hour TMD does not have.
  */
 function parseHours(body: unknown): TmdHour[] | null {
 	const places = field(body, 'WeatherForecasts');
@@ -215,10 +216,11 @@ function parseHours(body: unknown): TmdHour[] | null {
 	const hours: TmdHour[] = [];
 	for (const forecast of forecasts) {
 		const time = parseTime(field(forecast, 'time'));
+		if (time === null) return null;
 		const data = field(forecast, 'data');
 		const tempC = field(data, 'tc');
 		const humidity = field(data, 'rh');
-		if (time === null || !isNumber(tempC) || !isNumber(humidity)) return null;
+		if (!isNumber(tempC) || !isNumber(humidity)) continue;
 		hours.push({ timeEpoch: time / 1000, tempC, humidity });
 	}
 	return hours;

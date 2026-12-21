@@ -174,15 +174,22 @@ export const expectedTrend: {
 ];
 
 /**
- * Answers whose days lack hours, for the rule that a day needs all of 10:00 to 18:00. Every
- * forecast ends at 07:00 on the second forecast day. Chonburi and Chiang Mai are hot enough for
- * อันตราย; today Chonburi lacks only 18:00, and Chiang Mai only the hours before 10:00.
+ * Answers whose days lack hours, for the rule that today needs all of 10:00 to 18:00 and that a
+ * forecast day stopping before 18:00 is a Partial Day. Every forecast ends at 07:00 on the second
+ * forecast day. Chonburi and Chiang Mai are hot enough for อันตราย; today Chonburi lacks only 18:00,
+ * and Chiang Mai only the hours before 10:00. Tomorrow Chonburi lacks 13:00 and 14:00, so it has no
+ * reading that day.
  */
 export const shortDaysRespond: RespondTmd = byProvince((provCode) => {
 	const covered = (time: string) => time <= '2026-12-15T07:00:00+07:00';
 	const hot = { kind: 'sample', tempOffsetC: -0.1, humidity: 70 } as const;
 	if (provCode === '20') {
-		return { ...hot, hours: (time) => covered(time) && time !== '2026-12-13T18:00:00+07:00' };
+		const lacking = [
+			'2026-12-13T18:00:00+07:00',
+			'2026-12-14T13:00:00+07:00',
+			'2026-12-14T14:00:00+07:00'
+		];
+		return { ...hot, hours: (time) => covered(time) && !lacking.includes(time) };
 	}
 	if (provCode === '50') {
 		return { ...hot, hours: (time) => covered(time) && time >= '2026-12-13T10:00:00+07:00' };
@@ -191,8 +198,8 @@ export const shortDaysRespond: RespondTmd = byProvince((provCode) => {
 });
 
 /**
- * What the page shows for those answers at FETCHED_NOW, worked out as expectedNational: today over
- * the 76 Provinces without Chonburi, tomorrow over all 77.
+ * What the page shows for those answers at FETCHED_NOW, worked out as expectedNational: today and
+ * tomorrow over the 76 Provinces without Chonburi, the day after over all 77 from 00:00 to 07:00.
  */
 export const expectedShortDays = {
 	tooltips: {
@@ -203,5 +210,6 @@ export const expectedShortDays = {
 	dangerous: ['อันตรายมาก 0 จังหวัด', 'อันตราย 1 จังหวัด', 'เชียงใหม่ 46.8 °C'],
 	maxTemp: 'อุณหภูมิสูงสุด 34.1 °C (เฉลี่ยทั้งประเทศ)',
 	heatIndex: 'ดัชนีความร้อนสูงสุด 38.3 °C (เฉลี่ยทั้งประเทศ) เตือนภัย',
-	forecast: ['พรุ่งนี้ 14 ธ.ค. 37.4 °C เตือนภัย', '15 ธ.ค. — ไม่มีข้อมูล']
+	forecast: ['พรุ่งนี้ 14 ธ.ค. 37.3 °C เตือนภัย', '15 ธ.ค. 35.5 °C เตือนภัย ข้อมูลถึง 07:00 น.'],
+	outlook: ['38.3', '37.3', '35.5']
 };

@@ -56,7 +56,7 @@ The hourly values of each Point (FR-04). A fetch replaces each hour it brings an
 | temp_c | REAL | No | | | General | Air temperature in °C, TMD's `tc`. Input to the Heat Index (FR-07) |
 | humidity | REAL | No | | | General | Relative humidity in %, TMD's `rh`. Input to the Heat Index (FR-07) |
 
-- **Check constraints:** none. Before anything is written, the TMD client refuses an answer with a wrong shape, an hour outside the requested days or a temperature or humidity that is not a number (#61). Neither the client nor the database checks that a number is in a plausible range.
+- **Check constraints:** none. Before anything is written, the TMD client refuses an answer with a wrong shape, an hour without a valid time or an hour outside the requested days (#61), and leaves out an hour whose temperature or humidity is not a number (#81). Neither the client nor the database checks that a number is in a plausible range.
 - **Missing values:** an hour TMD did not send has no row. Both values are NOT NULL, so an hour with only one of them cannot be stored.
 - **Not stored:** any heat index from a provider (ADR 0001), and the value that a newer fetch replaced.
 

@@ -35,7 +35,7 @@ The National Heat Index of each of the five days before today, from History only
 _Avoid_: History chart, past forecast
 
 **Outlook** (การคาดการณ์):
-The National Heat Index of today and the next two days, from the Current Forecast. Today has a value only when the Current Forecast covers it from 10:00 to 18:00. Each of the next two days also has a value when it is a Partial Day, shown with its Covered Until.
+The National Heat Index of today and the next two days, from the Current Forecast. Today has a value only when the Current Forecast covers it from 10:00 to 18:00. Each of the next two days also has a value when it is a Partial Day. Its forecast card shows its Covered Until, and the chart does not.
 _Avoid_: Forecast trend, prediction, ค่าพยากรณ์
 
 **Partial Day** (วันที่ข้อมูลยังไม่ครบ):

@@ -15,7 +15,7 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #19, #20, #21, #48, #60, #62, #63, #65 and #66 for what the page and /health show, written
+ * The rules of #19, #20, #21, #48, #60, #62, #63, #65, #66 and #82 for what the page and /health show, written
  * from the tickets and not from dashboard.ts: they read the rows straight from SQLite and share no
  * code with the read model except the Heat Index formula, the reference data and the types. The
  * rounding and the Risk Level bands are written again here from GLOSSARY.md.
@@ -89,7 +89,7 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 	const todayPerProvince = dayPerProvince(unexpiredOn(today), today);
 	const outlook = Array.from({ length: FORECAST_DAYS }, (_, i) => {
 		const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + (i + 1) * DAY);
-		return { date, days: dayPerProvince(unexpiredOn(date), date) };
+		return { date, days: dayPerProvince(unexpiredOn(date), date, true) };
 	});
 	const provincesToday = provinces.map((province, i) => {
 		const day = todayPerProvince[i];
@@ -177,39 +177,56 @@ function listed(today: Dashboard['provinces'], at: DangerousRiskLevel) {
 const midnightOf = (date: string) => Date.parse(`${date}T00:00:00+07:00`);
 
 /**
- * #63: a Point's day counts only when it holds each whole hour from 10:00 to 18:00, both ends
- * included. Its highest values are then over every hour it holds, the ones outside included.
+ * #63: a Point's day counts when it holds each whole hour from 10:00 to 18:00, both ends included.
+ * #82 (ADR 0007): on the next two days, a day whose hours end before 18:00 also counts, as a
+ * Partial Day covered until its last hour, while it holds every hour from its first to its last.
+ * Its highest values are over every hour it holds, the ones outside 10:00 to 18:00 included.
  */
-function dayOfPoint(rows: HourRow[], date: string) {
+function dayOfPoint(rows: HourRow[], date: string, partialAllowed: boolean): PointDay | null {
+	if (rows.length === 0) return null;
 	const held = rows.map((r) => (r.time_epoch * 1000 - midnightOf(date)) / HOUR);
-	for (let hour = 10; hour <= 18; hour++) if (!held.includes(hour)) return null;
-	return {
+	const values = {
 		hi: Math.max(...rows.map((r) => heatIndexC(r.temp_c, r.humidity))),
 		temp: Math.max(...rows.map((r) => r.temp_c))
 	};
+	const holdsFromTo = (from: number, to: number) => {
+		for (let hour = from; hour <= to; hour++) if (!held.includes(hour)) return false;
+		return true;
+	};
+	if (holdsFromTo(10, 18)) return { ...values, coveredUntil: null };
+	const last = Math.max(...held);
+	if (!partialAllowed || last >= 18 || !holdsFromTo(Math.min(...held), last)) return null;
+	return { ...values, coveredUntil: last };
 }
+
+type PointDay = { hi: number; temp: number; coveredUntil: number | null };
 
 /**
  * For each Province, the day at its one Point (#62) in the rows of `date`, or null when that day does not count,
  * whatever other khet's rows exist.
  */
-function dayPerProvince(rows: HourRow[], date: string) {
+function dayPerProvince(rows: HourRow[], date: string, partialAllowed = false) {
 	const byPoint = Map.groupBy(rows, (r) => r.point_id);
-	return provinces.map(({ point }) => dayOfPoint(byPoint.get(point.dist_code) ?? [], date));
+	return provinces.map(({ point }) =>
+		dayOfPoint(byPoint.get(point.dist_code) ?? [], date, partialAllowed)
+	);
 }
 
 /**
  * The national values of #19: the means over the Provinces with a reading, a missing Province
- * left out, each taken over unrounded values and rounded half up to 0.1 after.
+ * left out, each taken over unrounded values and rounded half up to 0.1 after. #82: with a Partial
+ * Day among them, covered until the earliest of their last hours.
  */
-function national(days: ({ hi: number; temp: number } | null)[]) {
+function national(days: (PointDay | null)[]) {
 	const read = days.filter((d) => d !== null);
 	if (read.length === 0) return null;
 	const nationalHeatIndex = rounded(read.reduce((s, h) => s + h.hi, 0) / read.length);
+	const partial = read.filter((d) => d.coveredUntil !== null).map((d) => d.coveredUntil!);
 	return {
 		nationalHeatIndex,
 		riskLevel: level(nationalHeatIndex),
-		maxTempC: round1(read.reduce((s, h) => s + h.temp, 0) / read.length)
+		maxTempC: round1(read.reduce((s, h) => s + h.temp, 0) / read.length),
+		...(partial.length > 0 ? { coveredUntil: Math.min(...partial) } : {})
 	};
 }
 

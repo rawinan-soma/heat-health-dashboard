@@ -21,7 +21,7 @@ The apparent temperature in °C computed from air temperature and relative humid
 _Avoid_: Feels-like, apparent temp, the provider's heat index
 
 **Daily Max Heat Index**:
-The highest hourly Heat Index at a Point over one calendar day (Asia/Bangkok). A day has a value only when every hour from 10:00 to 18:00 is present; otherwise it has no reading.
+The highest hourly Heat Index at a Point over one calendar day (Asia/Bangkok). A day has a value only when every hour from 10:00 to 18:00 is present, or when it is a Partial Day; otherwise it has no reading.
 
 **Province Heat Index**:
 A Province's Daily Max Heat Index: the value at its Point. It describes that Point, so another part of the Province, or another Bangkok khet, may be hotter.
@@ -35,8 +35,16 @@ The National Heat Index of each of the five days before today, from History only
 _Avoid_: History chart, past forecast
 
 **Outlook** (การคาดการณ์):
-The National Heat Index of today and the next two days, from the Current Forecast. A day the Current Forecast does not cover from 10:00 to 18:00 has no value.
+The National Heat Index of today and the next two days, from the Current Forecast. Today has a value only when the Current Forecast covers it from 10:00 to 18:00. Each of the next two days also has a value when it is a Partial Day. Its forecast card shows its Covered Until, and the chart does not.
 _Avoid_: Forecast trend, prediction, ค่าพยากรณ์
+
+**Partial Day** (วันที่ข้อมูลยังไม่ครบ):
+One of the next two days at a Point, when the Current Forecast for it stops before 18:00 with no hour missing before its last one. Its Daily Max Heat Index is the highest Heat Index of the hours it has, so the day's true maximum can only be the same or higher. It stops being a Partial Day once a fetch covers it to 18:00. A day with an hour missing in between has no reading, as before.
+_Avoid_: Provisional value, ค่าเบื้องต้น, preliminary forecast
+
+**Covered Until** (ข้อมูลถึง):
+The last hour of a Partial Day that the Current Forecast holds. For the Outlook of a day, the earliest Covered Until among the Provinces in its National Heat Index.
+_Avoid_: Forecast horizon, cut-off
 
 ### Risk
 

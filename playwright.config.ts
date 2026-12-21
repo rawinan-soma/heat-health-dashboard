@@ -185,7 +185,8 @@ export default defineConfig({
 				HOST: '127.0.0.1',
 				PORT: String(SHORT_DAYS_PORT),
 				DATABASE_PATH: SHORT_DAYS_DATABASE_PATH,
-				FIXED_NOW: FETCHED_NOW.toISOString()
+				FIXED_NOW: FETCHED_NOW.toISOString(),
+				SITE_URL
 			},
 			timeout: 60_000,
 			stdout: 'ignore',

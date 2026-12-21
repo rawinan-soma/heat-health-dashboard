@@ -293,18 +293,50 @@ const mutants = [
 	{
 		name: 'a day counts while it lacks one hour of 10:00 to 18:00',
 		file: dashboard,
-		find: 'if (!MIDDAY_HOURS.isSubsetOf(held)) continue;',
-		replace: 'if (MIDDAY_HOURS.difference(held).size > 1) continue;',
+		find: 'if (MIDDAY_HOURS.isSubsetOf(held)) return { coveredUntil: null };',
+		replace: 'if (MIDDAY_HOURS.difference(held).size <= 1) return { coveredUntil: null };',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"reading": null/
 	},
 	{
 		name: 'a day counts with any nine hours',
 		file: dashboard,
-		find: 'if (!MIDDAY_HOURS.isSubsetOf(held)) continue;',
-		replace: 'if (held.size < MIDDAY_HOURS.size) continue;',
+		find: 'if (MIDDAY_HOURS.isSubsetOf(held)) return { coveredUntil: null };',
+		replace: 'if (held.size >= MIDDAY_HOURS.size) return { coveredUntil: null };',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"reading": null/
+	},
+	{
+		name: 'today and the trend count a Partial Day',
+		file: dashboard,
+		find: 'dayCoverage(held, partialDates.has(date))',
+		replace: 'dayCoverage(held, true)',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'a Partial Day may lack an hour before its last',
+		file: dashboard,
+		find: ' && gapless',
+		replace: '',
+		check: dashboardTest,
+		expect: /FAIL .*an hour missing before its last/
+	},
+	{
+		name: 'a forecast day that lacks a midday hour but runs to 18:00 is a Partial Day',
+		file: dashboard,
+		find: 'last < LAST_MIDDAY_HOUR && ',
+		replace: '',
+		check: data,
+		expect: /AssertionError: .*now/
+	},
+	{
+		name: 'the national Covered Until is the latest of its Provinces',
+		file: dashboard,
+		find: 'coveredUntil: Math.min(...coveredUntils)',
+		replace: 'coveredUntil: Math.max(...coveredUntils)',
+		check: dashboardTest,
+		expect: /FAIL .*earliest Covered Until/
 	},
 	{
 		name: 'a day needs an hour outside 10:00 to 18:00 too',

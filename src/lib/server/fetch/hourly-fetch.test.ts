@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { points } from '../../reference/index.ts';
 import { hourlySlotAt } from '../bangkok-time.ts';
 import { steppedClock, type Clock } from '../clock.ts';
+import { loadDashboard } from '../dashboard.ts';
 import { openDb, type Db } from '../db/client.ts';
 import { hourlyFetchRun, pointFetch, pointHour } from '../db/schema.ts';
 import {
@@ -285,6 +286,30 @@ describe('a Point that fails', () => {
 		});
 		expect(requests).toHaveLength(155);
 		expect(runs()).toEqual([expect.objectContaining({ status: 'ok' })]);
+	});
+
+	it('succeeds when the last hours of the range come with "data":[], as on 2026-12-21', async () => {
+		const range = { min: '2026-12-16T14:00:00+07:00', max: '2026-12-19T13:00:00+07:00' };
+		const empty = (time: string) => time >= '2026-12-19T12';
+		const { failed } = await fetchAt(bkk('04:00:00', 1), {
+			range,
+			respond: () => ({ kind: 'sample', empty })
+		});
+		expect(failed).toBe(false);
+		expect(runs()).toEqual([
+			expect.objectContaining({ status: 'ok', fetchedPoints: 77, error: null })
+		]);
+		const perDay = Map.groupBy(temps().keys(), (hour) => hour.slice(0, 10));
+		expect([...perDay].map(([day, hours]) => [day, hours.length])).toEqual([
+			['2026-12-17', 24],
+			['2026-12-18', 24],
+			['2026-12-19', 12]
+		]);
+		const { forecast } = loadDashboard(db, () => bkk('04:00:00', 1), 2);
+		expect(forecast).toEqual([
+			{ date: '2026-12-18', reading: expect.objectContaining({ riskLevel: expect.any(String) }) },
+			{ date: '2026-12-19', reading: expect.objectContaining({ coveredUntil: 11 }) }
+		]);
 	});
 });
 

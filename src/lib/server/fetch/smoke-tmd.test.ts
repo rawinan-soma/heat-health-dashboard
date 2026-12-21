@@ -47,6 +47,16 @@ describe('TMD smoke test entry', () => {
 		expect(stdout).toContain('24 hours from 2026-12-16: 13 hours');
 	});
 
+	it('passes when the last hours of the range come with "data":[], counting the hours with values', async () => {
+		const range = { min: '2026-12-15T14:00:00+07:00', max: '2026-12-18T13:00:00+07:00' };
+		const empty = (time: string) => time >= '2026-12-18T12';
+		const { status, stdout } = await smoke({ range, respond: () => ({ kind: 'sample', empty }) });
+		expect(status).toBe(0);
+		expect(stdout).toContain('48 hours from 2026-12-16: 48 hours');
+		expect(stdout).toContain('24 hours from 2026-12-18: 12 hours');
+		expect(stdout).toContain('smoke: ok');
+	});
+
 	it('stops before any request without a token', async () => {
 		const { status, stderr, requests } = await smoke({ token: '' });
 		expect(status).toBe(1);

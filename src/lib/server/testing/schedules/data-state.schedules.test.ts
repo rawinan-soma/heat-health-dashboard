@@ -95,10 +95,11 @@ const variants: Variant[] = [
 		fetchedAt: (slot) => (i) => slot + 7 * SECOND + (i % 2 ? 30 * MINUTE : 0),
 		hours: (i, day) => [[18, 19, 20], usualHours(i, day), [6, 7]][day]
 	},
+	// 13:00 missing between two held hours, so no day counts, not even as a Partial Day (#82).
 	{
 		name: 'all 77 Points without one day that counts',
 		fetchedAt: (slot) => () => slot + 7 * SECOND,
-		hours: () => [12]
+		hours: () => [12, 14]
 	}
 ];
 
@@ -177,6 +178,8 @@ function checkAt(
 const situations: Record<string, (shown: Dashboard, state: State, now: number) => boolean> = {
 	'today has a value and a later day has none': ({ national, forecast }) =>
 		national.reading !== null && forecast.some((day) => day.reading === null),
+	'a later day is a Partial Day': ({ forecast }) =>
+		forecast.some((day) => day.reading?.coveredUntil !== undefined),
 	'some Points have expired and others show a value': ({ firstExpiry }, state, now) =>
 		firstExpiry !== null && seeds(state).some((s) => fetchTimes(s).some((t) => t + DAY < now)),
 	'Points are unexpired and no Province has a value': ({ fetchFailedBanner, firstExpiry }) =>

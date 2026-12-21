@@ -191,29 +191,118 @@ describe('a day needs every hour from 10:00 to 18:00', () => {
 			}
 		]);
 	});
+});
 
-	it('shows the second Outlook day as no data while its hours end at 07:00, and its value once a fetch completes it', () => {
+/** The hours from `first` to `last`, both included. */
+const hoursFrom = (first: number, last: number) =>
+	Array.from({ length: last - first + 1 }, (_, i) => first + i);
+
+describe('the next two days from part of a day', () => {
+	const tomorrow = '2026-12-14';
+	const lastDay = '2026-12-15';
+	const danger = { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 };
+
+	it('gives the second Outlook day the highest Heat Index of the hours it holds, until a fetch covers it to 18:00', () => {
 		const db = openDb(tempDbPath());
-		const lastDay = '2026-12-15';
-		const firstDays = [today, '2026-12-14'].flatMap((day) =>
-			hoursOf(PHITSANULOK, day, MIDDAY, 28, 60)
-		);
+		const firstDays = [today, tomorrow].flatMap((day) => hoursOf(PHITSANULOK, day, MIDDAY, 34, 70));
 		const morningSlot = new Date(slot.getTime() - 12 * HOUR);
-		seed(db, [...firstDays, ...hoursOf(PHITSANULOK, lastDay, [0, 1, 2, 3, 4, 5, 6, 7], 25, 90)], {
-			slot: morningSlot,
-			fetchedAt: new Date(morningSlot.getTime() + 5 * 60_000),
-			exactHours: true
-		});
-		const secondCard = () => loadDashboard(db, () => now, FORECAST_DAYS).forecast[1];
-		expect(secondCard()).toEqual({ date: lastDay, reading: null });
+		seed(
+			db,
+			[
+				...firstDays,
+				...hoursOf(PHITSANULOK, lastDay, hoursFrom(0, 6), 28, 60),
+				...hoursOf(PHITSANULOK, lastDay, [7], 34, 70)
+			],
+			{
+				slot: morningSlot,
+				fetchedAt: new Date(morningSlot.getTime() + 5 * 60_000),
+				exactHours: true
+			}
+		);
+		const forecast = () => loadDashboard(db, () => now, FORECAST_DAYS).forecast;
+		expect(forecast()).toStrictEqual([
+			{ date: tomorrow, reading: danger },
+			{ date: lastDay, reading: { ...danger, coveredUntil: 7 } }
+		]);
 
-		seed(db, [...firstDays, ...hoursOf(PHITSANULOK, lastDay, MIDDAY, 34, 70)], {
-			exactHours: true
-		});
-		expect(secondCard()).toEqual({
+		seed(
+			db,
+			[
+				...firstDays,
+				...hoursOf(PHITSANULOK, lastDay, hoursFrom(0, 18), 33.15, 41),
+				...hoursOf(PHITSANULOK, lastDay, [19, 20, 21, 22, 23], 28, 60)
+			],
+			{ exactHours: true }
+		);
+		expect(forecast()[1]).toStrictEqual({
 			date: lastDay,
-			reading: { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 }
+			reading: { nationalHeatIndex: 34.2, riskLevel: 'warning', maxTempC: 33.2 }
 		});
+	});
+
+	it('gives the National Heat Index the earliest Covered Until among its Provinces', () => {
+		const db = openDb(tempDbPath());
+		seed(
+			db,
+			[
+				...hoursOf(PHITSANULOK, lastDay, hoursFrom(0, 7), 34, 70),
+				...hoursOf(CHIANG_MAI, lastDay, hoursFrom(0, 13), 34, 70),
+				...hoursOf(CHONBURI, lastDay, hoursFrom(0, 18), 34, 70)
+			],
+			{ exactHours: true }
+		);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		expect(dashboard.forecast[1]).toStrictEqual({
+			date: lastDay,
+			reading: { ...danger, coveredUntil: 7 }
+		});
+		expect(dashboard.firstExpiry).toEqual(new Date(fetchedAt.getTime() + 24 * HOUR));
+	});
+
+	it('has no value for a day with an hour missing before its last, and leaves it out of the mean', () => {
+		const db = openDb(tempDbPath());
+		seed(
+			db,
+			[
+				...hoursOf(PHITSANULOK, tomorrow, [...hoursFrom(0, 12), 15, 16, 17], 40, 70),
+				...hoursOf(CHIANG_MAI, tomorrow, hoursFrom(0, 13), 34, 70)
+			],
+			{ exactHours: true }
+		);
+		expect(loadDashboard(db, () => now, FORECAST_DAYS).forecast[0]).toStrictEqual({
+			date: tomorrow,
+			reading: { ...danger, coveredUntil: 13 }
+		});
+	});
+
+	it('leaves today without a reading while its hours stop before 18:00', () => {
+		const db = openDb(tempDbPath());
+		seed(
+			db,
+			countryHours(today, () => hoursFrom(0, 13)),
+			{ exactHours: true }
+		);
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		expect(dashboard.provinces.every(({ reading }) => reading === null)).toBe(true);
+		expect(dashboard.missingProvinces).toBe(77);
+		expect(dashboard.dangerousProvinces).toEqual({ 'extreme-danger': [], danger: [] });
+		expect(dashboard.national).toEqual({ date: today, reading: null });
+	});
+
+	it('leaves a trend day without a point while its hours stop before 18:00', () => {
+		const db = openDb(tempDbPath());
+		seedHistory(
+			db,
+			[
+				...countryHours('2026-12-11', () => hoursFrom(0, 18)),
+				...countryHours('2026-12-12', () => hoursFrom(0, 13))
+			],
+			{ exactHours: true }
+		);
+		expect(loadDashboard(db, () => now, FORECAST_DAYS).trend.slice(-2)).toStrictEqual([
+			{ date: '2026-12-11', reading: danger },
+			{ date: '2026-12-12', reading: null }
+		]);
 	});
 });
 

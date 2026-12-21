@@ -210,10 +210,23 @@ const scenarios: Record<string, Scenario> = {
 			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
 		}
 	},
+	'empty-hours': {
+		description:
+			'every Point answers the recorded hours, but those from 12:00 on 12-15 come with "data":[] as TMD sent them on 2026-12-21 (#81), so the run is ok with 77 Points and the second forecast card shows a Partial Day covered to 11:00',
+		fetch: () => () => ({ kind: 'sample', empty: (time) => time >= '2026-12-15T12' }),
+		pinned: {
+			levels: { '10': 'warning' },
+			tooltip: recordedTooltip
+		}
+	},
 	malformed: {
 		description:
-			'Yala and Narathiwat answer a temperature that is not a number on every attempt, so three partial attempts and two Provinces with no data',
-		fetch: () => provincesAnswer(MALFORMED_PROVINCES, { kind: 'non-numeric' }),
+			'Yala and Narathiwat answer without a list of hours on every attempt, so three partial attempts and two Provinces with no data',
+		fetch: () =>
+			provincesAnswer(MALFORMED_PROVINCES, {
+				kind: 'body',
+				body: { WeatherForecasts: [{ location: {} }] }
+			}),
 		pinned: pinnedNoData(MALFORMED_PROVINCES)
 	},
 	'many-missing': {
@@ -260,7 +273,7 @@ const scenarios: Record<string, Scenario> = {
 	},
 	'short-days': {
 		description:
-			'every forecast ends at 07:00 on 12-15, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, so the second forecast card and Chonburi have no data (tests/e2e/scenario.ts)',
+			'every forecast ends at 07:00 on 12-15, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, and tomorrow Chonburi lacks 13:00 and 14:00, so Chonburi has no data, and the second forecast card shows a Partial Day covered to 07:00 (tests/e2e/scenario.ts)',
 		fetch: () => shortDaysRespond,
 		pinned: {
 			levels: expectedShortDays.levels,

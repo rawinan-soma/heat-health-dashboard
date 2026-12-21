@@ -1,20 +1,27 @@
 import { expect, test } from '@playwright/test';
+import { axeViolations } from '../gates/measure.ts';
 import { SHORT_DAYS_URL } from './database.ts';
 import { pointInsideProvince } from './province-point.ts';
 import { expectedShortDays, legendColour } from './scenario.ts';
 
 test.use({ baseURL: SHORT_DAYS_URL });
 
-test('the second forecast card reads no data while its day has data only to 07:00', async ({
+test('the second forecast card shows its value covered to 07:00, on the page and the Dashboard Image', async ({
 	page
 }) => {
+	for (const path of ['/', '/dashboard-image']) {
+		await page.goto(path);
+		await expect(page.locator('.forecast li')).toHaveText(expectedShortDays.forecast, {
+			useInnerText: true
+		});
+		expect(await axeViolations(page)).toEqual([]);
+	}
+});
+
+test('the Outlook has a point for each of its days', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.locator('.forecast li')).toHaveText(expectedShortDays.forecast, {
-		useInnerText: true
-	});
-	const lastOutlookDay = page.locator('text.value.outlook').last();
-	await expect(lastOutlookDay).toHaveText('—');
-	await expect(page.locator('circle[data-source="outlook"]')).toHaveCount(2);
+	await expect(page.locator('text.value.outlook')).toHaveText(expectedShortDays.outlook);
+	await expect(page.locator('circle[data-source="outlook"]')).toHaveCount(3);
 });
 
 test('a Province whose day lacks 18:00 has no data, and one that lacks only morning hours keeps its value', async ({

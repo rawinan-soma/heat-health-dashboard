@@ -49,6 +49,11 @@ export type NationalReading = {
 	riskLevel: RiskLevel | null;
 	/** The mean of the Provinces' highest temperatures. */
 	maxTempC: number;
+	/**
+	 * Set only when a Province in the mean is a Partial Day: the earliest Covered Until among them,
+	 * so the value may yet rise. Today and the trend never have Partial Days.
+	 */
+	coveredUntil?: number;
 };
 
 /**
@@ -214,17 +219,44 @@ function earliest(instants: Iterable<Date>): Date | null {
 }
 
 /**
- * A Point's day has a value only when it holds every one of these hours, 10:00 to 18:00
- * Asia/Bangkok: the hottest hours are among them, so a day that lacks one could read too low.
+ * A Point's day is complete when it holds every one of these hours, 10:00 to 18:00 Asia/Bangkok: the
+ * hottest hours are among them, so a day that lacks one could read too low.
  */
 const MIDDAY_HOURS: ReadonlySet<number> = new Set([10, 11, 12, 13, 14, 15, 16, 17, 18]);
+const LAST_MIDDAY_HOUR = 18;
 
-type PointDay = { dailyMaxHeatIndex: number; maxTempC: number };
+type PointDay = {
+	dailyMaxHeatIndex: number;
+	maxTempC: number;
+	/** The last hour held, Asia/Bangkok, when the day is a Partial Day; null when it is complete. */
+	coveredUntil: number | null;
+};
+
+/**
+ * Whether a Point's day, from the Bangkok hours it holds, has a value, and how far it is covered.
+ * A day that lacks a midday hour has none, unless `partialAllowed` and the forecast simply stops
+ * before 18:00: a Partial Day (ADR 0007). With an hour missing in between, the label would hide
+ * the gap, so that day has none either.
+ */
+function dayCoverage(
+	held: ReadonlySet<number>,
+	partialAllowed: boolean
+): Pick<PointDay, 'coveredUntil'> | null {
+	if (MIDDAY_HOURS.isSubsetOf(held)) return { coveredUntil: null };
+	const first = Math.min(...held);
+	const last = Math.max(...held);
+	const gapless = held.size === last - first + 1;
+	return partialAllowed && last < LAST_MIDDAY_HOUR && gapless ? { coveredUntil: last } : null;
+}
 
 function forecastAndTrend(db: Reader, today: string, forecastDays: number, expiries: Expiries) {
 	const trendDates = Array.from({ length: TREND_DAYS }, (_, i) => addDays(today, i - TREND_DAYS));
 	const shownDates = Array.from({ length: 1 + forecastDays }, (_, i) => addDays(today, i));
-	const pointDays = dailyMaxByPoint(db, [...trendDates, ...shownDates]);
+	const pointDays = dailyMaxByPoint(
+		db,
+		[...trendDates, ...shownDates],
+		new Set(shownDates.slice(1))
+	);
 	const historyOn = (date: string) =>
 		provinces.map(({ point }) => pointDays.get(date)?.get(point.dist_code) ?? null);
 	const forecastOn = (date: string) =>
@@ -294,20 +326,27 @@ function nationalReading(days: (PointDay | null)[]): NationalReading | null {
 	const mean = (value: (day: PointDay) => number) =>
 		read.reduce((sum, day) => sum + value(day), 0) / read.length;
 	const nationalHeatIndex = roundHeatIndex(mean((day) => day.dailyMaxHeatIndex));
+	const coveredUntils = read.flatMap((day) => day.coveredUntil ?? []);
 	return {
 		nationalHeatIndex,
 		riskLevel: riskLevel(nationalHeatIndex),
-		maxTempC: roundTenth(mean((day) => day.maxTempC))
+		maxTempC: roundTenth(mean((day) => day.maxTempC)),
+		...(coveredUntils.length > 0 && { coveredUntil: Math.min(...coveredUntils) })
 	};
 }
 
 type Reader = Pick<Db, 'select'>;
 
 /**
- * Each day's Points that hold all of MIDDAY_HOURS, with the highest values over every hour held.
- * point_hour keeps every past hour, so this reads `dates` alone, through its index on date_bkk.
+ * Each day's Points with a value by dayCoverage, Partial Days allowed on `partialDates` alone, with
+ * the highest values over every hour held. point_hour keeps every past hour, so this reads `dates`
+ * alone, through its index on date_bkk.
  */
-function dailyMaxByPoint(db: Reader, dates: string[]): Map<string, Map<string, PointDay>> {
+function dailyMaxByPoint(
+	db: Reader,
+	dates: string[],
+	partialDates: ReadonlySet<string>
+): Map<string, Map<string, PointDay>> {
 	const hours = db.select().from(pointHour).where(inArray(pointHour.dateBkk, dates)).all();
 	// Every Point shares the same few instants, and reading the wall clock for each row is slow.
 	const hourAt = new Map(
@@ -320,11 +359,13 @@ function dailyMaxByPoint(db: Reader, dates: string[]): Map<string, Map<string, P
 	for (const [date, dayRows] of Map.groupBy(hours, (row) => row.dateBkk)) {
 		const byPoint = new Map<string, PointDay>();
 		for (const [pointId, rows] of Map.groupBy(dayRows, (row) => row.pointId)) {
-			const held = new Set(rows.map((row) => hourAt.get(row.timeEpoch)));
-			if (!MIDDAY_HOURS.isSubsetOf(held)) continue;
+			const held = new Set(rows.map((row) => hourAt.get(row.timeEpoch)!));
+			const coverage = dayCoverage(held, partialDates.has(date));
+			if (!coverage) continue;
 			byPoint.set(pointId, {
 				dailyMaxHeatIndex: Math.max(...rows.map((row) => heatIndexC(row.tempC, row.humidity))),
-				maxTempC: Math.max(...rows.map((row) => row.tempC))
+				maxTempC: Math.max(...rows.map((row) => row.tempC)),
+				...coverage
 			});
 		}
 		byDate.set(date, byPoint);

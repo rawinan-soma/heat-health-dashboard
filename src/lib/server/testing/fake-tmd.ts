@@ -26,16 +26,16 @@ type SampleHour = { time: string; data: { tc: number; rh: number } };
 export type FakeTmdAnswer =
 	/**
 	 * The recorded hours, warmer by `tempOffsetC`, all at `humidity` when given, and only those whose
-	 * time `hours` accepts, written as TMD writes it.
+	 * time `hours` accepts, written as TMD writes it. An hour whose time `empty` accepts comes with
+	 * `"data":[]`, as TMD sent the last hours of its range on 2026-12-21 (#81).
 	 */
 	| {
 			kind: 'sample';
 			tempOffsetC?: number;
 			humidity?: number;
 			hours?: (time: string) => boolean;
+			empty?: (time: string) => boolean;
 	  }
-	/** HTTP 200 with the requested hours, the last of which has "-" for tc. */
-	| { kind: 'non-numeric' }
 	/** HTTP 200 with this body, as it is when it is a string. */
 	| { kind: 'body'; body: unknown }
 	| { kind: 'error'; status: number; message: string; location?: string }
@@ -158,13 +158,11 @@ export async function startFakeTmd(
 		const forecasts = Array.from({ length: duration }, (_, i) => wireTime(date, hour + i))
 			.filter((time) => Date.parse(time) >= Date.parse(min) && Date.parse(time) <= Date.parse(max))
 			.filter((time) => answer.kind !== 'sample' || (answer.hours?.(time) ?? true))
-			.map((time, i, times) => {
+			.map((time) => {
 				const since = (Date.parse(time) - Date.parse(`${today}T08:00:00+07:00`)) / 3_600_000;
 				const { tc, rh } = recorded[((since % 72) + 72) % 72].data;
-				if (answer.kind === 'non-numeric') {
-					return { time, data: { rh, tc: i === times.length - 1 ? '-' : tc } };
-				}
-				const { tempOffsetC = 0, humidity = rh } = answer.kind === 'sample' ? answer : {};
+				const { tempOffsetC = 0, humidity = rh, empty } = answer.kind === 'sample' ? answer : {};
+				if (empty?.(time)) return { time, data: [] };
 				return { time, data: { rh: humidity, tc: tc + tempOffsetC } };
 			});
 		sendSample({ WeatherForecasts: [{ location: at, forecasts }] });

@@ -4,6 +4,44 @@
 
 ## Unreleased
 
+### 2026-12-21 · [#84](https://github.com/rawinan-soma/heat-health-dashboard/pull/84) · ปิด / closes #82
+
+**ภาษาไทย**
+
+Changed
+
+- การ์ดคาดการณ์ของพรุ่งนี้และวันมะรืนมีค่าแล้ว แม้พยากรณ์ของวันนั้นยังมาไม่ถึง 18:00 น. ขอเพียงไม่มีชั่วโมงหายตรงกลาง การ์ดแสดงค่า ระดับความเสี่ยง และ `ข้อมูลถึง HH:00 น.` เดิมการ์ดของวันมะรืนขึ้น "ไม่มีข้อมูล" ทุกเช้า
+- ค่าของวันนั้นคือค่าสูงสุดของชั่วโมงที่มี จึงอาจต่ำกว่าค่าจริงของทั้งวัน และจะสูงขึ้นได้เมื่อการดึงข้อมูลรอบต่อไปได้ชั่วโมงที่เหลือ ป้ายหายไปเมื่อข้อมูลครบถึง 18:00 น.
+- ค่าเฉลี่ยทั้งประเทศของวันนั้นใช้ทุกจังหวัดที่มีค่า ป้ายบนการ์ดใช้ชั่วโมงที่เร็วที่สุดในบรรดาจังหวัดเหล่านั้น
+- กราฟแนวโน้มแสดงค่าของวันนั้นโดยไม่มีป้าย ภาพสำหรับบันทึก (Dashboard Image) แสดงป้ายเหมือนหน้าเว็บ
+- วันนี้ แผนที่ รายชื่อจังหวัดอันตราย และกราฟแนวโน้มของวันที่ผ่านมา ยังต้องมีข้อมูลครบ 10:00 ถึง 18:00 น. เหมือนเดิม
+
+**English**
+
+Changed
+
+- The forecast cards for tomorrow and the day after now show a value even when that day's forecast stops before 18:00, as long as no hour is missing in between. The card shows the value, the Risk Level and `ข้อมูลถึง HH:00 น.` (data until HH:00). Before, the card for the day after tomorrow said "ไม่มีข้อมูล" (no data) every morning.
+- Such a day's value is the highest of the hours it has, so it can be lower than the whole day turns out, and it can rise when a later fetch brings the remaining hours. The label goes away once the day is covered to 18:00.
+- The national mean for such a day uses every Province with a value. The card's label shows the earliest hour among those Provinces.
+- The trend chart shows the value of such a day without a label. The Dashboard Image shows the label as the page does.
+- Today, the map, the dangerous-Province lists and the past days of the trend chart still need every hour from 10:00 to 18:00.
+
+### 2026-12-21 · [#83](https://github.com/rawinan-soma/heat-health-dashboard/pull/83) · ปิด / closes #81
+
+**ภาษาไทย**
+
+Fixed
+
+- การดึงข้อมูลไม่ล้มทั้งรอบอีกแล้ว เมื่อ TMD ส่งชั่วโมงท้าย ๆ ของช่วงพยากรณ์มาเป็น `"data":[]` ระบบข้ามชั่วโมงนั้นไปเหมือนชั่วโมงที่ TMD ไม่มีข้อมูล ตั้งแต่ 04:00 น. ของวันที่ 21 ธ.ค. 2569 ทุกรอบล้มทั้ง 77 จุด และหน้าเว็บค้างอยู่ที่ข้อมูลรอบเก่า
+- ชั่วโมงที่ค่าไม่ใช่ตัวเลข เช่น `"-"` ก็ถูกข้ามด้วย เดิมทำให้จุดนั้นล้ม คำตอบที่รูปแบบผิด หรือชั่วโมงที่ไม่มีเวลาถูกต้อง ยังทำให้จุดนั้นล้มเหมือนเดิม
+
+**English**
+
+Fixed
+
+- A fetch no longer fails as a whole when TMD sends the last hours of its range with `"data":[]`. Such an hour is left out, like an hour TMD does not have. From 04:00 on 2026-12-21, every run failed for all 77 points, and the page stayed at older data.
+- An hour whose values are not numbers, such as `"-"`, is left out too. Before, it failed its point. An answer of the wrong shape, or an hour without a valid time, still fails its point.
+
 ### 2026-12-17 · [#79](https://github.com/rawinan-soma/heat-health-dashboard/pull/79) · ปิด / closes #76
 
 **ภาษาไทย**

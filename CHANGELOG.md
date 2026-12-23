@@ -4,6 +4,30 @@
 
 ## Unreleased
 
+### 2026-12-24 · #PR · ปิด / closes #97
+
+**ภาษาไทย**
+
+Added
+
+- หัวการ์ดแผนที่มีตัวเลือก "ทั่วประเทศ" และหกภาค เมื่อเลือกภาค แผนที่ซูมไปที่ภาคนั้น จังหวัดเล็กจึงดูและแตะได้ง่ายขึ้น จังหวัดนอกภาคยังเห็นแบบจาง และส่วนอื่นของหน้าไม่เปลี่ยน
+- ถ้าเลือกภาคที่ไม่มีจังหวัดที่ปักหมุดอยู่ หมุดจะหายไป ถ้าปักหมุดจังหวัดนอกภาคจากรายชื่อ แผนที่จะกลับมาแสดงทั่วประเทศ
+
+Fixed
+
+- จังหวัดที่ชี้หรือปักหมุดมีแค่เส้นตามรูปจังหวัด ไม่มีกรอบสี่เหลี่ยมล้อมรอบแล้ว
+
+**English**
+
+Added
+
+- The title of the map card has a choice of "ทั่วประเทศ" (the whole country) and the six Regions. The map zooms to the chosen Region, so small Provinces are easier to see and tap. The other Provinces stay visible but faded, and the rest of the page does not change.
+- Choosing a Region without the pinned Province removes the pin. Pinning a Province outside the Region from a list brings the whole country back.
+
+Fixed
+
+- A Province that is pointed at or pinned has only a line along its shape. The box around it is gone.
+
 ### 2026-12-24 · [#102](https://github.com/rawinan-soma/heat-health-dashboard/pull/102) · ปิด / closes #96
 
 **ภาษาไทย**

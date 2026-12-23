@@ -79,6 +79,31 @@ describe('day', () => {
 		expect(await api.day(at, DATE)).toEqual({ kind: 'day', days: 1, hours: [] });
 	});
 
+	it.each([
+		['temp_c', '1e999'],
+		['temp_c', '1e200'],
+		['temp_c', '60.1'],
+		['temp_c', '-50.1'],
+		['humidity', '100.1'],
+		['humidity', '-0.1']
+	])('leaves out an hour whose %s is %s, which no weather has', async (name, value) => {
+		const hour = { time_epoch: epoch('2026-12-18T13:00:00'), temp_c: 30, humidity: 60 };
+		const text = JSON.stringify(body([{ ...hour, [name]: 'X' }])).replace('"X"', value);
+		const { api } = await weatherApi({ answer: { kind: 'body', body: text } });
+		expect(await api.day(at, DATE)).toEqual({ kind: 'day', days: 1, hours: [] });
+	});
+
+	it('does not follow a redirect, which would be a request it does not count', async () => {
+		const redirects: (string | undefined)[] = [];
+		vi.stubGlobal('fetch', async (_: URL, init: RequestInit) => {
+			redirects.push(init.redirect);
+			return new Response(null, { status: 302 });
+		});
+		const api = createWeatherApi({ key: 'x', baseUrl: 'http://fake', clock: steppedClock(noon) });
+		expect(await api.day(at, DATE)).toEqual({ kind: 'failed', message: 'HTTP 302' });
+		expect(redirects).toEqual(['manual']);
+	});
+
 	it.each<[string, unknown]>([
 		['text that is not JSON', '<html>'],
 		['no forecast', {}],

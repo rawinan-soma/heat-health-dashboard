@@ -101,7 +101,8 @@ async function problem(response: Response): Promise<RequestProblem> {
 
 /**
  * `{"forecast":{"forecastday":[{"hour":[{"time_epoch":1797267600,"temp_c":24.5,"humidity":84}]}]}}`
- * An hour without a numeric temp_c and humidity is left out as an hour WeatherAPI does not have.
+ * An hour whose temp_c or humidity is missing or is none that weather has is left out, as an hour
+ * WeatherAPI does not have. One such number would otherwise set the day's highest value.
  */
 function parseDay(body: unknown, date: string): DayAnswer | null {
 	const days = field(field(body, 'forecast'), 'forecastday');
@@ -116,9 +117,12 @@ function parseDay(body: unknown, date: string): DayAnswer | null {
 			const humidity = field(hour, 'humidity');
 			// An instant past the last one Date can hold would make the day below throw.
 			if (!isNumber(timeEpoch) || Number.isNaN(new Date(timeEpoch * 1000).getTime())) return null;
-			if (!isNumber(tempC) || !isNumber(humidity)) continue;
+			if (!isWithin(tempC, -50, 60) || !isWithin(humidity, 0, 100)) continue;
 			if (dateBkk(new Date(timeEpoch * 1000)) === date) hours.push({ timeEpoch, tempC, humidity });
 		}
 	}
 	return { kind: 'day', days: days.length, hours };
 }
+
+const isWithin = (value: unknown, min: number, max: number): value is number =>
+	isNumber(value) && value >= min && value <= max;

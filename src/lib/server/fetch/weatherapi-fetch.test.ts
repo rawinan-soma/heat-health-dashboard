@@ -121,6 +121,32 @@ describe('one fetch', () => {
 		});
 	});
 
+	it('leaves out only the Point whose answer has an absurd number at midday', async () => {
+		const { attempts } = await fetchAt(slot, {
+			respond: (request) => {
+				if (!isFor(request, first)) return sample;
+				const hour = Array.from({ length: 24 }, (_, h) => ({
+					time_epoch: bkk('00:00:00').getTime() / 1000 + (48 + h) * 3600,
+					temp_c: h === 13 ? 1e200 : 30,
+					humidity: 60
+				}));
+				return { kind: 'body', body: { forecast: { forecastday: [{ hour }] } } };
+			}
+		});
+		expect(attempts[0]).toMatchObject({ status: 'partial', fetchedPoints: 76 });
+		expect(days().has(first.dist_code)).toBe(false);
+	});
+
+	it('dates each value from its own answer, not from the start of the attempt', async () => {
+		await fetchAt(slot);
+		const fetchedAt = inAttemptOrder(points, slot, 1).map((point) =>
+			days().get(point.dist_code)!.fetchedAt.getTime()
+		);
+		expect(fetchedAt[0]).toBe(slot.getTime());
+		// 77 requests at 10 per 1.1 s: the last one waits for seven windows.
+		expect(fetchedAt[76]).toBe(slot.getTime() + 7 * 1100);
+	});
+
 	it('replaces the row of the hour before', async () => {
 		await fetchAt(slot);
 		await fetchAt(bkk('11:00:00'), { respond: () => ({ kind: 'sample', tempOffsetC: 2 }) });

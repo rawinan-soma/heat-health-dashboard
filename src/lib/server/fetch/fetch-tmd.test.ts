@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadDashboard } from '../dashboard.ts';
+import { hourlySlotAt } from '../bangkok-time.ts';
 import { openDb } from '../db/client.ts';
 import { healthOf } from '../health.ts';
 import { FAKE_TMD_TOKEN, startFakeTmd, type FakeTmdAnswer } from '../testing/fake-tmd.ts';
@@ -250,6 +251,10 @@ describe('the WeatherAPI job in the fetch entry', () => {
 			const [line] = await once(child.stdout, 'data');
 			expect(String(line)).toBe('fetch: run 1 attempt 1 ok, 77 of 77 points, 77 fetched\n');
 			expect(query(databasePath, RUNS)).toEqual([{ attempt: 1, status: 'ok', slot_points: 77 }]);
+			expect(tmdState(databasePath).health).toMatchObject({
+				httpStatus: 200,
+				body: { dataTime: hourlySlotAt(now).toISOString(), missingProvinces: 0 }
+			});
 			expect(query(databasePath, firstRow)).toEqual([{ status: null, error: null }]);
 		} finally {
 			child.kill();

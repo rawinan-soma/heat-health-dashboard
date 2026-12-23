@@ -14,9 +14,10 @@ export type RateLimiter = <T>(request: () => Promise<T>, deadline?: Date) => Pro
  * run one at a time, in the order they came. It knows only its own requests: another process on the
  * same account has a limiter of its own.
  *
- * Each request counts from when it ended, not from when it was sent. A request reaches the
- * provider at an unknown moment in between, so counting from the send would let a slow 1st request
- * and a fast 61st reach TMD less than a minute apart. Counting from the end holds however long either one travels.
+ * Each request counts from when it ended, not from when it was sent. A request reaches the provider
+ * at an unknown moment in between, so counting from the send would let a slow request and a later,
+ * fast one arrive closer together than the window. Counting from the end holds however long either
+ * one travels.
  */
 export function createRateLimiter(clock: Clock, limit: RateLimit): RateLimiter {
 	const ended: number[] = [];

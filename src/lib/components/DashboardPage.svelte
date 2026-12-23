@@ -3,7 +3,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import type { Snippet } from 'svelte';
 	import type { Dashboard } from '../server/dashboard.ts';
-	import { nextFocus, type MapEvent, type MapFocus } from '../map-focus.ts';
+	import { nextView, type MapEvent, type MapView } from '../map-focus.ts';
 	import { provinceShape } from '../province-shapes.ts';
 	import { thaiDateTime } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
@@ -23,29 +23,29 @@
 	}: {
 		data: Dashboard;
 		/**
-		 * The Dashboard Image's page: the wide-screen layout at any viewport, and no tooltip or
-		 * highlight, so the picture is the same for everyone.
+		 * The Dashboard Image's page: the wide-screen layout at any viewport, the whole country and no
+		 * tooltip or highlight, so the picture is the same for everyone.
 		 */
 		image?: boolean;
 		headerEnd?: Snippet;
 	} = $props();
 
-	let focus = $state<MapFocus>(null);
+	let view = $state.raw<MapView>({ region: null, focus: null });
 	let dialogOpen = $state(false);
-	const onfocus = (event: MapEvent) => {
-		if (!image) focus = nextFocus(focus, event);
+	const onmap = (event: MapEvent) => {
+		if (!image) view = nextView(view, event);
 	};
 
-	function select(provCode: string) {
+	function select(provCode: string, from: 'table' | 'dialog') {
 		const shape = provinceShape.get(provCode);
-		if (shape) onfocus({ kind: 'select', anchor: { provCode, ...shape.centre } });
+		if (shape) onmap({ kind: 'select', anchor: { provCode, ...shape.centre }, from });
 	}
 </script>
 
 <svelte:window
 	onkeydown={(event) => {
 		// The Escape that closes the dialog keeps the pin, also while the key is held down.
-		if (event.key === 'Escape' && !event.repeat && !dialogOpen) onfocus({ kind: 'dismiss' });
+		if (event.key === 'Escape' && !event.repeat && !dialogOpen) onmap({ kind: 'dismiss' });
 	}}
 />
 
@@ -74,13 +74,13 @@
 				<NationalCards national={data.national} levelCounts={data.levelCounts} />
 			</div>
 			<div class="area map">
-				<ProvinceMap provinces={data.provinces} {focus} {onfocus} />
+				<ProvinceMap provinces={data.provinces} {view} interactive={!image} {onmap} />
 			</div>
 			<div class="area ranking">
 				<ProvinceRanking
 					ranking={data.ranking}
 					provinces={data.provinces}
-					pinned={focus?.pinned ? focus.anchor.provCode : null}
+					pinned={view.focus?.pinned ? view.focus.anchor.provCode : null}
 					interactive={!image}
 					bind:dialogOpen
 					onselect={select}

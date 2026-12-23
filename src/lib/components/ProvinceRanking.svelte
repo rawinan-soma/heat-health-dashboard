@@ -22,7 +22,7 @@
 		interactive: boolean;
 		/** Whether the dialog with every Province is open. */
 		dialogOpen: boolean;
-		onselect: (provCode: string) => void;
+		onselect: (provCode: string, from: 'table' | 'dialog') => void;
 	} = $props();
 
 	const SHOWN = 10;
@@ -32,9 +32,8 @@
 
 	const everyProvince = $derived([...ranking, ...provinces.filter(({ reading }) => !reading)]);
 
-	/** A choice in the dialog always ends with that Province pinned, also when it already was. */
 	function selectInDialog(provCode: string) {
-		if (pinned !== provCode) onselect(provCode);
+		onselect(provCode, 'dialog');
 		dialog?.close();
 	}
 
@@ -84,7 +83,7 @@
 			provinces={ranking.slice(0, SHOWN)}
 			{pinned}
 			labelledby="ranking-heading"
-			{onselect}
+			onselect={(provCode) => onselect(provCode, 'table')}
 		/>
 		{#if interactive}
 			<p class="note">แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด</p>

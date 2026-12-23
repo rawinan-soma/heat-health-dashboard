@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { FakeTmdAnswer, RespondTmd } from '../../src/lib/server/testing/fake-tmd.ts';
-import { points } from '../../src/lib/reference/index.ts';
+import { points, provinces } from '../../src/lib/reference/index.ts';
 import type { MapLevel } from '../../src/lib/map-level.ts';
 import type { Coordinates } from '../../src/lib/server/fetch/tmd.ts';
 
@@ -116,6 +116,22 @@ export const expectedRanking = [
 	'8 ลพบุรี 38.2 °C เตือนภัย',
 	'9 สิงห์บุรี 38.2 °C เตือนภัย',
 	'10 ชัยนาท 38.2 °C เตือนภัย'
+];
+
+const provinceName = (provCode: string) => provinces.find((p) => p.prov_code === provCode)!.prov_th;
+
+/** The Provinces of the recorded hours, in Province order. */
+const recordedHours = provinces
+	.map((p) => p.prov_code)
+	.filter((provCode) => !['10', '20', '30', '50', '96'].includes(provCode));
+
+/** Every row of the dialog for that answer: the whole ranking, then Narathiwat without a rank. */
+export const expectedEveryProvince = [
+	...['10', '20', ...recordedHours, '30', '50'].map((provCode, index) => {
+		const { heatIndex, label } = expectedProvinces[provCode] ?? expectedProvinces['65'];
+		return `${index + 1} ${provinceName(provCode)} ${heatIndex} °C ${label}`;
+	}),
+	'— นราธิวาส — ไม่มีข้อมูล'
 ];
 
 export const SERVER_ERROR: FakeTmdAnswer = {

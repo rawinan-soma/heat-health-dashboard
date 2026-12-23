@@ -16,6 +16,12 @@ export const pageSections = (page: Page) => ({
 	footer: page.getByRole('contentinfo')
 });
 
+/** The button under the ranking, and the dialog of all 77 Provinces it opens (#94). */
+export const everyProvinceButton = (page: Page) =>
+	pageSections(page).ranking.getByRole('button', { name: 'ดูเพิ่มเติม' });
+export const everyProvinceDialog = (page: Page) =>
+	page.getByRole('dialog', { name: 'ดัชนีความร้อนครบ 77 จังหวัด' });
+
 export type SectionName = keyof ReturnType<typeof pageSections>;
 export type Box = { left: number; top: number; right: number; bottom: number };
 

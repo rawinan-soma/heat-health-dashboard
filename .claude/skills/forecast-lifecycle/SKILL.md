@@ -143,7 +143,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Coverage record
 
-Last confirmed against the code at commit `3fa8c058f74fa9faf3bd4e39d8cdeb32a2b2ce2a` (the Province Ranking and the counts per level, #93, with the TMD limits of #89; all 123 mutants killed, in two halves run side by side). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+Last confirmed against the code at commit `98a595ec034860cf9039724693c69d1ff6faa0f5` (the Region Heat Index, #95; all 127 mutants killed, in two halves run side by side). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
 
 | Code                                           | Functions                                                                                                                                                                                                                                                                             | Checks          |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |

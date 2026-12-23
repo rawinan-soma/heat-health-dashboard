@@ -135,15 +135,37 @@ test('a double click on a name pins that Province, not the one behind the dialog
 	expect(await behind(), 'another name was behind').not.toBe(CHONBURI);
 });
 
+test('a double click that opens it chooses no Province, however slow the second click', async ({
+	page
+}) => {
+	await page.goto('/', { waitUntil: 'networkidle' });
+	// The mouse, unlike a locator's click, does not scroll.
+	await button(page).scrollIntoViewIfNeeded();
+	const more = (await boxOf(button(page)))!;
+	// Near its left edge, where a name in the dialog comes to lie over the button.
+	const at = [more.left + 12, (more.top + more.bottom) / 2] as const;
+	await page.mouse.click(...at);
+	await page.mouse.down({ clickCount: 2 });
+	const over = await page.evaluate(
+		([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('dialog [data-prov-code]')),
+		at
+	);
+	expect(over, 'a name is under the pointer').toBe(true);
+	await page.waitForTimeout(600);
+	await page.mouse.up({ clickCount: 2 });
+	await expect(dialog(page)).toBeVisible();
+	await expect(tooltip(page)).toHaveCount(0);
+});
+
 test('a held Enter opens it once', async ({ page }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
 	await button(page).focus();
 	await page.keyboard.down('Enter');
 	await expect(dialog(page)).toBeVisible();
+	// Without the guard each repeat would close it or open it again.
 	await page.keyboard.down('Enter');
-	await page.keyboard.down('Enter');
-	await page.keyboard.up('Enter');
 	await expect(dialog(page)).toBeVisible();
+	await page.keyboard.up('Enter');
 });
 
 test('the keyboard alone opens it, moves through it and pins a Province', async ({ page }) => {

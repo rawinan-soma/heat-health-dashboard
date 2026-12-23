@@ -1,10 +1,10 @@
 <mxfile host="drawio">
-<diagram id="state-point-forecast" name="State: forecast of one Point">
+<diagram id="state-point-forecast" name="State: TMD forecast of one Point">
 <mxGraphModel grid="1" gridSize="10" page="0" math="0" shadow="0">
 <root>
 <mxCell id="0"/>
 <mxCell id="1" parent="0"/>
-<mxCell id="t" value="State: forecast of one Point" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontStyle=1;fontSize=15;" vertex="1" parent="1"><mxGeometry x="20" y="0" width="900" height="30" as="geometry"/></mxCell>
+<mxCell id="t" value="State: TMD forecast of one Point" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontStyle=1;fontSize=15;" vertex="1" parent="1"><mxGeometry x="20" y="0" width="900" height="30" as="geometry"/></mxCell>
 <mxCell id="i" value="" style="ellipse;html=1;fillColor=#000000;strokeColor=none;" vertex="1" parent="1"><mxGeometry x="205" y="50" width="30" height="30" as="geometry"/></mxCell>
 <mxCell id="n" value="&lt;b&gt;Never fetched&lt;/b&gt;&lt;br&gt;no row in point_fetch" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="120" y="160" width="200" height="60" as="geometry"/></mxCell>
 <mxCell id="u" value="&lt;b&gt;Unexpired&lt;/b&gt;&lt;br&gt;its values may be shown" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="120" y="330" width="200" height="60" as="geometry"/></mxCell>

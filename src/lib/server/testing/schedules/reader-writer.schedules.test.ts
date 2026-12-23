@@ -34,6 +34,8 @@ type Setup = {
 	/** What earlier slots' attempts left in the database before the fetch job starts. */
 	before: SlotSeed[];
 	attempts: AttemptPlan[];
+	/** Which job writes: TMD's, or WeatherAPI's (#87). */
+	provider?: WriterJob['provider'];
 	/** When each request comes, by the web process's clock. */
 	requests: number[];
 	/** What answers each request: the page's loadDashboard, or the real /health route. */
@@ -138,17 +140,23 @@ async function scenario(choose: Choose, setup: Setup): Promise<number[]> {
 
 	const page = openDb(path);
 	const reference = drizzle(new Database(path), { schema }) as unknown as Db;
-	// The page's cache sees new data through the id of the latest finished Fetch Run, so a value may
-	// only be written by a transaction that finishes a run with a higher id.
+	// The page's cache sees new data through the id of each provider's latest finished Fetch Run, so a
+	// value may only be written by a transaction that finishes a run of its provider with a higher id.
+	const { provider = 'tmd' } = setup;
 	const stored = reference.$client.prepare(
-		"SELECT (SELECT group_concat(point_id || ' ' || time_epoch || ' ' || temp_c || ' ' || humidity) FROM point_hour) AS hours, (SELECT group_concat(point_id || ' ' || fetched_at) FROM point_fetch) AS fetches, (SELECT max(id) FROM hourly_fetch_run WHERE status IS NOT NULL) AS finished"
+		{
+			tmd: "SELECT (SELECT group_concat(point_id || ' ' || time_epoch || ' ' || temp_c || ' ' || humidity) FROM point_hour) || (SELECT group_concat(point_id || ' ' || fetched_at) FROM point_fetch) AS written, (SELECT max(id) FROM hourly_fetch_run WHERE status IS NOT NULL) AS finished",
+			weatherapi:
+				"SELECT (SELECT group_concat(point_id || ' ' || date_bkk || ' ' || daily_max_heat_index || ' ' || fetched_at) FROM weatherapi_point_day) AS written, (SELECT max(id) FROM weatherapi_fetch_run WHERE status IS NOT NULL) AS finished"
+		}[provider]
 	);
-	type Stored = { hours: string; fetches: string; finished: number | null };
+	type Stored = { written: string | null; finished: number | null };
 	let last = stored.get() as Stored;
 	let valueWrites = 0;
-	const writer = new Writer({ path, slot, startsAt: slot, attempts: setup.attempts }, () => {
+	const job = { path, slot, startsAt: slot, attempts: setup.attempts, provider };
+	const writer = new Writer(job, () => {
 		const now = stored.get() as Stored;
-		if (now.hours !== last.hours || now.fetches !== last.fetches) {
+		if (now.written !== last.written) {
 			valueWrites++;
 			if ((now.finished ?? 0) <= (last.finished ?? 0)) {
 				throw new Error(
@@ -314,6 +322,20 @@ describe.each(['page', 'health'] as const)('%s reading while the fetch job write
 			via
 		});
 		console.info(`${via}, new values replace older ones: ${runs} paths`);
+		expect(runs).toBeGreaterThan(10);
+		expect(statuses).toEqual([200]);
+	}, 120_000);
+
+	// The WeatherAPI job changes the day after tomorrow alone, and no Fetch Run of TMD (#87).
+	it('answers as a committed state while WeatherAPI replaces older values', async () => {
+		const { runs, statuses } = await exploreStatuses({
+			before: [{ ...wholeSlot(slot - 2 * HOUR), weatherApiAt: () => slot - 2 * HOUR + 3 * SECOND }],
+			attempts: ['half', 'all'],
+			provider: 'weatherapi',
+			requests: [slot + MINUTE, slot + 20 * MINUTE],
+			via
+		});
+		console.info(`${via}, WeatherAPI replaces older values: ${runs} paths`);
 		expect(runs).toBeGreaterThan(10);
 		expect(statuses).toEqual([200]);
 	}, 120_000);

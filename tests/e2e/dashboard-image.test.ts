@@ -18,6 +18,7 @@ import {
 } from './database.ts';
 import { copyImage, runDashboardImage } from './image-job.ts';
 import { layoutBoxes, layoutProblems } from './page-layout.ts';
+import { expectedForecastCards } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
@@ -73,7 +74,10 @@ test('renders the image page in the wide-screen layout with its Data Time, addre
 	expect(layoutProblems(await layoutBoxes(page), 1280)).toEqual([]);
 	await expect(page.getByText('ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.')).toBeVisible();
 	await expect(page.getByText(SITE_URL)).toBeVisible();
-	await expect(page.getByText('ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา')).toBeVisible();
+	await expect(page.getByText('ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com')).toBeVisible();
+	await expect(page.locator('.forecast li')).toHaveText(expectedForecastCards(2), {
+		useInnerText: true
+	});
 	await expect(page.getByRole('link', { name: /บันทึกเป็นภาพ/ })).toHaveCount(0);
 	await expect(page.getByRole('tooltip')).toHaveCount(0);
 	await expect(page.getByText(TAP_HINT), 'nothing can be tapped in an image').toHaveCount(0);

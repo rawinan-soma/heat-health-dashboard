@@ -1,10 +1,10 @@
 # Operator runbook
 
-This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, the Dashboard Image job that follows each fetch job, deploys and upgrades, the nightly backup, restoring a backup, the release checklist, the weekly check, and [the switch from WeatherAPI to TMD](#8-switch-from-weatherapi-to-tmd), for a server that still runs the old version, with the way back. It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
+This runbook is for the operator (ผู้ดูแลระบบ), who installs and runs the heat health dashboard on the Proxmox server. It covers the first install, the Cloudflare Tunnel, the uptime monitor, the fetch job and its timer, the Dashboard Image job that follows each fetch job, deploys and upgrades, the nightly backup, restoring a backup, the release checklist, the weekly check, and [the switch from WeatherAPI to TMD](#8-switch-from-weatherapi-to-tmd), for a server that still runs the old version, with the way back. "WeatherAPI" means two things here: the old version took all its data from it, which is what section 8 is about, and this version takes only the day after tomorrow from it ([The WeatherAPI key](#the-weatherapi-key)). It follows the deploy of `rawinan-soma/as-dashboard`: Docker Compose in an LXC, an image built by CI and published to GHCR, a Cloudflare Tunnel, a nightly backup inside the LXC and a nightly vzdump snapshot of it.
 
-The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The TMD token, the tunnel token and the alert email never go into the repository, CI or a log.
+The operator does every Proxmox, Cloudflare and UptimeRobot step by hand. Nothing in this repository logs in to the server, and GitHub holds no key to it. The TMD token, the WeatherAPI key, the tunnel token and the alert email never go into the repository, CI or a log.
 
-> ⚠️ **This version has not run on the real server yet.** Its Compose project, fetch job, backup and restore have run only on the developer's machine, against a fake TMD. The first install in section 1, or the switch in section 8 on a server that runs the old version, is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
+> ⚠️ **This version has not run on the real server yet.** Its Compose project, fetch job, backup and restore have run only on the developer's machine, against fakes of the weather services. The first install in section 1, or the switch in section 8 on a server that runs the old version, is the first real run, so do every check it lists. The Proxmox, Cloudflare and UptimeRobot steps were not run while this runbook was written; check them against the versions you have.
 
 ## Names used here
 
@@ -24,7 +24,7 @@ Commands marked **LXC** run as root in `/opt/heat-health-dashboard` inside the L
 
 ## 1. First install
 
-This is for a server that has never run the dashboard. A server that runs the old version, which fetches from WeatherAPI, follows [section 8](#8-switch-from-weatherapi-to-tmd) instead.
+This is for a server that has never run the dashboard. A server that runs the old version, which fetches everything from WeatherAPI at 06:00 and 18:00, follows [section 8](#8-switch-from-weatherapi-to-tmd) instead.
 
 ### The owner's two checks
 
@@ -75,12 +75,13 @@ chmod 600 .env
 Fill in `.env`:
 
 - `TMD_NWP_TOKEN`: the access token of the TMD Weather Forecast API, created on `data.tmd.go.th/nwpapi`, which shows it only once. Type it into the file on the server only. Never paste it in a chat, an issue, a commit or a command line that the shell history keeps. Only the `fetch` service gets it; `web` does not. [Changing the TMD token](#changing-the-tmd-token) says how to replace it.
+- `WEATHERAPI_KEY`: the key of a WeatherAPI.com account on the Free plan, for the day after tomorrow only. Only the `fetch` service gets it. While it is empty, that day shows "ไม่มีข้อมูล" and everything from TMD works as usual. Use a separate account for each deployment ([The WeatherAPI key](#the-weatherapi-key)).
 - `FORECAST_DAYS`: leave `2`. The page shows at most 2 days after today.
 - `CLOUDFLARE_TUNNEL_TOKEN`: the token from 1.5.
 - `SITE_URL`: the dashboard's public address, `https://heat.example.org`, with no trailing slash. The Dashboard Image prints it. While it is empty, no Dashboard Image is made.
 - `DATABASE_PATH` is for development only. `compose.yaml` ignores it.
 
-`.env` holds both tokens, so it stays mode 600. Check with `stat -c '%a %U' .env`, which must print `600 root`.
+`.env` holds the tokens and the key, so it stays mode 600. Check with `stat -c '%a %U' .env`, which must print `600 root`.
 
 Never paste the output of `docker compose config`: it prints the values from `.env`. To check the files, run `docker compose config --quiet`, which prints nothing when they are valid.
 
@@ -135,8 +136,9 @@ systemctl show -p OnSuccess -p OnFailure heat-health-fetch.service
 **LXC.** Do both before you leave the timer to work alone:
 
 1. Run [the TMD smoke test](#the-tmd-smoke-test). It must end with `smoke: ok`. Any other ending means that the token or the network is wrong. Fix it before you go on.
-2. Wait for the timer at the next full hour, or [run a fetch by hand](#running-a-fetch-by-hand) up to minute 48 of this one.
-3. Check that `/health` answers 200, and that the Dashboard Image followed the fetch, as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says.
+2. Run [the WeatherAPI smoke test](#the-weatherapi-smoke-test), which must end with `smoke: ok` too. If it does not, the page still works, but the day after tomorrow has no data.
+3. Wait for the timer at the next full hour, or [run a fetch by hand](#running-a-fetch-by-hand) up to minute 48 of this one.
+4. Check that `/health` answers 200, and that the Dashboard Image followed the fetch, as [The Dashboard Image after each fetch job](#the-dashboard-image-after-each-fetch-job) says.
 
 Today shows no data, and `/health` answers 503, when TMD's forecast starts after 10:00 today: a day needs every hour from 10:00 to 18:00. The next day fills by itself.
 
@@ -166,9 +168,30 @@ Otherwise it exits 1 and says why, and never prints the token:
 | `malformed response`                                               | TMD changed its answer. The client (`src/lib/server/fetch/tmd.ts`) needs a change.  |
 | `TMD has nothing for today or the next two days`, `TMD sent no hours` | TMD has not published a current forecast. Run it again later.                    |
 
+#### The WeatherAPI smoke test
+
+**LXC.** This asks the real WeatherAPI for one Point's forecast, with the key in `.env`. It writes nothing:
+
+```sh
+docker compose run --rm --no-deps fetch node src/lib/server/fetch/smoke-weatherapi.ts
+```
+
+On a developer machine, `pnpm smoke:weatherapi` with `WEATHERAPI_KEY` in the shell does the same; never run it in CI. It uses one request of the monthly quota and can run beside a fetch job. It prints how many days the answer has, how many hours of the day after tomorrow, whether every hour from 10:00 to 18:00 is there, and that day's hottest hour. It ends with `smoke: ok` and exits 0 only when those hours are complete. Otherwise it exits 1 and says why, and never prints the key:
+
+| The output says                                      | What to do                                                                                                                              |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| The key is not set                                   | Put it in `.env`.                                                                                                                       |
+| HTTP 401 or 403                                      | The key is wrong or disabled, or the month's quota is used up (code 2007). See [The WeatherAPI key](#the-weatherapi-key).                |
+| Fewer than three days, or hours from 10:00 to 18:00 missing | Run it again later. If it stays, the plan may have changed: check it on weatherapi.com.                                          |
+| A timeout, a failed request or another HTTP status   | The network or WeatherAPI has a problem. Run it again later.                                                                            |
+
 ### 1.9 Schedule the nightly snapshot
 
-**host.** In Datacenter, Backup, add a job for LXC `220`: at 03:00, mode Snapshot, storage `backup-store`, retention keep-last 7. The 03:00 snapshot then holds the 02:00 backup in the `backups` volume. Check that the host's time zone is Asia/Bangkok too (`timedatectl`), or shift the time.
+**host.** In Datacenter, Backup, add a job for LXC `220`: at 03:00, mode Snapshot, storage `backup-store`, retention keep-last 7. The 03:00 snapshot then holds the 02:00 backup in the `backups` volume.
+
+> ⚠️ **The snapshot also holds the live database, and so WeatherAPI values.** WeatherAPI's terms allow a forecast to be kept for at most 24 hours. The nightly backup leaves these values out, but a snapshot copies the whole LXC and keeps them for its retention, here 7 nights. This is not solved. The owner decides what to do and writes it in [Records](#weatherapi) (ADR 0008).
+
+Check that the host's time zone is Asia/Bangkok too (`timedatectl`), or shift the time.
 
 ### 1.10 Set up the uptime monitor
 
@@ -177,7 +200,7 @@ In UptimeRobot (free plan), add a monitor:
 - Type HTTP(s), URL `https://heat.example.org/health`, interval 5 minutes.
 - Alert contact: the operator's email. It is set in UptimeRobot only and never written into this repository.
 
-`/health` answers 503 when any of the causes below holds, and 200 otherwise. The body's `problems` names every cause that holds, in this order:
+`/health` answers 503 when any of the causes below holds, and 200 otherwise. All of them are about TMD's data. A WeatherAPI failure never changes `/health`, so look for it in the log ([section 3](#3-the-fetch-job)). The body's `problems` names every cause that holds, in this order:
 
 | Name                | The cause                                                                                                      |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -214,11 +237,29 @@ A job belongs to the Scheduled Slot of the hour in which it starts, and makes at
 - Each attempt asks TMD for today and the next two days of every Point the slot still lacks, and logs one line when it ends: `fetch: run <id> attempt <n> <ok|partial|failed>, <points> of 77 points, <points> fetched`. A line that starts `fetch: point` names a Point that failed and why. No line holds the token.
 - A healthy attempt takes about 2.6 minutes, because TMD allows 60 requests a minute.
 - While the slot lacks a Point, the job waits 5 minutes and tries again, up to three attempts in all. No attempt starts after minute 48, so a job always ends by minute 58:35, before the next hour.
+- Beside this, the same job asks WeatherAPI for the day after tomorrow, one request for each Point that still lacks it in this slot. The next part describes it.
 - A Point that failed keeps its last values on the page until they are 24 hours old. Each attempt starts with another Point, so when TMD is too slow for all 77, the ones left over change from hour to hour.
+
+### The WeatherAPI part of a fetch job
+
+Its log lines start with `fetch: weatherapi`, and none holds the key:
+
+```sh
+journalctl -u heat-health-fetch.service --since today | grep 'fetch: weatherapi'
+```
+
+- It has its own attempts, at most three in a slot and 5 minutes apart like TMD's, and none starts after minute 48. An attempt stops asking after 2 minutes.
+- A Point succeeds only when the answer has every hour from 10:00 to 18:00 of the day after tomorrow. A Point that failed keeps its last complete value until that is 24 hours old. Then it has no data for that day.
+- HTTP 401 or 403 ends this part for the slot. The next hour tries again.
+- A slot sends at most 134 requests. After that the log says that the slot has no requests left, and the next hour goes on.
+- Without a key the log has one line that says so.
+- Whatever happens here, TMD's data, the data time, the banner, `/health` and the job's exit code stay as they are. A job can therefore succeed while the day after tomorrow has no data.
+- The Dashboard Image waits until both parts have ended. When WeatherAPI is down, its retries can delay the image to about 16 minutes after the hour.
+- After midnight, the card of the day after tomorrow says "ไม่มีข้อมูล" until the 00:00 job has stored that day. That is right.
 
 ### Exit codes of a fetch job
 
-This is the one place that lists them. `systemctl status` shows the unit failed after any code but 0.
+This is the one place that lists them. They depend on TMD only. `systemctl status` shows the unit failed after any code but 0.
 
 | Code | When                                                                                                                        |
 | ---- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -268,6 +309,20 @@ Change the token before it expires, or when the log says `HTTP 401: the token is
 3. **LXC.** Run [the TMD smoke test](#the-tmd-smoke-test). It must end with `smoke: ok`.
 4. If this hour's job failed on the old token, [run a fetch by hand](#running-a-fetch-by-hand) five minutes or more after it ended. Otherwise the next hour's job uses the new token. Nothing needs a restart.
 5. Delete the old token on the TMD site, and write the new one's expiry date in [Records](#tmd-token). Never write the token itself there.
+
+### The WeatherAPI key
+
+Use one WeatherAPI.com account for each deployment. The Free plan allows 100,000 requests a month for the whole account, and the limit of 134 requests a slot keeps one server at 99,696 or less in the longest month. Two servers on one account, or a second key of the same account, can pass 100,000. WeatherAPI then answers 403 until midnight UTC on the 1st of the next month, and the day after tomorrow has no data once the last values are 24 hours old. A new account starts with a 7-day trial of a larger plan, so its limits in the first week are not those of the Free plan.
+
+Change the key when `fetch: weatherapi` lines report 401 or 403 and the quota is not the cause, or when the key may have leaked:
+
+1. Create a new key on weatherapi.com, in the same account.
+2. **LXC.** Open `/opt/heat-health-dashboard/.env` in an editor and replace the value of `WEATHERAPI_KEY`. Never paste the key in a chat, an issue, a commit or a command line that the shell history keeps.
+3. **LXC.** Run [the WeatherAPI smoke test](#the-weatherapi-smoke-test). It must end with `smoke: ok`.
+4. Wait for the next hour's job, which uses the new key. Nothing needs a restart.
+5. Delete the old key on weatherapi.com.
+
+To stop using WeatherAPI, empty `WEATHERAPI_KEY`. The values already fetched stay on the page until they are 24 hours old.
 
 ### The Dashboard Image after each fetch job
 
@@ -332,7 +387,7 @@ Deploy after this hour's fetch job has ended (`systemctl is-active heat-health-f
 
 ## 5. Restore a backup
 
-`ops/backup.sh` runs every night at 02:00 from `heat-health-backup.timer`. It copies the live database with `sqlite3 .backup` while `web` reads and a fetch may write, checks the copy with `PRAGMA integrity_check`, and keeps it in the `backups` volume as `heat-health-<UTC time>.db`. It keeps the newest 7. Its log:
+`ops/backup.sh` runs every night at 02:00 from `heat-health-backup.timer`. It copies the live database with `sqlite3 .backup` while `web` reads and a fetch may write, deletes the WeatherAPI rows from the copy, checks the copy with `PRAGMA integrity_check`, and keeps it in the `backups` volume as `heat-health-<UTC time>.db`. It keeps the newest 7. The WeatherAPI rows are left out because the terms allow a forecast to be kept for at most 24 hours. After a restore, the day after tomorrow has no data until the next fetch job. Its log:
 
 ```sh
 journalctl -u heat-health-backup.service --since -7d
@@ -376,7 +431,7 @@ echo 'restore done'
 
 The block stops at the first error, and it has worked only when it prints `restore done`. It deletes the live database only after `ops/restore.sh --check` has accepted the file and the copy in `/root` is made. The copy takes the files as they are and does not open the database, so the block also works when that is damaged or missing. If the copy itself fails, the block stops with nothing deleted: free some disk space, or, when the disk cannot read the database at all, take out the four lines from `BEFORE=` to `tar -tvf` and accept the loss. If the block stops after `check ok`, the timers are stopped and `web` may be too: fix the cause and run the same block again. To give up instead while the `data` volume is still there, run its `docker compose up -d` and `systemctl start` lines.
 
-`data.tar` holds `heat-health.db` and, when they were there, its `-wal` and `-shm` files, which belong together. To look for the lost days, unpack it into an empty folder and open `heat-health.db` with `sqlite3`. Delete the folder in `/root` when nobody needs those days any more.
+`data.tar` holds `heat-health.db` and, when they were there, its `-wal` and `-shm` files, which belong together. To look for the lost days, unpack it into an empty folder and open `heat-health.db` with `sqlite3`. Delete the folder in `/root` when nobody needs those days any more. It is a copy of the live database, so it holds WeatherAPI values too: delete it within 24 hours if you can.
 
 `ops/restore.sh` takes the file name as `backup ls` shows it. It checks the copy with `PRAGMA integrity_check`, and prints one line that starts with `restored:` and counts the Fetch Runs and the hours in the copy. It refuses with exit code 3 while `web` runs, while a fetch runs (the timer's or a manual one), while the `data` volume holds a database, or when the copy is from before the switch to TMD. If it refuses because the volume holds a database you did not expect, a fetch ran after `docker volume rm`: run `docker volume rm` again and repeat the restore.
 
@@ -384,7 +439,7 @@ The block stops at the first error, and it has worked only when it prints `resto
 
 The restore test proves that a nightly snapshot, and the backup inside it, bring the dashboard back. Run it before the first release and again after each major change. It uses a temporary LXC with a new ID, `292`, restored from the newest snapshot of `220`.
 
-The restored LXC is a copy of production, with the production tunnel token and TMD token, and its timers enabled. Start it with its network down, and turn those off before the network comes up.
+The restored LXC is a copy of production, with the production tunnel token, TMD token and WeatherAPI key, and its timers enabled. Start it with its network down, and turn those off before the network comes up.
 
 1. **host.** Restore the newest snapshot as LXC `292` with a new MAC address and its network down:
 
@@ -404,7 +459,7 @@ The restored LXC is a copy of production, with the production tunnel token and T
    docker compose down
    ```
 
-   In `.env`, empty `TMD_NWP_TOKEN` and `CLOUDFLARE_TUNNEL_TOKEN`.
+   In `.env`, empty `TMD_NWP_TOKEN`, `WEATHERAPI_KEY` and `CLOUDFLARE_TUNNEL_TOKEN`.
 
 3. **LXC 292.** Restore the newest nightly backup into an empty `data` volume, as above:
 
@@ -428,7 +483,7 @@ The developer's machine runs the same backup and restore, with made-up data, thr
 Before each GitHub Release, do these and write the results in the release notes:
 
 1. **The owner's two checks.** [Records](#records) has the token's expiry date, which has not passed, and TMD's answer that its terms allow the page and the image ([the owner's two checks](#the-owners-two-checks)).
-2. **Smoke test.** **LXC.** [The TMD smoke test](#the-tmd-smoke-test) ends with `smoke: ok`. Record the hours it printed, never the token.
+2. **Smoke tests.** **LXC.** [The TMD smoke test](#the-tmd-smoke-test) and [the WeatherAPI smoke test](#the-weatherapi-smoke-test) both end with `smoke: ok`. Record the hours they printed, never the token or the key.
 3. **Lighthouse.** In Chrome DevTools, Lighthouse, mode Navigation, device Mobile, on `https://heat.example.org/`. Record the Performance, Accessibility, Best practices and SEO scores.
 4. **Accessibility by hand.**
    - Keyboard only: Tab reaches every Province name in the dangerous-Province lists, Enter or Space pins its tooltip on the map, Escape closes it, and the focus is always visible.
@@ -443,7 +498,7 @@ Before each GitHub Release, do these and write the results in the release notes:
 Once a week. UptimeRobot alerts only on `/health`, so this check is how a failed backup or a full disk is found.
 
 1. **Timers. LXC.** `systemctl list-timers 'heat-health-*'`: both have a next and a last run. `systemctl --failed`: no `heat-health-*` unit.
-2. **Fetch log. LXC.** `journalctl -u heat-health-fetch.service --since -7d | grep -c 'fetch: run .* ok,'`: close to 168, one for each hour of the week. Fewer means slots that stayed short of a Point. The same command with `grep 'fetch: run'` lists every attempt. `journalctl -u heat-health-dashboard-image.service --since -7d | grep 'dashboard-image:'`: one image after each fetch job.
+2. **Fetch log. LXC.** `journalctl -u heat-health-fetch.service --since -7d | grep -c 'fetch: run .* ok,'`: close to 168, one for each hour of the week. Fewer means slots that stayed short of a Point. The same command with `grep 'fetch: run'` lists every attempt, and with `grep 'fetch: weatherapi'` the WeatherAPI part, which no alert covers. `journalctl -u heat-health-dashboard-image.service --since -7d | grep 'dashboard-image:'`: one image after each fetch job.
 3. **Backups. LXC.** `docker compose run --rm --no-deps backup ls -l /backups`: 7 copies, the newest from this morning, sizes not smaller than before without a reason.
 4. **Snapshots. host.** `pvesm list backup-store --vmid 220`: 7 snapshots, the newest from this morning.
 5. **TMD token.** Compare its expiry date in [Records](#tmd-token) with today, and [change it](#changing-the-tmd-token) before that date.
@@ -452,7 +507,7 @@ Once a week. UptimeRobot alerts only on `/health`, so this check is how a failed
 
 ## 8. Switch from WeatherAPI to TMD
 
-This is for a server that runs a version that fetches from WeatherAPI at 06:00 and 18:00. A new server starts with [section 1](#1-first-install). Keep the order of the steps: up to step 4 nothing is lost, and you can stop and [go back](#83-go-back-to-weatherapi) at any point.
+This is for a server that runs a version that fetches everything from WeatherAPI at 06:00 and 18:00. It is not about this version's own use of WeatherAPI, which is only for the day after tomorrow and needs no switch. A new server starts with [section 1](#1-first-install). Keep the order of the steps: up to step 4 nothing is lost, and you can stop and [go back](#83-go-back-to-weatherapi) at any point.
 
 > ⚠️ **Starting the new version deletes the old data.** When `web` or a fetch job of the new version first opens the database, its migration `0003_drop_weatherapi` drops the old version's three tables: `forecast_hour` with every WeatherAPI forecast, `history_hour` with all history, and `fetch_run` with the fetch log. The trend chart starts again from nothing and gains one day per day; TMD has no past days to fill it with. **Do not start without the owner's order.** The only way back is the backup of step 2, with the old image and the old files.
 
@@ -497,8 +552,8 @@ The nightly backup keeps only the newest 7 files, so a copy that stays in the `b
 set -euo pipefail
 cd /opt/heat-health-dashboard
 # Only the old version's files belong in the folder.
-grep -q 'WEATHERAPI_KEY:' compose.yaml || { echo 'stop: compose.yaml is already the new version' >&2; exit 1; }
-grep -q '^WEATHERAPI_KEY=.' .env || { echo 'stop: .env is already changed for TMD' >&2; exit 1; }
+if grep -q 'TMD_NWP_TOKEN:' compose.yaml; then echo 'stop: compose.yaml is already the new version' >&2; exit 1; fi
+if grep -q '^TMD_NWP_TOKEN=.' .env; then echo 'stop: .env is already changed for TMD' >&2; exit 1; fi
 KEEP=/root/heat-health-before-tmd-$(date +%Y%m%d-%H%M%S)
 mkdir -m 700 $KEEP $KEEP/units
 cp -a /opt/heat-health-dashboard $KEEP/project
@@ -530,7 +585,7 @@ echo "step 2 done: $KEEP"
 #### Step 3: put in the new files and the token
 
 1. Copy `compose.yaml`, `.env.example`, `ops/` and this runbook of the new version into `/opt/heat-health-dashboard`, as in [1.2](#12-copy-the-project-files). Do not copy the units to `/etc/systemd/system` yet.
-2. In `.env`, add `TMD_NWP_TOKEN` with the token, remove `WEATHERAPI_KEY`, and set `FORECAST_DAYS` to `2`. **Leave `IMAGE_TAG` as it is**: the new tag is what starts the new version.
+2. In `.env`, add `TMD_NWP_TOKEN` with the token, keep `WEATHERAPI_KEY`, which the new version uses for the day after tomorrow, and set `FORECAST_DAYS` to `2`. **Leave `IMAGE_TAG` as it is**: the new tag is what starts the new version.
 3. Check the files:
 
    ```sh
@@ -617,7 +672,7 @@ systemctl list-timers 'heat-health-*'          # the next fetch at the next full
 
 Expect one job at once. systemd counts from the last time the timer itself started the job, so the fetch of step 6 does not count. If a full hour has passed since that time, the timer has missed an hour and catches up. The job then fetches the Points that this hour still lacks, or logs one `fetch: no attempt` line. Both are right. After the next full hour, check that hour's `fetch: run` line in the journal.
 
-Keep the folder of step 2 until the owner says that there is no way back any more. The nightly snapshots hold it too. Then delete it, and delete the WeatherAPI key on weatherapi.com.
+Keep the folder of step 2 until the owner says that there is no way back any more. The nightly snapshots hold it too. Then delete it. Keep the WeatherAPI key: this version uses it for the day after tomorrow.
 
 ### 8.3 Go back to WeatherAPI
 
@@ -775,6 +830,13 @@ TMD's answer to [the owner's second check](#the-owners-two-checks), for a first 
 
 | Date | Asked by | Public page and Dashboard Image allowed | How to name the source | Where the answer is kept |
 | ---- | -------- | --------------------------------------- | ---------------------- | ------------------------ |
+
+### WeatherAPI
+
+Never write the key itself here. The last column is the owner's decision on the [vzdump snapshots](#19-schedule-the-nightly-snapshot).
+
+| Account created | Plan | Used by (one server) | Who changes the key | Decision on the snapshots, by whom and when |
+| --------------- | ---- | -------------------- | ------------------- | ------------------------------------------- |
 
 ### Switch to TMD
 

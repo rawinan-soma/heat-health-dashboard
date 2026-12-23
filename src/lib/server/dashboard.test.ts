@@ -4,7 +4,7 @@ import { loadDashboard, type Dashboard } from './dashboard.ts';
 import { openDb, type Db } from './db/client.ts';
 import { hourlyFetchRun } from './db/schema.ts';
 import { healthOf } from './health.ts';
-import { finishRun, type Hour } from './testing/finish-run.ts';
+import { finishRun, finishWeatherApiRun, type Hour } from './testing/finish-run.ts';
 import { OLD_KHET } from './testing/old-khet.ts';
 import { tempDbPath } from './testing/temp-db.ts';
 
@@ -85,13 +85,17 @@ const hoursOf = (pointId: string, day: string, hours: number[], tempC: number, h
 const countryHours = (day: string, hours: (provCode: string) => number[]): Hour[] =>
 	points.flatMap((p) => hoursOf(p.dist_code, day, hours(p.prov_code), 34, 70));
 
+/** What WeatherAPI gives in these tests, which no TMD reading here equals. */
+const WARM = { dailyMaxHeatIndex: 41.04, maxTempC: 33.33 };
+const WARM_READING = { nationalHeatIndex: 41, riskLevel: 'warning', maxTempC: 33.3 };
+
 const provinceCodes = [...new Set(points.map((p) => p.prov_code))];
 
 describe('a day needs every hour from 10:00 to 18:00', () => {
 	it.each(MIDDAY)('has no reading of a Province whose day lacks %i:00', (missing) => {
 		const db = openDb(tempDbPath());
 		const lacking = MIDDAY.filter((hour) => hour !== missing);
-		const days = [today, '2026-12-14', '2026-12-15'];
+		const days = [today, '2026-12-14'];
 		seed(
 			db,
 			days.flatMap((day) => [
@@ -108,9 +112,8 @@ describe('a day needs every hour from 10:00 to 18:00', () => {
 			danger: [{ provCode: '50', name: 'เชียงใหม่', provinceHeatIndex: 46.8 }]
 		});
 		const chiangMaiOnly = { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 };
-		expect([dashboard.national, ...dashboard.forecast]).toEqual(
-			days.map((date) => ({ date, reading: chiangMaiOnly }))
-		);
+		expect(dashboard.national.reading).toEqual(chiangMaiOnly);
+		expect(dashboard.forecast[0].reading).toEqual(chiangMaiOnly);
 	});
 
 	it.each([9, 19])('takes the highest values from %i:00 when that hour is the hottest', (hour) => {
@@ -197,21 +200,20 @@ describe('a day needs every hour from 10:00 to 18:00', () => {
 const hoursFrom = (first: number, last: number) =>
 	Array.from({ length: last - first + 1 }, (_, i) => first + i);
 
-describe('the next two days from part of a day', () => {
+describe('tomorrow from part of a day', () => {
 	const tomorrow = '2026-12-14';
-	const lastDay = '2026-12-15';
 	const danger = { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 };
 
-	it('gives the second Outlook day the highest Heat Index of the hours it holds, until a fetch covers it to 18:00', () => {
+	it('gives it the highest Heat Index of the hours it holds, until a fetch covers it to 18:00', () => {
 		const db = openDb(tempDbPath());
-		const firstDays = [today, tomorrow].flatMap((day) => hoursOf(PHITSANULOK, day, MIDDAY, 34, 70));
+		const firstDay = hoursOf(PHITSANULOK, today, MIDDAY, 34, 70);
 		const morningSlot = new Date(slot.getTime() - 12 * HOUR);
 		seed(
 			db,
 			[
-				...firstDays,
-				...hoursOf(PHITSANULOK, lastDay, hoursFrom(0, 6), 28, 60),
-				...hoursOf(PHITSANULOK, lastDay, [7], 34, 70)
+				...firstDay,
+				...hoursOf(PHITSANULOK, tomorrow, hoursFrom(0, 6), 28, 60),
+				...hoursOf(PHITSANULOK, tomorrow, [7], 34, 70)
 			],
 			{
 				slot: morningSlot,
@@ -219,24 +221,26 @@ describe('the next two days from part of a day', () => {
 				exactHours: true
 			}
 		);
-		const forecast = () => loadDashboard(db, () => now, FORECAST_DAYS).forecast;
-		expect(forecast()).toStrictEqual([
-			{ date: tomorrow, reading: danger },
-			{ date: lastDay, reading: { ...danger, coveredUntil: 7 } }
-		]);
+		const forecast = () => loadDashboard(db, () => now, FORECAST_DAYS).forecast[0];
+		expect(forecast()).toStrictEqual({
+			date: tomorrow,
+			reading: { ...danger, coveredUntil: 7 },
+			source: 'tmd'
+		});
 
 		seed(
 			db,
 			[
-				...firstDays,
-				...hoursOf(PHITSANULOK, lastDay, hoursFrom(0, 18), 33.15, 41),
-				...hoursOf(PHITSANULOK, lastDay, [19, 20, 21, 22, 23], 28, 60)
+				...firstDay,
+				...hoursOf(PHITSANULOK, tomorrow, hoursFrom(0, 18), 33.15, 41),
+				...hoursOf(PHITSANULOK, tomorrow, [19, 20, 21, 22, 23], 28, 60)
 			],
 			{ exactHours: true }
 		);
-		expect(forecast()[1]).toStrictEqual({
-			date: lastDay,
-			reading: { nationalHeatIndex: 34.2, riskLevel: 'warning', maxTempC: 33.2 }
+		expect(forecast()).toStrictEqual({
+			date: tomorrow,
+			reading: { nationalHeatIndex: 34.2, riskLevel: 'warning', maxTempC: 33.2 },
+			source: 'tmd'
 		});
 	});
 
@@ -245,16 +249,17 @@ describe('the next two days from part of a day', () => {
 		seed(
 			db,
 			[
-				...hoursOf(PHITSANULOK, lastDay, hoursFrom(0, 7), 34, 70),
-				...hoursOf(CHIANG_MAI, lastDay, hoursFrom(0, 13), 34, 70),
-				...hoursOf(CHONBURI, lastDay, hoursFrom(0, 18), 34, 70)
+				...hoursOf(PHITSANULOK, tomorrow, hoursFrom(0, 7), 34, 70),
+				...hoursOf(CHIANG_MAI, tomorrow, hoursFrom(0, 13), 34, 70),
+				...hoursOf(CHONBURI, tomorrow, hoursFrom(0, 18), 34, 70)
 			],
 			{ exactHours: true }
 		);
 		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
-		expect(dashboard.forecast[1]).toStrictEqual({
-			date: lastDay,
-			reading: { ...danger, coveredUntil: 7 }
+		expect(dashboard.forecast[0]).toStrictEqual({
+			date: tomorrow,
+			reading: { ...danger, coveredUntil: 7 },
+			source: 'tmd'
 		});
 		expect(dashboard.firstExpiry).toEqual(new Date(fetchedAt.getTime() + 24 * HOUR));
 	});
@@ -271,7 +276,8 @@ describe('the next two days from part of a day', () => {
 		);
 		expect(loadDashboard(db, () => now, FORECAST_DAYS).forecast[0]).toStrictEqual({
 			date: tomorrow,
-			reading: { ...danger, coveredUntil: 13 }
+			reading: { ...danger, coveredUntil: 13 },
+			source: 'tmd'
 		});
 	});
 
@@ -348,7 +354,7 @@ describe('loadDashboard', () => {
 			riskLevel: 'danger',
 			maxTempC: 34
 		});
-		expect(dashboard.forecast[0]).toEqual({ date: tomorrow, reading: phraNakhon });
+		expect(dashboard.forecast[0].reading).toEqual(phraNakhon);
 		expect(dashboard.trend.at(-1)).toEqual({ date: yesterday, reading: phraNakhon });
 	});
 
@@ -573,19 +579,16 @@ describe('loadDashboard', () => {
 		seed(db, [
 			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 28, humidity: 60 },
 			{ pointId: PHITSANULOK, day: '2026-12-14', hour: 14, tempC: 33, humidity: 41 },
-			{ pointId: PHITSANULOK, day: '2026-12-15', hour: 13, tempC: 35, humidity: 70 },
-			{ pointId: CHIANG_MAI, day: '2026-12-15', hour: 13, tempC: 30, humidity: 60 },
 			{ pointId: PHITSANULOK, day: '2026-12-16', hour: 13, tempC: 36, humidity: 70 }
 		]);
+		finishWeatherApiRun(db, { slot, fetchedAt, day: '2026-12-15', highs: WARM });
 		expect(loadDashboard(db, () => now, 2).forecast).toEqual([
 			{
 				date: '2026-12-14',
-				reading: { nationalHeatIndex: 34.0, riskLevel: 'warning', maxTempC: 33 }
+				reading: { nationalHeatIndex: 34.0, riskLevel: 'warning', maxTempC: 33 },
+				source: 'tmd'
 			},
-			{
-				date: '2026-12-15',
-				reading: { nationalHeatIndex: 41.6, riskLevel: 'warning', maxTempC: 32.5 }
-			}
+			{ date: '2026-12-15', reading: WARM_READING, source: 'weatherapi' }
 		]);
 		expect(loadDashboard(db, () => now, 1).forecast.map((day) => day.date)).toEqual(['2026-12-14']);
 		expect(loadDashboard(db, () => now, 0).forecast).toEqual([]);
@@ -595,8 +598,8 @@ describe('loadDashboard', () => {
 		const dashboard = loadDashboard(openDb(tempDbPath()), () => now, FORECAST_DAYS);
 		expect(dashboard.national).toEqual({ date: today, reading: null });
 		expect(dashboard.forecast).toEqual([
-			{ date: '2026-12-14', reading: null },
-			{ date: '2026-12-15', reading: null }
+			{ date: '2026-12-14', reading: null, source: 'tmd' },
+			{ date: '2026-12-15', reading: null, source: 'weatherapi' }
 		]);
 	});
 
@@ -903,5 +906,162 @@ describe('the latest Fetch Run', () => {
 			id,
 			scheduledSlot: slot
 		});
+	});
+});
+
+describe('the day after tomorrow, from WeatherAPI', () => {
+	const tomorrow = '2026-12-14';
+	const dayAfter = '2026-12-15';
+	const expiry = new Date(fetchedAt.getTime() + 24 * HOUR);
+	const danger = { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 };
+	const tmdDays = ['2026-12-12', today, tomorrow, dayAfter];
+	const warmRun = { slot, fetchedAt, day: dayAfter, highs: WARM };
+	const load = (db: Db, at = now, days = FORECAST_DAYS) => loadDashboard(db, () => at, days);
+	const after = (instant: Date, ms: number) => new Date(instant.getTime() + ms);
+
+	it('shows WeatherAPI on that day alone, and TMD today, tomorrow, on the map and in the trend', () => {
+		const db = openDb(tempDbPath());
+		seed(db, country(tmdDays, 34, 70));
+		finishWeatherApiRun(db, warmRun);
+		const dashboard = load(db);
+		expect(dashboard.forecast).toStrictEqual([
+			{ date: tomorrow, reading: danger, source: 'tmd' },
+			{ date: dayAfter, reading: WARM_READING, source: 'weatherapi' }
+		]);
+		expect(dashboard.national.reading).toEqual(danger);
+		expect(new Set(provinceCodes.map((code) => heatIndexOf(dashboard, code)))).toEqual(
+			new Set([46.8])
+		);
+		expect(dashboard.trend.at(-1)?.reading).toEqual(danger);
+	});
+
+	it('has no data without WeatherAPI, though TMD has every hour of it', () => {
+		const db = openDb(tempDbPath());
+		seed(db, country(tmdDays, 34, 70));
+		expect(load(db).forecast[1]).toStrictEqual({
+			date: dayAfter,
+			reading: null,
+			source: 'weatherapi'
+		});
+	});
+
+	it('has its value and no Covered Until while TMD stops at 11:00 that day', () => {
+		const db = openDb(tempDbPath());
+		seed(
+			db,
+			[
+				...country([today, tomorrow], 34, 70),
+				...points.flatMap((p) => hoursOf(p.dist_code, dayAfter, hoursFrom(0, 11), 28, 60))
+			],
+			{ exactHours: true }
+		);
+		finishWeatherApiRun(db, warmRun);
+		expect(load(db).forecast[1].reading).toStrictEqual(WARM_READING);
+	});
+
+	it('averages the unrounded values of the Points it has, and leaves the others out', () => {
+		const db = openDb(tempDbPath());
+		const pointDay = (pointId: string, dailyMaxHeatIndex: number, maxTempC: number) =>
+			finishWeatherApiRun(db, {
+				...warmRun,
+				highs: { dailyMaxHeatIndex, maxTempC },
+				pointIds: [pointId]
+			});
+		pointDay(PHITSANULOK, 32.2775, 32);
+		pointDay(CHIANG_MAI, 33.7829, 33);
+		expect(load(db).forecast[1].reading).toEqual({
+			nationalHeatIndex: 33.0,
+			riskLevel: 'warning',
+			maxTempC: 32.5
+		});
+	});
+
+	it('changes nothing else on the page or in /health', () => {
+		const db = openDb(tempDbPath());
+		seed(db, country([today, tomorrow], 34, 70));
+		const before = load(db);
+		finishWeatherApiRun(db, { ...warmRun, slot: after(slot, HOUR) });
+		const { forecast, ...rest } = load(db);
+		expect({ ...rest, forecast: [forecast[0]] }).toEqual({
+			...before,
+			forecast: [before.forecast[0]]
+		});
+		expect(healthOf(rest, now)).toEqual(healthOf(before, now));
+	});
+
+	it('leaves the banner up and TMD without data when only WeatherAPI has data', () => {
+		const db = openDb(tempDbPath());
+		finishWeatherApiRun(db, warmRun);
+		const dashboard = load(db);
+		expect(dashboard).toMatchObject({
+			fetchFailedBanner: true,
+			missingProvinces: 77,
+			dataTime: null,
+			latestRun: null
+		});
+		expect(dashboard.forecast.map((day) => day.reading)).toEqual([null, WARM_READING]);
+	});
+
+	it('shows after a WeatherAPI run alone, on a page that was already computed', () => {
+		const db = openDb(tempDbPath());
+		seed(db, country([today, tomorrow], 34, 70));
+		expect(load(db).forecast[1].reading).toBeNull();
+		finishWeatherApiRun(db, warmRun);
+		const shown = load(db);
+		expect(shown.forecast[1].reading).toEqual(WARM_READING);
+		expect(load(db)).toBe(shown);
+	});
+
+	it('is gone 1 ms after 24 hours, from a page that was already computed', () => {
+		const db = openDb(tempDbPath());
+		seed(db, country([today, tomorrow], 34, 70), { fetchedAt: after(fetchedAt, HOUR) });
+		// At the expiry it is 2026-12-14, whose day after tomorrow is 12-16.
+		finishWeatherApiRun(db, { ...warmRun, day: '2026-12-16' });
+		const warm = load(db, expiry);
+		expect(warm.forecast[1].reading).toEqual(WARM_READING);
+		expect(load(db, expiry)).toBe(warm);
+		const gone = load(db, after(expiry, 1));
+		expect(gone.forecast[1]).toStrictEqual({
+			date: '2026-12-16',
+			reading: null,
+			source: 'weatherapi'
+		});
+		expect(gone.national.reading).toEqual(danger);
+	});
+
+	it('sets the first expiry when its value is the first on the page to expire', () => {
+		const db = openDb(tempDbPath());
+		seed(db, country([today, tomorrow], 34, 70), { fetchedAt: after(fetchedAt, HOUR) });
+		expect(load(db).firstExpiry).toEqual(after(expiry, HOUR));
+		finishWeatherApiRun(db, warmRun);
+		expect(load(db).firstExpiry).toEqual(expiry);
+		expect(load(db, now, 1).firstExpiry).toEqual(after(expiry, HOUR));
+	});
+
+	it('gives way to TMD at midnight, and never shows in tomorrow or the trend', () => {
+		const db = openDb(tempDbPath());
+		seed(db, country([today, tomorrow, dayAfter], 34, 70));
+		finishWeatherApiRun(db, warmRun);
+		const midnight = new Date('2026-12-13T17:00:00Z');
+		expect(load(db, after(midnight, -1)).forecast[1].reading).toEqual(WARM_READING);
+		expect(load(db, midnight).forecast).toStrictEqual([
+			{ date: dayAfter, reading: danger, source: 'tmd' },
+			{ date: '2026-12-16', reading: null, source: 'weatherapi' }
+		]);
+
+		const other = openDb(tempDbPath());
+		finishWeatherApiRun(other, warmRun);
+		const threeDaysOn = load(other, new Date('2026-12-16T05:00:00Z'));
+		expect(load(other, midnight).forecast[0].reading).toBeNull();
+		expect(threeDaysOn.trend.every((day) => day.reading === null)).toBe(true);
+	});
+
+	it.each([0, 1])('is not read with %i forecast days', (days) => {
+		const db = openDb(tempDbPath());
+		seed(db, country([today, tomorrow], 34, 70));
+		const before = load(db, now, days);
+		finishWeatherApiRun(db, { ...warmRun, fetchedAt: hourBefore });
+		expect(load(db, now, days)).toBe(before);
+		expect(before.forecast).toHaveLength(days);
 	});
 });

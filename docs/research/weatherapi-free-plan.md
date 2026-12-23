@@ -1,6 +1,6 @@
 # WeatherAPI.com Free plan: what it gives a 126-point daily heat-index job
 
-Research for issue #2. **The design target is the Free plan.** The user has confirmed the account is on Free. [Starter differences](#starter-differences-upgrade-option) covers the upgrade option. Sources were read on 2026-12-13. The claims come from weatherapi.com's own pricing page, docs, terms and changelog. Claims marked **unverified** need one live call to confirm. A live check came later and is reported in [Live check (2026-12-13)](#live-check-2026-12-13). The user says the account is on Free, but on 2026-12-13 the key still returned Business-level data. So the Free limits are still untested; see that section.
+Research for issue #2. **The design target is the Free plan.** The user has confirmed the account is on Free. [Starter differences](#starter-differences-upgrade-option) covers the upgrade option. Sources were read on 2026-12-13. The claims come from weatherapi.com's own pricing page, docs, terms and changelog. Claims marked **unverified** need one live call to confirm. A live check came later and is reported in [Live check (2026-12-13)](#live-check-2026-12-13). The user says the account is on Free, but on 2026-12-13 the key still returned Business-level data. So the Free limits were still untested then. A check on 2026-12-23 confirmed those that the dashboard needs: see [Live check on the Free plan (2026-12-23)](#live-check-on-the-free-plan-2026-12-23).
 
 Workload assumed: one run a day at 06:00 Asia/Bangkok, 126 lat/lon points (76 provincial Mueang districts and 50 Bangkok khet). Each run needs the daily max heat index for today plus the next 3 days, and yesterday's value for a 5-day trend.
 
@@ -151,6 +151,19 @@ What the history timing result does and doesn't prove:
 - It proves that yesterday's (2026-12-12) history was available at 15:19 UTC on 2026-12-13. That is about 15 h after UTC midnight and 22 h after Bangkok midnight.
 - It does **not** settle the 06:00 Bangkok question. 06:00 ICT on day D+1 is 23:00 UTC on day D. Those calls were not made. Also, `dt=today` returned data, so history.json may serve the current forecast for dates that are not archived yet. In that case a request at 06:00 ICT could succeed, but return a forecast instead of the post-midnight archive.
 - To settle it, call `history.json?dt=<yesterday>` at 06:00 ICT and again at 08:00 ICT on the same day, and compare the hourly values.
+
+## Live check on the Free plan (2026-12-23)
+
+On 2026-12-23 at 13:19 Asia/Bangkok, `forecast.json?days=3` was called once for each of the 77 Points of the dashboard (#87).
+
+| Question left open above | Live result | Status |
+|---|---|---|
+| Does the key have Free limits now? | `x-ratelimit-limit: 10`, the Free limit. On 2026-12-13 it was 100. | **Confirmed** |
+| Free = 3 forecast days | All 77 Points got 2026-12-23, 24 and 25, 24 hours each | **Confirmed** |
+| What does `days=4` do on Free? | It returns 3 days, with no error | **Settled** |
+| Is the afternoon of the third day complete? | `temp_c` and `humidity` were there for every hour from 10:00 to 18:00, for all 77 Points | **Confirmed**, on one day |
+
+History on Free, the answer when the quota is used up and a real 429 were not checked. These calls went to the API directly, not through the project's code. ADR 0008 uses this result: the day after tomorrow comes from WeatherAPI.
 
 ## Implications for the design (for #5 / #6), Free plan
 

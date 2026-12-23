@@ -26,6 +26,12 @@ import {
 	type FakeTmdAnswer,
 	type RespondTmd
 } from '../../../../src/lib/server/testing/fake-tmd.ts';
+import {
+	FAKE_WEATHERAPI_KEY,
+	startFakeWeatherApi,
+	type FakeWeatherApi,
+	type RespondWeatherApi
+} from '../../../../src/lib/server/testing/fake-weatherapi.ts';
 import { runFetchTmdEntry } from '../../../../src/lib/server/testing/fetch-tmd-entry.ts';
 import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
@@ -64,7 +70,8 @@ import {
 	respond as e2eRespond,
 	SERVER_ERROR,
 	shortDaysRespond,
-	trendRespond
+	trendRespond,
+	WEATHERAPI_SOURCE
 } from '../../../../tests/e2e/scenario.ts';
 
 const usage =
@@ -94,6 +101,8 @@ type Scenario = {
 	description: string;
 	/** null means no fetch runs at launch. */
 	fetch: Answers | null;
+	/** What the fake WeatherAPI answers; its recorded days unless given. */
+	weatherApi?: RespondWeatherApi;
 	/** The fetch entry is meant to exit 1, so launch does not stop on it. */
 	expectFailure?: boolean;
 	/** Launch fetches at each of these instants, in order, unless --fetch-at names one. */
@@ -139,6 +148,10 @@ function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 
 const forecastHeading = (days: number) => `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`;
 
+/** The card of 2026-12-15 while the server's day is 12-13: WeatherAPI's recorded day, or none. */
+const DAY_AFTER = expectedForecastCards(2)[1];
+const DAY_AFTER_NO_DATA = `15 ธ.ค. — ไม่มีข้อมูล ${WEATHERAPI_SOURCE}`;
+
 const MALFORMED_PROVINCES = ['95', '96'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
 const DATA_TIME = `ข้อมูลล่าสุด: ${expectedNational.dataTime}`;
@@ -169,6 +182,24 @@ const scenarios: Record<string, Scenario> = {
 				'อันตราย 1 จังหวัด',
 				`${expectedProvinces['20'].name} ${expectedProvinces['20'].heatIndex} °C`
 			]
+		}
+	},
+	'weatherapi-fails': {
+		description:
+			'the e2e answers from TMD while WeatherAPI refuses the key with HTTP 403, so only the day after tomorrow has no data and the fetch ends as in e2e',
+		fetch: () => e2eRespond,
+		weatherApi: () => ({ kind: 'error', status: 403, code: 2008, message: 'API key disabled.' }),
+		pinned: {
+			levels: Object.fromEntries(
+				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
+			),
+			tooltip: expectedTooltip,
+			cards: (shown) => ({
+				stamp: DATA_TIME,
+				...expectedTodayCards(),
+				forecastHeading: forecastHeading(shown),
+				forecast: [expectedForecastCards(2)[0], DAY_AFTER_NO_DATA].slice(0, shown)
+			})
 		}
 	},
 	full: {
@@ -204,7 +235,7 @@ const scenarios: Record<string, Scenario> = {
 				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
 				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
 				forecastHeading: forecastHeading(shown),
-				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', '15 ธ.ค. — ไม่มีข้อมูล']
+				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', DAY_AFTER_NO_DATA]
 			}),
 			trend: ['2026-12-08 -', '2026-12-09 -', '2026-12-10 -', '2026-12-11 -', '2026-12-12 38.2'],
 			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
@@ -212,8 +243,8 @@ const scenarios: Record<string, Scenario> = {
 	},
 	'empty-hours': {
 		description:
-			'every Point answers the recorded hours, but those from 12:00 on 12-15 come with "data":[] as TMD sent them on 2026-12-21 (#81), so the run is ok with 77 Points and the second forecast card shows a Partial Day covered to 11:00',
-		fetch: () => () => ({ kind: 'sample', empty: (time) => time >= '2026-12-15T12' }),
+			'every Point answers the recorded hours, but those from 12:00 on 12-14 come with "data":[] as TMD sent them on 2026-12-21 (#81), so the run is ok with 77 Points and the card of tomorrow shows a Partial Day covered to 11:00',
+		fetch: () => () => ({ kind: 'sample', empty: (time) => time >= '2026-12-14T12' }),
 		pinned: {
 			levels: { '10': 'warning' },
 			tooltip: recordedTooltip
@@ -267,13 +298,13 @@ const scenarios: Record<string, Scenario> = {
 				stamp: 'ข้อมูลล่าสุด: 13 ธ.ค. 2569 18:00 น.',
 				...expectedTodayCards(),
 				forecastHeading: forecastHeading(shown),
-				forecast: ['พรุ่งนี้ 14 ธ.ค. 23.2 °C ปกติ', '15 ธ.ค. 22.4 °C ปกติ']
+				forecast: ['พรุ่งนี้ 14 ธ.ค. 23.2 °C ปกติ', DAY_AFTER]
 			})
 		}
 	},
 	'short-days': {
 		description:
-			'every forecast ends at 07:00 on 12-15, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, and tomorrow Chonburi lacks 13:00 and 14:00, so Chonburi has no data, and the second forecast card shows a Partial Day covered to 07:00 (tests/e2e/scenario.ts)',
+			'every TMD forecast ends at 11:00 on 12-14, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, and tomorrow Chonburi lacks 09:00, so Chonburi has no data, and the card of tomorrow shows a Partial Day covered to 11:00 (tests/e2e/scenario.ts)',
 		fetch: () => shortDaysRespond,
 		pinned: {
 			levels: expectedShortDays.levels,
@@ -302,7 +333,7 @@ const scenarios: Record<string, Scenario> = {
 				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
 				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
 				forecastHeading: forecastHeading(shown),
-				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', '15 ธ.ค. 37.3 °C เตือนภัย']
+				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', DAY_AFTER]
 			}),
 			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
 		}
@@ -422,6 +453,9 @@ function collect(child: ChildProcess): Promise<ProcessResult> {
 	return new Promise((done) => child.on('close', (status) => done({ status, stdout, stderr })));
 }
 
+type FetchScenario = { fetch: Answers; weatherApi?: RespondWeatherApi };
+type FetchResult = ProcessResult & { requests: number; weatherApiRequests: number };
+
 /**
  * Where a run's server lives: `node <run>/build` on a SQLite file, or the web service of the
  * production Compose project on its `data` volume. launch picks it with --target; every command
@@ -435,7 +469,7 @@ type Target = {
 	serverLog(): string;
 	hasDatabase(): boolean;
 	sql(statement: string): Rows;
-	fetch(answers: Answers, at: Date | undefined): Promise<ProcessResult & { requests: number }>;
+	fetch(scenario: FetchScenario, at: Date | undefined): Promise<FetchResult>;
 	/** Runs the image job; `url` replaces the render page (node runs only). */
 	makeImage(url?: string): Promise<ProcessResult>;
 	stop(): Promise<void>;
@@ -467,7 +501,7 @@ function nodeTarget(run: Run): Target {
 			if (!existsSync(join(ROOT, 'build/index.js'))) fail('no build/ yet; drop --no-build');
 			cpSync(join(ROOT, 'build'), p.build, { recursive: true });
 			const log = openSync(join(p.evidence, 'server.log'), 'a');
-			// A clean environment: the server never needs, and must never see, the TMD token.
+			// A clean environment: the server never needs, and must never see, the TMD token or the WeatherAPI key.
 			const server = spawn(process.execPath, [p.build], {
 				cwd: ROOT,
 				detached: true,
@@ -500,13 +534,14 @@ function nodeTarget(run: Run): Target {
 				sqlite.close();
 			}
 		},
-		async fetch(answers, at = new Date()) {
-			const { results, requests } = await runFetchTmdEntry({
+		async fetch({ fetch, weatherApi }, at = new Date()) {
+			const { results, ...requests } = await runFetchTmdEntry({
 				databasePath: p.db,
-				respond: answers(dateBkk(at)),
+				respond: fetch(dateBkk(at)),
+				respondWeatherApi: weatherApi,
 				now: at
 			});
-			return { ...results[0], requests };
+			return { ...results[0], ...requests };
 		},
 		makeImage: (url) =>
 			collect(
@@ -544,11 +579,12 @@ function composeTarget(run: Run): Target {
 	return {
 		describe: `web of Compose project ${project} is running`,
 		start({ build, now, forecastDays }) {
-			// Made-up values only: the token, and the variables compose.verify.yaml reads.
+			// Made-up values only: the token, the key and the variables compose.verify.yaml reads.
 			writeFileSync(
 				p.composeEnv,
 				[
 					`TMD_NWP_TOKEN=${FAKE_TMD_TOKEN}`,
+					`WEATHERAPI_KEY=${FAKE_WEATHERAPI_KEY}`,
 					`FORECAST_DAYS=${forecastDays}`,
 					'CLOUDFLARE_TUNNEL_TOKEN=',
 					`SITE_URL=${VERIFY_SITE_URL}`,
@@ -575,13 +611,17 @@ function composeTarget(run: Run): Target {
 			const out = composeOrFail(run, ['exec', '-T', 'web', 'sh', '-c', script, 'sh', statement]);
 			return out.trim() ? (JSON.parse(out) as Rows) : [];
 		},
-		async fetch(answers, at = new Date()) {
-			const fake = await fakeTmdForContainers(answers(dateBkk(at)), at);
+		async fetch({ fetch, weatherApi }, at = new Date()) {
+			const fakes = await fakesForContainers(fetch(dateBkk(at)), at, weatherApi);
 			try {
-				const result = await collect(composeFetch(run, fake, at));
-				return { ...result, requests: fake.requests.length };
+				const result = await collect(composeFetch(run, fakes, at));
+				return {
+					...result,
+					requests: fakes.tmd.requests.length,
+					weatherApiRequests: fakes.weatherApi.requests.length
+				};
 			} finally {
-				await fake.close();
+				await fakes.close();
 			}
 		},
 		// The command the systemd unit runs after each fetch job.
@@ -603,8 +643,8 @@ function composeTarget(run: Run): Target {
 
 /**
  * Runs `docker compose` on a compose run's project. The environment is built from nothing, so a
- * TMD_NWP_TOKEN in your shell or a .env in the repository root never reaches a container: Compose
- * reads only the run's compose.env, which holds a made-up token.
+ * TMD_NWP_TOKEN or WEATHERAPI_KEY in your shell or a .env in the repository root never reaches a
+ * container: Compose reads only the run's compose.env, which holds made-up ones.
  */
 function compose(run: Run, args: string[]): SpawnSyncReturns<string> {
 	return spawnSync('docker', ['compose', ...args], {
@@ -632,11 +672,17 @@ function composeOrFail(run: Run, args: string[]): string {
 	return result.stdout;
 }
 
+type Fakes = { tmd: FakeTmd; weatherApi: FakeWeatherApi; close(): Promise<unknown> };
+
 /**
- * The fake TMD on the Docker bridge's gateway, which host.docker.internal names in the fetch
- * container (compose.verify.yaml).
+ * The fake TMD and the fake WeatherAPI on the Docker bridge's gateway, which host.docker.internal
+ * names in the fetch container (compose.verify.yaml).
  */
-async function fakeTmdForContainers(respond: RespondTmd, at: Date): Promise<FakeTmd> {
+async function fakesForContainers(
+	respond: RespondTmd,
+	at: Date,
+	respondWeatherApi?: RespondWeatherApi
+): Promise<Fakes> {
 	const result = spawnSync(
 		'docker',
 		['network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}'],
@@ -644,13 +690,21 @@ async function fakeTmdForContainers(respond: RespondTmd, at: Date): Promise<Fake
 	);
 	const host = result.stdout.trim();
 	if (result.status !== 0 || !host) fail(`no Docker bridge gateway: ${result.stderr}`);
-	return startFakeTmd({ respond, now: () => at, host });
+	const now = () => at;
+	const tmd = await startFakeTmd({ respond, now, host });
+	const weatherApi = await startFakeWeatherApi({ respond: respondWeatherApi, now, host });
+	return { tmd, weatherApi, close: () => Promise.all([tmd.close(), weatherApi.close()]) };
 }
 
-/** Starts the `fetch` service as the systemd timer does, against `fake`. */
-function composeFetch(run: Run, fake: FakeTmd, at: Date): ChildProcess {
-	const baseUrl = `http://host.docker.internal:${new URL(fake.baseUrl).port}`;
-	const env = ['-e', `TMD_BASE_URL=${baseUrl}`, '-e', `FIXED_NOW=${at.toISOString()}`];
+/** Starts the `fetch` service as the systemd timer does, against `fakes`. */
+function composeFetch(run: Run, fakes: Fakes, at: Date): ChildProcess {
+	const reachable = ({ baseUrl }: { baseUrl: string }) =>
+		`http://host.docker.internal:${new URL(baseUrl).port}`;
+	const env = [
+		`TMD_BASE_URL=${reachable(fakes.tmd)}`,
+		`WEATHERAPI_BASE_URL=${reachable(fakes.weatherApi)}`,
+		`FIXED_NOW=${at.toISOString()}`
+	].flatMap((variable) => ['-e', variable]);
 	return spawn('docker', ['compose', 'run', '--rm', '-T', ...env, 'fetch'], {
 		cwd: ROOT,
 		env: composeEnv(run)
@@ -692,9 +746,9 @@ async function waitReady(run: Run, timeoutMs = 60_000) {
 }
 
 async function runFetch(run: Run, scenario: string, at: Date | undefined) {
-	const { fetch: answers } = scenarios[scenario];
+	const { fetch: answers, weatherApi } = scenarios[scenario];
 	if (!answers) return null;
-	const result = await targetOf(run).fetch(answers, at);
+	const result = await targetOf(run).fetch({ fetch: answers, weatherApi }, at);
 	run.fetches += 1;
 	run.scenario = scenario;
 	writeRun(run);
@@ -702,10 +756,12 @@ async function runFetch(run: Run, scenario: string, at: Date | undefined) {
 	writeFileSync(
 		log,
 		`scenario ${scenario}, at ${at?.toISOString() ?? 'real clock'}, exit ${result.status}, ` +
-			`${result.requests} requests to the fake TMD\n${result.stdout}${result.stderr}`
+			`${result.requests} requests to the fake TMD, ` +
+			`${result.weatherApiRequests} to the fake WeatherAPI\n${result.stdout}${result.stderr}`
 	);
+	const { status: exit, requests, weatherApiRequests } = result;
 	const lines = result.stdout.trim().split('\n');
-	return { exit: result.status, requests: result.requests, log, lastLines: lines.slice(-2) };
+	return { exit, requests, weatherApiRequests, log, lastLines: lines.slice(-2) };
 }
 
 async function launch(args: string[]) {
@@ -839,7 +895,11 @@ async function doctor(args: string[]) {
 			'point_fetch by slot':
 				'SELECT scheduled_slot, count(*) AS points, min(fetched_at) AS first, max(fetched_at) AS last FROM point_fetch GROUP BY scheduled_slot ORDER BY scheduled_slot',
 			'point_hour by day':
-				'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM point_hour GROUP BY date_bkk ORDER BY date_bkk'
+				'SELECT date_bkk, count(DISTINCT point_id) AS points, count(*) AS hours FROM point_hour GROUP BY date_bkk ORDER BY date_bkk',
+			weatherapi_fetch_run:
+				'SELECT id, attempt, status, slot_points, fetched_points, requests, scheduled_slot, error FROM weatherapi_fetch_run ORDER BY id',
+			'weatherapi_point_day by day':
+				'SELECT date_bkk, count(*) AS points, min(fetched_at) AS first, max(fetched_at) AS last FROM weatherapi_point_day GROUP BY date_bkk'
 		};
 		for (const [name, query] of Object.entries(queries)) {
 			console.log(`info ${name} ${JSON.stringify(target.sql(query))}`);
@@ -1371,6 +1431,14 @@ while (Date.now() < end) {
 }
 console.log(rows);`;
 
+/** Prints whether a SQLite file or its write-ahead log holds a number as SQLite stores a REAL. */
+const FIND_DOUBLE = `const { existsSync, readFileSync } = require('node:fs');
+const [file, value] = process.argv.slice(1);
+const bytes = Buffer.alloc(8);
+bytes.writeDoubleBE(Number(value));
+const files = [file, file + '-wal'].filter((path) => existsSync(path));
+console.log(files.some((path) => readFileSync(path).includes(bytes)));`;
+
 /**
  * The backup and restore of a compose run, through ops/backup.sh and ops/restore.sh in the order
  * docs/runbook.md gives. A writer in the web container inserts rows into a verify_write table for
@@ -1380,7 +1448,9 @@ console.log(rows);`;
  * restore into an emptied volume, after which web serves the restored Fetch Runs. Before that, the
  * emptied volume gets a database as the version before the switch to TMD made it: backup must copy
  * it, and restore must refuse that copy and leave the volume empty. `restore.sh --check` must accept
- * the good copy while web runs and refuse the one from before the switch.
+ * the good copy while web runs and refuse the one from before the switch. The copy may hold nothing
+ * from WeatherAPI, in its tables or in the bytes of its free pages, and a fetch in the restored
+ * database brings the day after tomorrow back within the same slot.
  */
 async function backup(args: string[]) {
 	const { values } = parseArgs({ args, options: { run: { type: 'string' } } });
@@ -1402,6 +1472,26 @@ async function backup(args: string[]) {
 	};
 	const count = (statement: string) => Number(firstCell(target.sql(statement)));
 	const fetchRuns = count('SELECT count(*) FROM hourly_fetch_run');
+	const weatherApiRows = () =>
+		count(
+			'SELECT (SELECT count(*) FROM weatherapi_point_day) + (SELECT count(*) FROM weatherapi_fetch_run)'
+		);
+	const liveWeatherApiRows = weatherApiRows();
+	// A Heat Index, which no TMD table stores. 17 digits name the double exactly.
+	const weatherApiValue = Number(
+		firstCell(
+			target.sql(
+				"SELECT printf('%!.17g', max(daily_max_heat_index)) AS value FROM weatherapi_point_day"
+			)
+		)
+	);
+	/** Whether the bytes of `file`, or of its write-ahead log, hold that value as SQLite stores it. */
+	const holdsWeatherApiValue = (service: string, file: string) => {
+		const search = ['node', '-e', FIND_DOUBLE, file, String(weatherApiValue)];
+		const args = service === 'web' ? ['exec', '-T'] : ['run', '--rm', '--no-deps', '-T'];
+		return composeOrFail(run, [...args, service, ...search]).trim() === 'true';
+	};
+	const liveHoldsValue = holdsWeatherApiValue('web', '/data/heat-health.db');
 
 	const writer = collect(
 		spawn(
@@ -1433,7 +1523,13 @@ async function backup(args: string[]) {
 		integrity: inCopy('PRAGMA integrity_check'),
 		journalMode: inCopy('PRAGMA journal_mode'),
 		fetchRuns: Number(inCopy('SELECT count(*) FROM hourly_fetch_run')),
-		rowsWritten: Number(inCopy('SELECT count(*) FROM verify_write'))
+		rowsWritten: Number(inCopy('SELECT count(*) FROM verify_write')),
+		weatherApiRows: Number(
+			inCopy(
+				'SELECT (SELECT count(*) FROM weatherapi_point_day) + (SELECT count(*) FROM weatherapi_fetch_run)'
+			)
+		),
+		holdsWeatherApiValue: holdsWeatherApiValue('backup', `/backups/${name}`)
 	};
 
 	// A minute into the hour after the latest slot, which has no attempt yet, so the fetch starts one.
@@ -1445,7 +1541,7 @@ async function backup(args: string[]) {
 	composeOrFail(run, ['stop', 'web']);
 	composeOrFail(run, ['rm', '-f', 'web']);
 
-	const hang = await fakeTmdForContainers(() => ({ kind: 'hang' }), hangAt);
+	const hang = await fakesForContainers(() => ({ kind: 'hang' }), hangAt);
 	const hanging = collect(composeFetch(run, hang, hangAt));
 	// `ps -a`, as ops/restore.sh: `ps fetch` misses the one-off container once web is stopped.
 	const fetchIds = () =>
@@ -1454,10 +1550,10 @@ async function backup(args: string[]) {
 			.filter((line) => /^fetch \S+ running$/.test(line))
 			.map((line) => line.split(' ')[1]);
 	const waitUntil = Date.now() + 60_000;
-	while (hang.requests.length === 0 && Date.now() < waitUntil) {
+	while (hang.tmd.requests.length === 0 && Date.now() < waitUntil) {
 		await new Promise((done) => setTimeout(done, 250));
 	}
-	const fetchRunning = fetchIds().length > 0 && hang.requests.length > 0;
+	const fetchRunning = fetchIds().length > 0 && hang.tmd.requests.length > 0;
 	const whileFetching = script('restore.sh', name);
 	for (const id of fetchIds()) spawnSync('docker', ['rm', '-f', id], { encoding: 'utf8' });
 	await hanging;
@@ -1488,8 +1584,12 @@ async function backup(args: string[]) {
 		health: { status: health.status, body: await health.json() },
 		fetchRuns: count('SELECT count(*) FROM hourly_fetch_run'),
 		rowsWritten: count('SELECT count(*) FROM verify_write'),
-		journalMode: String(firstCell(target.sql('PRAGMA journal_mode')))
+		journalMode: String(firstCell(target.sql('PRAGMA journal_mode'))),
+		weatherApiRows: weatherApiRows()
 	};
+	const { fetch: answers } = scenarios[run.scenario];
+	await target.fetch({ fetch: answers! }, new Date(latestSlot + 60_000));
+	const refetchedPoints = count('SELECT count(*) FROM weatherapi_point_day');
 
 	const checks = {
 		'backup.sh exits 0': made.exit === 0,
@@ -1499,6 +1599,9 @@ async function backup(args: string[]) {
 		'the copy holds every Fetch Run': copy.fetchRuns === fetchRuns,
 		'the copy holds some written rows but not all':
 			copy.rowsWritten > 0 && copy.rowsWritten < rowsWritten,
+		'the live database holds values from WeatherAPI': liveWeatherApiRows > 0 && liveHoldsValue,
+		'the copy holds no row from WeatherAPI': copy.weatherApiRows === 0,
+		"the copy's bytes hold no value from WeatherAPI": !copy.holdsWeatherApiValue,
 		'restore --check accepts the copy while web runs':
 			checked.exit === 0 && checked.output.includes(`check ok: ${name}`),
 		'restore refuses while web runs, with exit 3': whileRunning.exit === 3,
@@ -1520,7 +1623,9 @@ async function backup(args: string[]) {
 		),
 		'web serves the restored Fetch Runs': after.fetchRuns === fetchRuns,
 		'web reads the copy as it was': after.rowsWritten === copy.rowsWritten,
-		'web turns WAL back on': after.journalMode === 'wal'
+		'web turns WAL back on': after.journalMode === 'wal',
+		'the restored database holds no row from WeatherAPI': after.weatherApiRows === 0,
+		'a fetch in the same slot brings the day after tomorrow back': refetchedPoints === 77
 	};
 	const ok = Object.values(checks).every(Boolean);
 	const summary = {
@@ -1541,6 +1646,7 @@ async function backup(args: string[]) {
 			restored
 		},
 		after,
+		refetchedPoints,
 		out
 	};
 	writeFileSync(join(out, 'result.json'), JSON.stringify(summary, null, '\t') + '\n');

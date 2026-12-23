@@ -150,10 +150,13 @@ export async function simulateHourly(options: {
 			return Response.json({ hourly_data: { min: iso(first), max: iso(last) } });
 		}
 		const from = Date.parse(`${asks.date}T00:00:00+07:00`);
-		// 00:00 and 12:00 keep the paths fast. Each request sends temperatures of its own.
+		// 00:00 and 12:00 keep the paths fast. Each request sends temperatures of its own,
+		// far below 60 °C however many there are, because the client leaves out a hotter hour.
 		for (let hour = 0; hour < asks.hours; hour += 12) {
 			const at = from + hour * HOUR;
-			if (at >= first && at <= last) request.sent.set(at / 1000, requests.length + hour / 100);
+			if (at >= first && at <= last) {
+				request.sent.set(at / 1000, requests.length / 100 + hour / 10_000);
+			}
 		}
 		const forecasts = [...request.sent].map(([seconds, tc]) => ({
 			time: iso(seconds * 1000),

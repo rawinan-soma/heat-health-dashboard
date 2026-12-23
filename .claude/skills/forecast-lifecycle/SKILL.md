@@ -143,7 +143,7 @@ TLA+ would need Java and a model written by hand beside the code. These checks r
 
 ## Coverage record
 
-Last confirmed against the code at commit `39b56a693ba7fb98b1001674b34a7b6d3dbefb01` (Partial Days on the forecast days, #82; all 99 mutants killed in one run). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
+Last confirmed against the code at commit `7cc05a43355144e897af303e51b7cc6681a6e233` (the day after tomorrow from WeatherAPI, #87; all 121 mutants killed in one run). When any file below changed after that commit, read the change against the rules above, update the checks and the mutants, run both, and only then move this commit forward to the one you confirmed.
 
 | Code                                           | Functions                                                                                                                                                                                                                                                                                    | Checks          |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |

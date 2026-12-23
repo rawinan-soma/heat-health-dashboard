@@ -16,7 +16,8 @@
 		"test:gates": "playwright test --project gates --workers 1",
 		"db:generate": "drizzle-kit generate",
 		"fetch:tmd": "node src/lib/server/fetch/fetch-tmd.ts",
-		"smoke:tmd": "node src/lib/server/fetch/smoke-tmd.ts"
+		"smoke:tmd": "node src/lib/server/fetch/smoke-tmd.ts",
+		"smoke:weatherapi": "node src/lib/server/fetch/smoke-weatherapi.ts"
 	},
 	"packageManager": "pnpm@12.8.1",
 	"engines": {

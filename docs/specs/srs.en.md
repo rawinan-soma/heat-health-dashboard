@@ -123,8 +123,8 @@ Four properties of that position are load-bearing:
 |---|---|
 | **Fetch weather data**: forecast every hour on the hour, Asia/Bangkok, retry failed Points, store the hours, keep past days as History, record each attempt | FR-01, FR-02, FR-03, FR-04, FR-06 |
 | **Never show an old forecast as current**: date each Point's forecast so that it expires after 24 hours | FR-05 |
-| **Compute Heat Index values and Risk Levels**: hourly NWS Heat Index, Daily Max, Province and National Heat Index, Risk Level, the values that may be shown, cache | FR-07, FR-08, FR-09, FR-10, FR-11, FR-12, FR-27 |
-| **Show today's risk**: map, Province details, national cards, Province Ranking | FR-13, FR-14, FR-15, FR-18, FR-26 |
+| **Compute Heat Index values and Risk Levels**: hourly NWS Heat Index, Daily Max, Province, National and Region Heat Index, Risk Level, the values that may be shown, cache | FR-07, FR-08, FR-09, FR-10, FR-11, FR-12, FR-27, FR-28 |
+| **Show today's risk**: map, Province details, national cards, Province Ranking, chart of the Regions | FR-13, FR-14, FR-15, FR-18, FR-26, FR-28 |
 | **Show the days around today**: forecast cards, 5-day trend | FR-16, FR-17 |
 | **Tell people what to do**: Department of Health advice, emergency number 1669 | FR-19, FR-20 |
 | **Be honest about the data**: last update time, warning when no current forecast is left, footer with sources and disclaimer | FR-21, FR-22, FR-23 |
@@ -1194,6 +1194,39 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Source:** S5, S7 · #9, #65, #87
 
+### 4.28 FR-28: Compare the Regions
+
+**Actor:** General public, Public health staff.
+
+**Purpose:** Let readers see which Region is hotter today.
+
+**Pre-conditions:**
+
+- Province Heat Index values exist for today (FR-09, FR-12).
+
+**Post-conditions:**
+
+- Every Province is in one of six Regions: เหนือ (9), กลาง (22), อีสาน (20), ตะวันออก (7), ตะวันตก (5) and ใต้ (14). `src/lib/reference/regions.ts` holds the list of #92.
+- A Region Heat Index is the mean of the unrounded Province Heat Indexes of the Region's Provinces with a value, then rounded half-up to one decimal place and classified (FR-10).
+- A bar chart shows the six Regions in the order above. The axis starts at 0, each value is over its bar, and each bar has the map's colour for its Risk Level.
+- A screen reader gets each Region's value and Risk Level from a table.
+- The Dashboard Image has the same chart.
+
+**Exception conditions:**
+
+- **Fewer than half of a Region's Provinces have a value today** → the Region has no value, and the chart says "ไม่มีข้อมูล" in place of its bar. The least number of Provinces is 5 for เหนือ, 11 for กลาง, 10 for อีสาน, 4 for ตะวันออก, 3 for ตะวันตก and 7 for ใต้.
+
+**Alternate conditions:**
+
+- None.
+
+**Workflow:**
+
+1. Average the unrounded Province Heat Index values of each Region that has enough of them.
+2. Round and classify each mean, and draw the bars.
+
+**Source:** US-21, S2 · glossary (Region, Region Heat Index) · #92, #95
+
 ## 5. Non-functional Requirements
 
 Each carries a **Measure** (how you would know it holds) and a **Source**. How the design meets each one is in TRD §5; how the data model meets privacy and retention is in Backend Schema §7.
@@ -1469,6 +1502,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | FR-25 | Forecast days setting | US-19, S6 | | #5, #65 | TD-07 | FL-07 | |
 | FR-26 | Map information in text | US-14, S14 | | #13, #14, #21 | | SC-01, FL-05 | |
 | FR-27 | Compute on read, cache until the data changes | S5, S7 | | #9, #65, #87 | TD-05, TD-19, TD-21 | | `hourly_fetch_run`, `point_fetch`, `weatherapi_fetch_run`, `weatherapi_point_day` |
+| FR-28 | Region Heat Index chart | US-21, S2 | Region, Region Heat Index, Risk Level | #92, #95 | TD-12, TD-14 | SC-01 | |
 
 #### 6.2.2 Non-functional requirements
 
@@ -1522,8 +1556,9 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | US-18 | Operator alert | FR-02, FR-06, FR-24, NFR-06, NFR-09, NFR-12, NFR-18 |
 | US-19 | Forecast days as a setting | FR-16, FR-25 |
 | US-20 | Public health staff can explain each value | FR-07, FR-08, FR-09, FR-11, FR-17 |
+| US-21 | Compare the Regions | FR-28 |
 | S1 | Public Thai page, no login | NFR-07, NFR-14 (OQ-11) |
-| S2 | Seven sections | FR-11, FR-13, FR-15, FR-16, FR-18, FR-19, FR-20 |
+| S2 | Eight sections | FR-11, FR-13, FR-15, FR-16, FR-18, FR-19, FR-20, FR-28 |
 | S3 | 77 Provinces, 77 Points | FR-09, NFR-20 (OQ-13) |
 | S4 | Department of Health criteria | FR-08, FR-10, FR-13, FR-19, NFR-17 (OQ-07) |
 | S5 | NWS Heat Index | FR-04, FR-07, FR-08, FR-27, NFR-17 |
@@ -1573,8 +1608,9 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | #87 | The day after tomorrow from WeatherAPI | §1.1, §1.3, §2.1, §2.4, §2.5 (C12, C13), §2.6, §3.1, §3.3, §3.4, FR-01, FR-05, FR-06, FR-08, FR-12, FR-16, FR-23 to FR-25, FR-27, NFR-04, NFR-05, NFR-10, NFR-13, NFR-18 |
 | #92, #93 | New layout, count cards, Province Ranking | §2.2, §3.1, FR-15, FR-18, FR-26 |
 | #94 | The dialog with all 77 Provinces | FR-18, FR-26 |
+| #95 | Region Heat Index chart | §2.2, FR-28 |
 
-*(No gaps in numbering: FR-01 to FR-27, NFR-01 to NFR-23, OQ-01 to OQ-51.)*
+*(No gaps in numbering: FR-01 to FR-28, NFR-01 to NFR-23, OQ-01 to OQ-51.)*
 
 ### 6.3 Accepted risks
 
@@ -1680,7 +1716,7 @@ And, at deployment:
 
 | Version | Date | Change |
 |---|---|---|
-| 0.8 | 2026-12-23 | **New layout, count cards and Province Ranking (#92, #93).** *Rewritten:* FR-18, which replaces the lists of Provinces at อันตรายมาก and อันตราย. *Changed:* §2.2, §3.1, FR-15, FR-26, §6.2, OQ-08, OQ-21 and OQ-48. *Added with #94:* the dialog with all 77 Provinces in FR-18, FR-26, §6.2 and OQ-48. |
+| 0.8 | 2026-12-23 | **New layout, count cards and Province Ranking (#92, #93).** *Rewritten:* FR-18, which replaces the lists of Provinces at อันตรายมาก and อันตราย. *Changed:* §2.2, §3.1, FR-15, FR-26, §6.2, OQ-08, OQ-21 and OQ-48. *Added with #94:* the dialog with all 77 Provinces in FR-18, FR-26, §6.2 and OQ-48. *Added with #95:* FR-28 for the chart of the Region Heat Index, §2.2 and §6.2. |
 | 0.7 | 2026-12-23 | **The day after tomorrow comes from WeatherAPI (#87; ADR 0008).** *Added:* C12, C13, the WeatherAPI row of §3.3 and the part of FR-01 on that day. *Changed:* §1.1, §1.3, §2.1, P3, §2.2, §2.4, §2.5, §2.6, §3.1, CI2, FR-05, FR-06, FR-08, FR-12, FR-16, FR-23 to FR-25, FR-27, NFR-04, NFR-05, NFR-10, NFR-13, NFR-18, §6.1, §6.2, OQ-25, OQ-26, OQ-35, OQ-50 and §6.5. FR-08 and FR-16 now also describe the Partial Day of #82. |
 | 0.6 | 2026-12-17 | **TMD is the only provider (#60, #61, #64, #67, #68).** *Rewritten:* FR-01 to FR-06 for the hourly TMD job, C1 to C9 for TMD's limits and A1 to A4; NFR-19, which now allows one kind of drop. *Changed:* §1.1, §1.2, §1.3, Ref-5, §2.1, P1, §2.2, §2.4, the TMD row of §3.3, §2.3, §2.5, §2.7, §3.1, FR-07, FR-12, FR-14, FR-15, FR-18, FR-19, FR-22, FR-27, NFR-04, NFR-05, NFR-10, NFR-11, NFR-14, NFR-17, NFR-18, §6.1 to §6.6. *Answered:* OQ-07, OQ-08, OQ-10 to OQ-12, OQ-14, OQ-17 to OQ-21, OQ-27 to OQ-44, OQ-47 to OQ-49 except where a row says what is still open. |
 | 0.5 | 2026-12-17 | **`/health` fails after 3 hours and names each cause (#66).** *Changed:* FR-24, its row in §6.2.1, and the limit in OQ-31. |

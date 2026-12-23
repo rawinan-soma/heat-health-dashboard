@@ -21,7 +21,7 @@ The apparent temperature in °C computed from air temperature and relative humid
 _Avoid_: Feels-like, apparent temp, the provider's heat index
 
 **Daily Max Heat Index**:
-The highest hourly Heat Index at a Point over one calendar day (Asia/Bangkok). A day has a value only when every hour from 10:00 to 18:00 is present, or when it is a Partial Day; otherwise it has no reading.
+The highest hourly Heat Index at a Point over one calendar day (Asia/Bangkok). A day has a value only when every hour from 10:00 to 18:00 is present, or when it is a Partial Day; otherwise it has no reading. For the day after tomorrow the hours are WeatherAPI.com's, and for every other day TMD's.
 
 **Province Heat Index**:
 A Province's Daily Max Heat Index: the value at its Point. It describes that Point, so another part of the Province, or another Bangkok khet, may be hotter.
@@ -35,15 +35,15 @@ The National Heat Index of each of the five days before today, from History only
 _Avoid_: History chart, past forecast
 
 **Outlook** (การคาดการณ์):
-The National Heat Index of today and the next two days, from the Current Forecast. Today has a value only when the Current Forecast covers it from 10:00 to 18:00. Each of the next two days also has a value when it is a Partial Day. Its forecast card shows its Covered Until, and the chart does not.
+The National Heat Index of today and the next two days. Today and tomorrow come from the Current Forecast. Today has a value only when the Current Forecast covers it from 10:00 to 18:00. Tomorrow also has a value when it is a Partial Day. Its forecast card then shows its Covered Until, and the chart does not. The day after tomorrow comes from WeatherAPI.com only, never from TMD, and its card names that source. A Point has a value for it only when WeatherAPI.com gave every hour from 10:00 to 18:00, and for at most 24 hours after that fetch. At midnight a day passes from WeatherAPI.com to the Current Forecast, so its value can change although the weather forecast did not.
 _Avoid_: Forecast trend, prediction, ค่าพยากรณ์
 
 **Partial Day** (วันที่ข้อมูลยังไม่ครบ):
-One of the next two days at a Point, when the Current Forecast for it stops before 18:00 with no hour missing before its last one. Its Daily Max Heat Index is the highest Heat Index of the hours it has, so the day's true maximum can only be the same or higher. It stops being a Partial Day once a fetch covers it to 18:00. A day with an hour missing in between has no reading, as before.
+Tomorrow at a Point, when the Current Forecast for it stops before 18:00 with no hour missing before its last one. Its Daily Max Heat Index is the highest Heat Index of the hours it has, so the day's true maximum can only be the same or higher. It stops being a Partial Day once a fetch covers it to 18:00. A day with an hour missing in between has no reading. The day after tomorrow is never a Partial Day.
 _Avoid_: Provisional value, ค่าเบื้องต้น, preliminary forecast
 
 **Covered Until** (ข้อมูลถึง):
-The last hour of a Partial Day that the Current Forecast holds. For the Outlook of a day, the earliest Covered Until among the Provinces in its National Heat Index.
+The last hour of a Partial Day that the Current Forecast holds. For tomorrow's Outlook, the earliest Covered Until among the Provinces in its National Heat Index.
 _Avoid_: Forecast horizon, cut-off
 
 ### Risk
@@ -63,23 +63,23 @@ The scheduled time of a fetch: every hour on the hour, Asia/Bangkok. The retries
 _Avoid_: Run time, batch
 
 **Fetch Run**:
-One attempt to fetch every Point still missing in a Scheduled Slot, recorded with its status: ok when the slot has every Point, failed when it has none, partial otherwise. A slot has at most three attempts, five minutes apart, and a retry asks only for the Points the slot still lacks.
+One attempt to fetch every Point still missing in a Scheduled Slot, recorded with its status: ok when the slot has every Point, failed when it has none, partial otherwise. A slot has at most three attempts, five minutes apart, and a retry asks only for the Points the slot still lacks. The word means a fetch from TMD. The attempts to fetch the day after tomorrow from WeatherAPI.com are recorded apart and never change a Fetch Run or the Data Time.
 _Avoid_: Job, sync
 
 **Current Forecast** (พยากรณ์ปัจจุบัน):
-The forecast the page shows: for each Point and hour, the value from the latest fetch that had that hour. Hours already past keep their last value, so a newer forecast that starts later in the day never lowers today's Daily Max Heat Index. A Point's forecast expires 24 hours after its last successful fetch.
+The TMD forecast the page shows for today and tomorrow: for each Point and hour, the value from the latest fetch that had that hour. It also holds the hours TMD has for the day after tomorrow, which the page shows only once that day is tomorrow. Hours already past keep their last value, so a newer forecast that starts later in the day never lowers today's Daily Max Heat Index. A Point's forecast expires 24 hours after its last successful fetch.
 _Avoid_: Forecast Set, batch, snapshot
 
 **Data Time** (ข้อมูลล่าสุด):
-The time of the latest Scheduled Slot that fetched at least 67 of the 77 Points. It says when the data was last fetched, not when the forecast was issued.
+The time of the latest Scheduled Slot that fetched at least 67 of the 77 Points from TMD. It says when the data was last fetched, not when the forecast was issued.
 _Avoid_: Forecast time, issue time
 
 **History** (ข้อมูลย้อนหลัง):
-The last Current Forecast value of each hour of a past day at a Point, kept for good. It is an archived forecast, not a measurement.
+The last Current Forecast value of each hour of a past day at a Point, kept for good. It never holds a WeatherAPI.com value. It is an archived forecast, not a measurement.
 _Avoid_: Actuals, observations
 
 ### Sharing
 
 **Dashboard Image** (ภาพแดชบอร์ด):
-A JPG of the whole dashboard page in its wide-screen layout, made once after each fetch job ends and tied to the latest Fetch Run with a status at that moment. It carries the time of its data and the site's address, and no visitor's pinned tooltip or highlight, so it is the same for everyone. It may be downloaded only while that Fetch Run is still the latest one with a status, and is removed once the first Point with a value in it expires.
+A JPG of the whole dashboard page in its wide-screen layout, made once after each fetch job ends and tied to the latest Fetch Run with a status at that moment. It carries the time of its data and the site's address, and no visitor's pinned tooltip or highlight, so it is the same for everyone. It may be downloaded only while that Fetch Run is still the latest one with a status, and is removed once the first value in it expires, whether from TMD or from WeatherAPI.com.
 _Avoid_: Snapshot, screenshot, infographic, export

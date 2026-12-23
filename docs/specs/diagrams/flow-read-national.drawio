@@ -16,7 +16,7 @@
     <mxCell id="d1" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Any unexpired&lt;br&gt;Point? (FR-12)" vertex="1">
      <mxGeometry height="110" width="190" x="379.17" y="240" as="geometry" />
     </mxCell>
-    <mxCell id="x1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="Warning bar (FR-22)&lt;br&gt;National cards show no value (FR-15)&lt;br&gt;The Data Time stays (FR-21); every forecast&lt;br&gt;card shows &quot;—&quot; and &quot;ไม่มีข้อมูล&quot; (FR-16)" vertex="1">
+    <mxCell id="x1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="Warning bar (FR-22)&lt;br&gt;National cards show no value (FR-15)&lt;br&gt;The Data Time stays (FR-21); tomorrow&#39;s card shows &quot;—&quot; and&lt;br&gt;&quot;ไม่มีข้อมูล&quot; (FR-16); the next card depends on WeatherAPI alone (#87)" vertex="1">
      <mxGeometry height="90" width="604" x="903" y="561" as="geometry" />
     </mxCell>
     <mxCell id="a1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="Data Time under the title (FR-21): the latest slot&lt;br&gt;with at least 67 Points, in the Buddhist era" vertex="1">
@@ -25,16 +25,16 @@
     <mxCell id="a2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Card: today's National Heat Index with Risk Level badge,&lt;br&gt;mean of Provinces with data (FR-11, FR-15, #19; OQ-20)&lt;br&gt;Card: country maximum temperature (OQ-08)" vertex="1">
      <mxGeometry height="90" width="861" x="12" y="561" as="geometry" />
     </mxCell>
-    <mxCell id="a3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="One forecast card per configured day after today,&lt;br&gt;default 2 (FR-16, FR-25)" vertex="1">
+    <mxCell id="a3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="One forecast card per configured day after today, default 2&lt;br&gt;(FR-16, FR-25): tomorrow from TMD, the next from WeatherAPI,&lt;br&gt;always with &quot;ที่มา: WeatherAPI.com&quot; (#87)" vertex="1">
      <mxGeometry height="90" width="512" x="186.5" y="681" as="geometry" />
     </mxCell>
-    <mxCell id="d2" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Day covered from&lt;br&gt;10:00 to 18:00?" vertex="1">
+    <mxCell id="d2" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Any Province with&lt;br&gt;a value that day?" vertex="1">
      <mxGeometry height="110" width="190" x="347.5" y="801" as="geometry" />
     </mxCell>
-    <mxCell id="x2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="Card shows &quot;—&quot; and &quot;ไม่มีข้อมูล&quot; (FR-16)&lt;br&gt;until a fetch covers the day" vertex="1">
+    <mxCell id="x2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="Card shows &quot;—&quot; and &quot;ไม่มีข้อมูล&quot; (FR-16)&lt;br&gt;until a fetch brings a value" vertex="1">
      <mxGeometry height="90" width="453" x="622.83" y="1002" as="geometry" />
     </mxCell>
-    <mxCell id="a4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Card: that day's National Heat Index&lt;br&gt;and Risk Level badge (FR-16)" vertex="1">
+    <mxCell id="a4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Card: that day's National Heat Index&lt;br&gt;and Risk Level badge (FR-16); &quot;ข้อมูลถึง HH:00 น.&quot;&lt;br&gt;when tomorrow is a Partial Day (#82)" vertex="1">
      <mxGeometry height="90" width="364" x="228.83" y="1002" as="geometry" />
     </mxCell>
     <mxCell id="a5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="5-day trend: National Heat Index of the past 5 days,&lt;br&gt;from History, today not included (FR-17, #20)&lt;br&gt;Shown even when every Point has expired" vertex="1">

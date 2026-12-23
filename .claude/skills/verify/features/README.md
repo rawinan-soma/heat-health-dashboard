@@ -32,7 +32,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Risk Level map](./province-map.md) covers the 77 coloured Provinces and the legend.
 - [Province tooltip](./province-tooltip.md) covers the tooltip a click or tap on a Province opens.
-- [Province Ranking and map interaction](./province-ranking.md) covers the ten hottest Provinces, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
+- [Province Ranking and map interaction](./province-ranking.md) covers the ten hottest Provinces, the dialog of all 77, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
 - [National cards](./national-cards.md) covers the data time under the heading, today's four national cards, the count cards included, and the forecast cards.
 - [No-data banner](./no-data-banner.md) covers the page with no unexpired Point: first deploy, failed fetch, every Point expired.
 - [Health endpoint](./health.md) covers `/health` for uptime monitoring: no unexpired forecast, no Data Time, a Data Time over 3 hours old, missing Provinces.

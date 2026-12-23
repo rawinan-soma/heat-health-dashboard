@@ -81,6 +81,8 @@ test('renders the image page in the wide-screen layout with its Data Time, addre
 	await expect(page.getByRole('link', { name: /บันทึกเป็นภาพ/ })).toHaveCount(0);
 	await expect(page.getByRole('tooltip')).toHaveCount(0);
 	await expect(page.getByText(TAP_HINT), 'nothing can be tapped in an image').toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'ดูเพิ่มเติม' })).toHaveCount(0);
+	await expect(page.locator('dialog')).toHaveCount(0);
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
 });
 

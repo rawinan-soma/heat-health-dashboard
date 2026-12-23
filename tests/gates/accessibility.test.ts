@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { EXPIRED_URL, FETCHED_URL, FULL_URL } from '../e2e/database.ts';
 import { tabToProvince } from '../e2e/keyboard.ts';
+import { everyProvinceButton, everyProvinceDialog } from '../e2e/page-layout.ts';
 import { axeViolations } from './measure.ts';
 
 /** Loads `url` and waits until the page has hydrated, so the keyboard works. */
@@ -22,6 +23,15 @@ const states: { name: string; url: string; act?: (page: Page) => Promise<void> }
 		name: 'with a Province pinned from the ranking by the keyboard',
 		url: FETCHED_URL,
 		act: (page) => pinFromRanking(page, '20')
+	},
+	{
+		name: 'with the dialog of every Province open and one of them pinned',
+		url: FETCHED_URL,
+		act: async (page) => {
+			await pinFromRanking(page, '20');
+			await everyProvinceButton(page).press('Enter');
+			await expect(everyProvinceDialog(page)).toBeVisible();
+		}
 	},
 	// '/' is the default server's empty database, as on a first deploy.
 	{ name: 'with the fetch-failed banner on an empty database', url: '/' },

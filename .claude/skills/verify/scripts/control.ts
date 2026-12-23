@@ -39,6 +39,8 @@ import {
 	adviceCardText,
 	boxOf,
 	EDGE_PROVINCES,
+	everyProvinceButton,
+	everyProvinceDialog,
 	expectedAdvice,
 	expectedFooterLines,
 	inside,
@@ -86,7 +88,7 @@ const usage =
   image   --run <id> [--url <url>]   (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run; --url is for a node run)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
-  drive   <page|layout|map|tooltip|provinces|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|layout|map|tooltip|provinces|dialog|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -1365,6 +1367,81 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 	async health({ page }) {
 		const response = await page.request.get('/health');
 		return { ok: true, status: response.status(), body: await response.json() };
+	},
+
+	async dialog({ page, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const more = everyProvinceButton(page);
+		if (!(await more.count())) {
+			const text = await pageSections(page).ranking.locator('p').innerText();
+			return { ok: text === 'ไม่มีข้อมูล', button: false, text };
+		}
+		const dialog = everyProvinceDialog(page);
+		const table = dialog.getByRole('table');
+		const pinned = () =>
+			page.locator('[role="tooltip"][data-pinned="true"]').innerText({ timeout: 2000 });
+		const problems: string[] = [];
+		const check = (ok: boolean, problem: string) => ok || problems.push(problem);
+
+		await more.click();
+		const lines = await table
+			.locator('tbody tr')
+			.evaluateAll((nodes) =>
+				nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+			);
+		const ranked = lines.filter((line) => !line.startsWith('— '));
+		const missing = lines.slice(ranked.length);
+		check(lines.length === provinces.length, `${lines.length} rows`);
+		check(
+			ranked.every((line, index) => line.startsWith(`${index + 1} `)),
+			'the ranks are not 1, 2, 3 and so on'
+		);
+		const heat = ranked.map((line) => Number(line.split(' ')[2]));
+		check(
+			heat.every((value, index) => index === 0 || value <= heat[index - 1]),
+			'a hotter Province comes after a cooler one'
+		);
+		const missingNames = new Set(missing.map((line) => line.split(' ')[1]));
+		check(
+			JSON.stringify(missing) ===
+				JSON.stringify(
+					provinces
+						.filter((p) => missingNames.has(p.prov_th))
+						.map((p) => `— ${p.prov_th} — ไม่มีข้อมูล`)
+				),
+			'the Provinces without data are not last, in Province order'
+		);
+		await page.screenshot({ path: join(out, 'dialog.png') });
+		writeFileSync(join(out, 'dialog.aria.yml'), await dialog.ariaSnapshot());
+		const violations = await axeViolations(page);
+		check(violations.length === 0, 'axe found a WCAG 2.2 AA violation');
+
+		const last = dialog.locator('button[data-prov-code]').last();
+		const name = (await last.innerText()).trim();
+		await last.focus();
+		await page.screenshot({ path: join(out, 'dialog-end.png') });
+		await page.keyboard.press('Enter');
+		await dialog.waitFor({ state: 'detached' });
+		check((await pinned()).startsWith(name), `Enter on ${name} did not pin it`);
+		await page.screenshot({ path: join(out, 'dialog-pinned.png'), fullPage: true });
+
+		await more.click();
+		await page.keyboard.press('Escape');
+		await dialog.waitFor({ state: 'detached' });
+		check((await pinned()).startsWith(name), `Escape in the dialog unpinned ${name}`);
+		check(
+			await more.evaluate((node) => node === document.activeElement),
+			'the focus is not back on the button'
+		);
+		return {
+			ok: problems.length === 0,
+			button: true,
+			problems,
+			ranked: ranked.length,
+			missing: missing.length,
+			violations,
+			lines
+		};
 	},
 
 	async weight({ page }) {

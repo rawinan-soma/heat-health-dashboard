@@ -56,7 +56,7 @@ The advice table's faces fill a circle with the level's colour and draw the face
 
 ## Layout
 
-The source order is the phone's reading order. The grid in `src/lib/components/DashboardPage.svelte` places the parts on wider screens. The breakpoints are in `src/lib/breakpoints.ts` and apply to the width of that component's `page` container: on `/` the width the page has, which is the viewport's less a classic scrollbar where the browser shows one (about 15 px on desktop Windows and Linux; phones and macOS overlay theirs), and a fixed 1280 px on the Dashboard Image's page `/dashboard-image`. CSS container queries cannot read it, so `DashboardPage.svelte`, `ProvinceMap.svelte`, `AdviceTable.svelte` and `+page.svelte` repeat 760, 761 and 1024.
+The source order is the phone's reading order. The grid in `src/lib/components/DashboardPage.svelte` places the parts on wider screens. The breakpoints are in `src/lib/breakpoints.ts` and apply to the width of that component's `page` container: on `/` the width the page has, which is the viewport's less a classic scrollbar where the browser shows one (about 15 px on desktop Windows and Linux; phones and macOS overlay theirs), and a fixed 1280 px on the Dashboard Image's page `/dashboard-image`. CSS container queries cannot read it, so `DashboardPage.svelte`, `ProvinceMap.svelte`, `ProvinceRanking.svelte`, `AdviceTable.svelte` and `+page.svelte` repeat 760, 761 and 1024.
 
 - **Phone (up to 760 px)**: one column. Title and data time, the four national cards two by two, the map with the legend under it at every phone width, the Province Ranking, the forecast, the trend, the advice as one card per level, then the footer.
 - **Tablet (761–1023 px)**: two columns. The four cards in one row on top, the map beside the Province Ranking (the legend beside the map when the card has room, otherwise under it), the forecast beside the trend, then the advice table and the footer.
@@ -64,6 +64,7 @@ The source order is the phone's reading order. The grid in `src/lib/components/D
 - With `FORECAST_DAYS` 0 there is no forecast card, and the trend takes its place too.
 - The fetch-failed bar is at the very top, at full width, above the title.
 - The page is at most 90rem wide, with a 1rem gutter on each side. No part scrolls sideways at 360 px.
+- **The dialog of all 77 Provinces** opens from "ดูเพิ่มเติม", an outlined button under the ranking. It has a primary title band with the close button, at most 36rem of width and 85% of the screen's height, and a dark backdrop. The list scrolls inside it under fixed column headings, and the page behind does not scroll. `ProvinceTable.svelte` draws its rows and those of the ranking.
 - Cards have a 1px border, a 0.75rem radius and no shadow. A card with a title band has the band in primary across its top.
 
 ## Content rules

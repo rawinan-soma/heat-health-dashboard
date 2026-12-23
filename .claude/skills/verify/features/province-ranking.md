@@ -7,6 +7,9 @@ After the map, the page shows today's ten hottest Provinces as a table: rank, na
 - `ranking-rows` shows the first ten Provinces with a reading, one row each (`<rank> <name> <Heat Index> °C <level>`). Provinces with the same shown value keep Province order.
 - `ranking-short` shows only the Provinces with a reading when fewer than ten have one.
 - `ranking-empty` shows `ไม่มีข้อมูล` and no table or hint when no Province has a reading.
+- `ranking-dialog` opens from the button `ดูเพิ่มเติม` under the table (#94). It lists all 77 Provinces: the whole ranking, then those without a reading as `— <name> — ไม่มีข้อมูล`, in Province order. It scrolls inside, and the page behind does not. The button is absent when no Province has a reading, and on the Dashboard Image.
+- `ranking-dialog-pin` closes the dialog and pins the chosen Province. One that is already pinned stays pinned.
+- `ranking-dialog-close` closes it with `ปิด` or Escape and returns the focus to `ดูเพิ่มเติม`. That Escape keeps the pin on the map, and the next one drops it.
 - `ranking-highlight` outlines the chosen Province on the map (`path[data-highlighted]`), pins its tooltip (`data-pinned="true"`) at the Province's centre and sets the button's `aria-pressed`. A press on another name moves the pin. A second press on the same name unpins it.
 - `map-pin-mouse` shows the tooltip on hover and pins it on a click. A pinned tooltip stays when the mouse moves on or leaves. A second click on the same Province unpins it.
 - `map-pin-touch` shows the tooltip on the first tap, pins it on the second and hides it on the third.
@@ -26,7 +29,8 @@ Preconditions:
 - The baseline run (scenario `e2e`). Launch with `--scenario three-provinces` for fewer than ten rows, and `--scenario empty` for no data.
 
 - **Rows.** Run `C drive provinces --run <id>`. `lines` has ten rows, from `1 กรุงเทพมหานคร 59.5 °C อันตรายมาก` and `2 ชลบุรี 46.8 °C อันตราย`. The rest are pinned in `expectedRanking` in `tests/e2e/scenario.ts`.
-- **Highlight, pin and unpin.** Same command. Every entry of `steps` starts with `ok`: a click on the first name pins it and a second click unpins; on the map, hover shows the tooltip unpinned, a click pins it, it stays when the mouse leaves, a second click unpins it.
+- **Every Province.** Run `C drive dialog --run <id>`, also with `--browser firefox` and `--viewport 360x800`. `ranked` is 76 and `missing` 1 on the baseline, 66 and 11 on a `many-missing` run, 3 and 74 on a `three-provinces` run. `problems` and `violations` are `[]`. On an `empty` run `button` is false. Look at `dialog.png` and `dialog-end.png`.
+- **Highlight, pin and unpin.** Run `C drive provinces --run <id>`. Every entry of `steps` starts with `ok`: a click on the first name pins it and a second click unpins; on the map, hover shows the tooltip unpinned, a click pins it, it stays when the mouse leaves, a second click unpins it.
 - **Keyboard only.** Same command. The `keyboard:` steps press Tab to the first name, Enter (pinned), Space (unpinned), then Enter and Escape (nothing shown).
 - **Touch.** Same command in Chromium. The `touch:` steps tap the first Province of the ranking three times in a 393x852 touch context: shown, pinned, hidden. Firefox skips them.
 - **Screen reader.** Same command. `treeRows` is 78 (a header and 77 Provinces) and every Province has one of the six level labels in the accessibility tree. `provinces.aria.yml` is the ARIA snapshot of the page.
@@ -41,4 +45,5 @@ Preconditions:
 - The recipe loads the page with `networkidle`. A press before the page hydrates does nothing, so a recipe that presses at once can fail for that reason alone.
 - Its screenshots are full-page. An element screenshot scrolls the page, and a later tap at the coordinates read before it hits another Province.
 - The map's paths are not focusable, on purpose: the SVG is `aria-hidden`, and a focusable element inside it fails WCAG. Keyboard users pin a Province through the ranking only.
-- A Province that is not among the ten cannot be pinned with the keyboard. Its level is in the hidden table.
+- A Province that is not among the ten is pinned with the keyboard through the dialog.
+- The dialog is in the page only while it is open, so its rows never count among those of the ranking.

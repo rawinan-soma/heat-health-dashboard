@@ -29,6 +29,7 @@
 	} = $props();
 
 	let focus = $state<MapFocus>(null);
+	let dialogOpen = $state(false);
 	const onfocus = (event: MapEvent) => {
 		if (!image) focus = nextFocus(focus, event);
 	};
@@ -41,7 +42,8 @@
 
 <svelte:window
 	onkeydown={(event) => {
-		if (event.key === 'Escape') onfocus({ kind: 'dismiss' });
+		// The Escape that closes the dialog keeps the pin, also while the key is held down.
+		if (event.key === 'Escape' && !event.repeat && !dialogOpen) onfocus({ kind: 'dismiss' });
 	}}
 />
 
@@ -75,8 +77,10 @@
 			<div class="area ranking">
 				<ProvinceRanking
 					ranking={data.ranking}
+					provinces={data.provinces}
 					pinned={focus?.pinned ? focus.anchor.provCode : null}
-					hint={!image}
+					interactive={!image}
+					bind:dialogOpen
 					onselect={select}
 				/>
 			</div>

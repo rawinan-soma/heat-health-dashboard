@@ -4,6 +4,24 @@
 
 ## Unreleased
 
+### 2026-12-23 · [#100](https://github.com/rawinan-soma/heat-health-dashboard/pull/100) · ปิด / closes #94
+
+**ภาษาไทย**
+
+Added
+
+- ปุ่ม "ดูเพิ่มเติม" ใต้ตาราง 10 จังหวัด เปิดรายชื่อครบ 77 จังหวัดเรียงตามดัชนีความร้อน จังหวัดที่ไม่มีข้อมูลอยู่ท้ายรายชื่อโดยไม่มีอันดับ
+- เลือกจังหวัดในรายชื่อแล้วรายชื่อปิดและปักหมุดจังหวัดนั้นบนแผนที่ ปิดรายชื่อด้วยปุ่มปิดหรือ Escape โดยหมุดเดิมยังอยู่
+- ภาพสำหรับบันทึก (Dashboard Image) ไม่มีปุ่มนี้
+
+**English**
+
+Added
+
+- The button "ดูเพิ่มเติม" (see more) under the table of ten Provinces opens a list of all 77, hottest first. Provinces without data come last, without a rank.
+- Choosing a Province in the list closes it and pins that Province on the map. The close button and Escape close the list and keep the pin that was there.
+- The Dashboard Image does not have this button.
+
 ### 2026-12-23 · [#99](https://github.com/rawinan-soma/heat-health-dashboard/pull/99) · ปิด / closes #93
 
 **ภาษาไทย**

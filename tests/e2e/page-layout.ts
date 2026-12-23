@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH } from '../../src/lib/breakpoints.ts';
+import { regions, type Region } from '../../src/lib/reference/regions.ts';
 
 export { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH };
 
@@ -64,6 +65,77 @@ export async function boxOf(locator: Locator): Promise<Box | null> {
 
 /** The map drawing, where the Provinces and their tooltip are, without its legend. */
 export const mapCanvas = (page: Page) => page.locator('[data-map-canvas]');
+
+/** The choice of what the map shows, "ทั่วประเทศ" or a Region (#97). */
+export const regionSelect = (page: Page) =>
+	pageSections(page).map.getByRole('combobox', { name: 'ภาคบนแผนที่' });
+
+/** Each Province as the map draws it: its box on the screen and whether it is faded. */
+export const drawnProvinces = (page: Page) =>
+	mapCanvas(page)
+		.locator('path[data-prov-code]')
+		.evaluateAll((paths) =>
+			paths.map((path) => {
+				// getBoundingClientRect adds the stroke in Firefox.
+				const shape = (path as SVGPathElement).getBBox();
+				const matrix = (path as SVGPathElement).getScreenCTM()!;
+				const start = new DOMPoint(shape.x, shape.y).matrixTransform(matrix);
+				const end = new DOMPoint(shape.x + shape.width, shape.y + shape.height).matrixTransform(
+					matrix
+				);
+				return {
+					provCode: path.getAttribute('data-prov-code')!,
+					box: { left: start.x, top: start.y, right: end.x, bottom: end.y },
+					faded: Number(getComputedStyle(path).opacity) < 1
+				};
+			})
+		);
+
+/**
+ * What is wrong with the map zoomed to `region`, or showing the whole country for null; empty when
+ * it holds. The Region's Provinces are not faded, lie inside the map and fill it one way.
+ */
+export async function zoomProblems(page: Page, region: Region | null): Promise<string[]> {
+	const drawn = await drawnProvinces(page);
+	const canvas = (await boxOf(mapCanvas(page)))!;
+	const expected = regions.filter((r) => region === null || r.region === region);
+	const codes = new Set<string>(expected.flatMap(({ provCodes }) => provCodes));
+	const problems = drawn.flatMap(({ provCode, box, faded }) => {
+		if (!codes.has(provCode)) return faded ? [] : [`${provCode} is not faded`];
+		return [
+			...(faded ? [`${provCode} is faded`] : []),
+			...(inside(box, canvas) ? [] : [`${provCode} leaves the map`])
+		];
+	});
+	const boxes = drawn.filter(({ provCode }) => codes.has(provCode)).map(({ box }) => box);
+	if (boxes.length !== codes.size) problems.push(`${boxes.length} of ${codes.size} Provinces`);
+	const width = Math.max(...boxes.map((b) => b.right)) - Math.min(...boxes.map((b) => b.left));
+	const height = Math.max(...boxes.map((b) => b.bottom)) - Math.min(...boxes.map((b) => b.top));
+	const share = Math.max(
+		width / (canvas.right - canvas.left),
+		height / (canvas.bottom - canvas.top)
+	);
+	if (share < 0.9) problems.push(`the Provinces fill only ${share.toFixed(2)} of the map`);
+	return problems;
+}
+
+/**
+ * What is wrong with the open tooltip for a press at `point`; empty when it holds. It lies inside
+ * the map, over or under the point with a gap of 12 px, and the point is between its sides.
+ */
+export async function tooltipProblems(
+	page: Page,
+	point: { x: number; y: number }
+): Promise<string[]> {
+	const tooltip = (await boxOf(page.getByRole('tooltip')))!;
+	const canvas = (await boxOf(mapCanvas(page)))!;
+	const gap = point.y < tooltip.top ? tooltip.top - point.y : point.y - tooltip.bottom;
+	return [
+		...(inside(tooltip, canvas) ? [] : ['the tooltip leaves the map']),
+		...(point.x >= tooltip.left && point.x <= tooltip.right ? [] : ['the tooltip is beside']),
+		...(Math.abs(gap - 12) <= 2 ? [] : [`the tooltip is ${gap.toFixed(1)} px away`])
+	];
+}
 
 type Part =
 	| SectionName

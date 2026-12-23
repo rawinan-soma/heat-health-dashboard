@@ -84,6 +84,7 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 | US-20 | member of public health staff | each value to follow a rule I can explain: each Province is read at its town and Bangkok at Phra Nakhon khet (#62), the Heat Index uses the NWS method, each day's Risk Level uses the Daily Max Heat Index, the National Heat Index is a mean of the Provinces, and the trend uses history only (#14, stories 27 to 31) | I can explain where a Risk Level comes from when someone asks | Unknown (OQ-03) | FR-07, FR-08, FR-09, FR-11, FR-17 |
 | US-21 | member of the general public | to compare today's mean Heat Index of the six Regions in one chart, where a Region with too few values says so (#92, #95) | I know which Region is hotter | Unknown (OQ-03) | FR-28 |
 | US-22 | member of the general public | to see how many Provinces are at each level today, and how many have no data (#92, #96) | I know how widespread the heat is | Unknown (OQ-03) | FR-29 |
+| US-23 | member of the general public | to zoom the map to one Region and back to the whole country (#92, #97) | I can see and tap small Provinces that lie close together | Unknown (OQ-03) | FR-13, FR-14, FR-18 |
 
 ## 6. Scope
 
@@ -101,7 +102,7 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 | S8 | **The TMD forecast API as the source of the weather data the page shows, except for the day after tomorrow, which comes from WeatherAPI.com only.** Neither source fills in for the other. | #60, #65, #87; ADR 0006 and ADR 0008 |
 | S9 | **Layout for large screens and phones,** first from prototype variant A ("Infographic grid"), arranged again in #92. Phones get a single column. | #7; #22; #92 |
 | S10 | **Footer with the producer, the sources and the disclaimer,** in the wording decided in #12, with no links. | #12; #22; #65 and #87 (weather line); #4 (CC BY-IGO licence) |
-| S11 | **Map interaction:** a tooltip when a reader points at or taps a Province, tap again to pin or unpin it, and tap a name in the Province Ranking to highlight it on the map. | #7; #21 |
+| S11 | **Map interaction:** a tooltip when a reader points at or taps a Province, tap again to pin or unpin it, and tap a name in the Province Ranking to highlight it on the map. A choice in the map's title band zooms the map to one Region; nothing else on the page changes. | #7; #21; #92, #97 |
 | S12 | **States for missing and outdated data:** a Province with no data is shown in grey as "ไม่มีข้อมูล"; a warning bar appears when no current forecast is left. | #1; #9; #18 |
 | S13 | **Alert to the system operator** when the data is too old or too many Provinces have no data. | #9; #13; #15; #18 |
 | S14 | **Phones and assistive technology are supported.** Every Province's Risk Level can be read from the Province list or from a text alternative to the map. | #13; #14 (story 22); #21; #24 |
@@ -117,7 +118,7 @@ Named so nobody adds them back without reopening the decision.
 | X3 | **Login, or internal tools for staff** | #1 (Out of scope) |
 | X4 | **A "check your province" section** (prototype variant C, "เช็กจังหวัดของคุณ") | Not chosen. #7 (decision, item 4) |
 | X5 | **A day selector on the map.** The map shows today only; the forecast appears as cards. | #7 (decision, item 3) |
-| X6 | **Map zoom, pan, background map or map tiles** | #7 (decision, item 2) |
+| X6 | **Free map zoom, pan, background map or map tiles.** The map zooms only to one of the six Regions (S11). | #7 (decision, item 2); #92, #97 |
 | X7 | **Forecast of 3 days ahead** (today plus 3 days, as first planned) | The page shows at most 2 days ahead, and refuses a setting above 2. #5; #65 |
 | X8 | **A fallback source, or values merged from two sources** | Each day has one source: WeatherAPI.com for the day after tomorrow, TMD for every other day. TMD does not fill in for WeatherAPI.com, nor the other way round. #65; #87; ADR 0008 |
 | X9 | **Showing or classifying with the weather provider's own heat index** | TMD sends none, and the formula of the first provider's was undocumented. #6; #60; ADR 0001 |
@@ -142,7 +143,7 @@ Named so nobody adds them back without reopening the decision.
 
 | Version | Date | Author | Change | Approver |
 |---|---|---|---|---|
-| 0.6 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, US-03, US-06, US-07, S2, S9 and S11. The list of all 77 Provinces (#94): US-07 and S2. The chart of the Regions (#95): §1, US-21 and S2. The chart of the Provinces at each level (#96): §1, US-22 and S2 | |
+| 0.6 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, US-03, US-06, US-07, S2, S9 and S11. The list of all 77 Provinces (#94): US-07 and S2. The chart of the Regions (#95): §1, US-21 and S2. The chart of the Provinces at each level (#96): §1, US-22 and S2. The map's zoom to a Region (#97): US-23, S11 and X6 | |
 | 0.5 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI.com (#87): §2 item 3, §4, S6, S8, S10, X8 and X11 | |
 | 0.4 | 2026-12-17 | Craftman for the repository owner | TMD is the only provider (#68): §2 items 2 to 4, the non-goals, the producer in §4, US-19, S5, S8 and X9. X1 and §6.3 name the Dashboard Image that #48 added. §4, US-03, S1 and S4 give the answers of OQ-07, OQ-08 and OQ-11 | |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page shows TMD data only (#65): S6, S8, S10, X7, X8, X11, X14 and §6.3 | |

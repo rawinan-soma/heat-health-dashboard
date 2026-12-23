@@ -6,7 +6,7 @@ CI checks three things on the built page before an image may be published (#24):
 
 - `weight` sums the gzip size of every resource the page loads: at most 150 KB of JavaScript and 400 KB in all, the HTML, CSS, TopoJSON (inside the JavaScript) and fonts included. A KB is 1,000 bytes.
 - `render-time` times `GET /` on a database with all 77 Points, five past days of values and a year of older hours (about 690,000 rows): the first request of three fresh servers and 20 requests once the page cache is warm. The median of each must be at most 500 ms. The Playwright global setup fails when that database lacks a value today for any of the 77 Points, so the size and accessibility gates measure the same full page.
-- `a11y` runs axe-core with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` and expects no violation, at 1280x900 and 360x800, with data, with a Province pinned from the ranking by the keyboard, with the dialog of all 77 Provinces open, and with the fetch-failed banner.
+- `a11y` runs axe-core with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` and expects no violation, at 1280x900 and 360x800, with data, with a Province pinned from the ranking by the keyboard, with the dialog of all 77 Provinces open, with the map zoomed to a Region and a Province in it pinned, and with the fetch-failed banner.
 
 ## How to get to it (user POV)
 

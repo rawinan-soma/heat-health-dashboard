@@ -30,7 +30,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Risk Level map](./province-map.md) covers the 77 coloured Provinces and the legend.
+- [Risk Level map](./province-map.md) covers the 77 coloured Provinces, the legend and the zoom to a Region.
 - [Province tooltip](./province-tooltip.md) covers the tooltip a click or tap on a Province opens.
 - [Province Ranking and map interaction](./province-ranking.md) covers the ten hottest Provinces, the dialog of all 77, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
 - [National cards](./national-cards.md) covers the data time under the heading, today's four national cards, the count cards included, and the forecast cards.

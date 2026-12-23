@@ -31,7 +31,7 @@ The application has one page (SC-01) and one machine route (SC-02). The sitemap 
 
 | Screen ID | Screen name | Path | Purpose | User classes with access | FR | Wireframe |
 |---|---|---|---|---|---|---|
-| SC-01 | Dashboard | `/` | The whole dashboard on one page: warning bar, title and data time, four national cards, map with Province details, Province Ranking, forecast cards, 5-day trend, chart of the Regions, chart of the Provinces at each level, criteria and advice, footer with 1669. Large screens: the grid of #92. Phones (760 px wide or less): one column in the order of the sitemap (#22, #92) | General public, Public health staff (no login; TRD §6) | FR-12 to FR-23, FR-26, FR-28, FR-29 | Prototype variant A: `prototypes/dashboard-layout/index.html?variant=A` on `origin/main` (not a decision beyond #7) |
+| SC-01 | Dashboard | `/` | The whole dashboard on one page: warning bar, title and data time, four national cards, map with Province details and a choice of Region (#97), Province Ranking, forecast cards, 5-day trend, chart of the Regions, chart of the Provinces at each level, criteria and advice, footer with 1669. Large screens: the grid of #92. Phones (760 px wide or less): one column in the order of the sitemap (#22, #92) | General public, Public health staff (no login; TRD §6) | FR-12 to FR-23, FR-26, FR-28, FR-29 | Prototype variant A: `prototypes/dashboard-layout/index.html?variant=A` on `origin/main` (not a decision beyond #7) |
 | SC-02 | Health (machine route, not a screen) | `/health` | JSON and HTTP status for the uptime monitor | None: called by UptimeRobot, a system actor (SRS §2.3; TRD §6) | FR-24 | None |
 
 Province details (tooltip), pin and highlight are parts of SC-01, not screens of their own (§5.1). Both paths come from TRD §6; this document adds no route. Two more routes serve the Dashboard Image (#48; TRD §6): `/dashboard-image`, the page the job photographs, and `/dashboard-image.jpg`, the file behind the header button. They are not screens for the reader.
@@ -137,7 +137,7 @@ One diagram per entity that has states. Each transition on the diagram reads "ev
 
 - Fetch Run status: `ok`, `partial`, `failed` (FR-06). The attempts of the WeatherAPI job have the same states in their own table (#87). It describes the slot after the attempt. "Running" and "Never finished" are descriptive names for a row whose status is NULL: while the attempt runs, and for good when the job died or outlived its lease (TD-19).
 - Forecast of a Point: Never fetched, Unexpired, Expired. This is the TMD forecast. The WeatherAPI value of the day after tomorrow also expires after 24 hours, but the next fetch job then deletes it. Descriptive names, derived from `point_fetch.fetched_at` on every read, not from a stored column (FR-05, FR-12).
-- Province details on the map: Hidden, Shown, Pinned, Highlighted. Interface state only; nothing is stored.
+- Province details on the map: Hidden, Shown, Pinned, Highlighted. Interface state only; nothing is stored. The map's Region is interface state too (#97).
 
 The display category of a Province on the map (one of the four Risk Levels, "ปกติ" or "ไม่มีข้อมูล") is computed on every read (FR-10, FR-13, FR-27), not a state with transitions, so it has no diagram. FL-01 shows how it is chosen.
 
@@ -145,7 +145,7 @@ The display category of a Province on the map (one of the four Risk Levels, "ป
 
 ![State: Province details on the map](diagrams/state-province-details.png)
 
-*Source: [`diagrams/state-province-details.drawio`](diagrams/state-province-details.drawio). OQ-47 says what a tap on another Province does while one is pinned, that a choice from the list is a pin and shows the details, and how it clears.*
+*Source: [`diagrams/state-province-details.drawio`](diagrams/state-province-details.drawio). OQ-47 says what a tap on another Province does while one is pinned, that a choice from the list is a pin and shows the details, and how it clears. Not drawn: a change of the map's Region also hides the details, unless they are pinned and their Province is in the new view (FR-14, #97).*
 
 ### 5.2 Forecast of one Point
 
@@ -169,6 +169,7 @@ The page has no menu and no navigation (one page; X3). This table lists what eac
 |---|---|---|---|
 | Open SC-01 and read every section | Yes | Yes | Yes, as a member of the public |
 | Point at or tap a Province for its details; pin and unpin (FR-14) | Yes | Yes | Yes |
+| Zoom the map to a Region or back to the whole country (FR-13, #97) | Yes | Yes | Yes |
 | Tap a name in the Province Ranking to highlight it on the map (FR-18) | Yes | Yes | Yes |
 | Open the list of all 77 Provinces, close it, or choose a name in it to pin it on the map (FR-18, #94) | Yes | Yes | Yes |
 | Read every Province's Risk Level without the map (FR-26) | Yes | Yes | Yes |
@@ -193,7 +194,7 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 | Version | Date | Author | Change |
 |---|---|---|---|
-| 0.7 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, §3 and the sitemap, FL-03 and its diagram, FL-05, §5.1's diagram, §6 and §7. The dialog of all 77 Provinces (#94): FL-03, FL-05, §6 and §7. The chart of the Regions (#95) and the chart of the Provinces at each level (#96): §3, the sitemap and §7. |
+| 0.7 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, §3 and the sitemap, FL-03 and its diagram, FL-05, §5.1's diagram, §6 and §7. The dialog of all 77 Provinces (#94): FL-03, FL-05, §6 and §7. The chart of the Regions (#95) and the chart of the Provinces at each level (#96): §3, the sitemap and §7. The map's zoom to a Region (#97): §3, §5, §5.1 and §6. |
 | 0.6 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI (#87): FL-02 and its diagram, §5, §5.2 and §7. §7 also describes the Partial Day of tomorrow (#82). |
 | 0.5 | 2026-12-17 | Craftman for the repository owner | The first provider is removed (#68). §5.2 shows the forecast of one Point in place of the forecast set, and the state diagram of a history day is gone, because a past day has no states. Every diagram shows the hourly TMD system. FL-06: a database that cannot be read gives 500 (TD-20). FL-07: `FORECAST_DAYS`. §3: the two routes of the Dashboard Image. FL-05, §5.1 and §7 give the answers of OQ-21, OQ-33 and OQ-47 to OQ-49. |
 | 0.4 | 2026-12-17 | Craftman for the repository owner | FL-06: the 503 conditions of #66. The diagram is not redrawn yet. |

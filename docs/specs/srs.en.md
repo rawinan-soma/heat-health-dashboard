@@ -124,13 +124,13 @@ Four properties of that position are load-bearing:
 | **Fetch weather data**: forecast every hour on the hour, Asia/Bangkok, retry failed Points, store the hours, keep past days as History, record each attempt | FR-01, FR-02, FR-03, FR-04, FR-06 |
 | **Never show an old forecast as current**: date each Point's forecast so that it expires after 24 hours | FR-05 |
 | **Compute Heat Index values and Risk Levels**: hourly NWS Heat Index, Daily Max, Province, National and Region Heat Index, Risk Level, the values that may be shown, cache | FR-07, FR-08, FR-09, FR-10, FR-11, FR-12, FR-27, FR-28 |
-| **Show today's risk**: map, Province details, national cards, Province Ranking, chart of the Regions, chart of the Provinces at each level | FR-13, FR-14, FR-15, FR-18, FR-26, FR-28, FR-29 |
+| **Show today's risk**: map with its zoom to a Region, Province details, national cards, Province Ranking, chart of the Regions, chart of the Provinces at each level | FR-13, FR-14, FR-15, FR-18, FR-26, FR-28, FR-29 |
 | **Show the days around today**: forecast cards, 5-day trend | FR-16, FR-17 |
 | **Tell people what to do**: Department of Health advice, emergency number 1669 | FR-19, FR-20 |
 | **Be honest about the data**: last update time, warning when no current forecast is left, footer with sources and disclaimer | FR-21, FR-22, FR-23 |
 | **Let the operator run it**: health endpoint, number of forecast days as a setting | FR-24, FR-25 |
 
-**Functions the product deliberately does not have**, restated because their absence is a decision: no per-khet Bangkok view (X2); no login or staff tools (X3); no "check your province" section (X4); no day selector on the map (X5, FR-13); no zoom, pan, basemap or tiles (X6); no third forecast day after today (X7, FR-25); no fallback source and no values merged from two sources (X8); no display or classification by a provider's heat index (X9, FR-07); no calculation explainer, no "ค่าคาดการณ์" labels, no outside links (X10, FR-23); no "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา" line (X11, FR-23); no dark mode (X12); no call link or fixed 1669 button (X13, FR-20); no trend filled from old forecasts (X14, FR-17).
+**Functions the product deliberately does not have**, restated because their absence is a decision: no per-khet Bangkok view (X2); no login or staff tools (X3); no "check your province" section (X4); no day selector on the map (X5, FR-13); no free zoom, pan, basemap or tiles (X6); no third forecast day after today (X7, FR-25); no fallback source and no values merged from two sources (X8); no display or classification by a provider's heat index (X9, FR-07); no calculation explainer, no "ค่าคาดการณ์" labels, no outside links (X10, FR-23); no "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา" line (X11, FR-23); no dark mode (X12); no call link or fixed 1669 button (X13, FR-20); no trend filled from old forecasts (X14, FR-17).
 
 ### 2.3 User classes and characteristics
 
@@ -726,6 +726,8 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 - A map of Thailand's 77 Provinces shows each Province in the colour of today's Risk Level, in grey for "ปกติ" and in grey for "ไม่มีข้อมูล", with a legend (#1, #7).
 - Today means the current Asia/Bangkok date; its values come from the Current Forecast (#1: "วันนี้ใช้ค่าคาดการณ์").
+- A choice in the map's title band offers "ทั่วประเทศ" (the whole country, the default) and the six Regions. A Region fills the map, which keeps its size. Every Province of the Region lies inside, and the others stay visible but faded (#92, #97).
+- The choice changes the map only, not the rest of the page or the text table of FR-26, and a reload brings back "ทั่วประเทศ" (#97).
 
 **Exception conditions:**
 
@@ -733,16 +735,16 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Alternate conditions:**
 
-- None.
+- **The Dashboard Image** → the whole country, without the choice of a Region (#97).
 
 **Workflow:**
 
 1. Compute today's Risk Level for each Province (FR-07 to FR-10).
 2. Draw the map and the legend.
 
-> ⚠️ **The map shows today only. There is no day selector, zoom, pan, basemap or tile layer** (#7; X5, X6).
+> ⚠️ **The map shows today only. There is no day selector, free zoom, pan, basemap or tile layer** (#7; X5, X6). It zooms only to a Region (#97).
 
-**Source:** US-01, US-12, S2, S4, S12 · #1, #7, #9 · X5, X6
+**Source:** US-01, US-12, US-23, S2, S4, S11, S12 · #1, #7, #9, #92, #97 · X5, X6
 
 ### 4.14 FR-14: Show a Province's details on the map
 
@@ -758,6 +760,9 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 - Pointing at or tapping a Province shows its name, Province Heat Index, Risk Level and maximum temperature (#7).
 - Tapping the same Province again pins the details, and tapping again unpins them (#7).
+- The details point at the place pressed and stay inside the map, also when the map is zoomed to a Region (#97).
+- A change of Region keeps a pinned Province that lies in the new Region or when the whole country shows. It drops any other pin, and any details that are not pinned (#97).
+- A faded Province outside the zoomed Region shows and pins its details like any other, and the map stays zoomed (#97).
 
 **Exception conditions:**
 
@@ -774,7 +779,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > **A Province's maximum temperature** is the highest `temp_c` of all the hours its Point has that day, once every hour from 10:00 to 18:00 is there (FR-08; OQ-19).
 
-**Source:** US-02, S11 · #7
+**Source:** US-02, US-23, S11 · #7, #92, #97
 
 ### 4.15 FR-15: Show today's national cards
 
@@ -894,6 +899,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 - Choosing a name in the table highlights that Province on the map (#7).
 - The button "ดูเพิ่มเติม" under the table opens a dialog with all 77 Provinces: the whole ranking, then the Provinces with no value, without a rank and as "ไม่มีข้อมูล", in the system's Province order (#94).
 - Choosing a name in the dialog closes it and pins that Province on the map. A Province that is already pinned stays pinned (#94).
+- Pinning a Province outside the zoomed Region from the table or the dialog brings the whole country back on the map (#92, #97).
 - The close button and Escape close the dialog, and the focus returns to "ดูเพิ่มเติม". An Escape that closes the dialog keeps the pin on the map (#94).
 
 **Exception conditions:**
@@ -913,7 +919,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 > **Provinces with the same Province Heat Index after rounding keep the system's Province order.** A Province whose Point has expired is not in the ranking (#93). The table and the map work by touch, mouse and keyboard (#21).
 
-**Source:** US-06, US-07, S2, S11 · glossary (Province Ranking) · #1, #7, #21, #92, #93, #94
+**Source:** US-06, US-07, US-23, S2, S11 · glossary (Province Ranking) · #1, #7, #21, #92, #93, #94, #97
 
 ### 4.19 FR-19: Show the Department of Health criteria and advice
 
@@ -1520,12 +1526,12 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | FR-10 | Classify Risk Level | US-01, US-12, US-17, S4 | Risk Level | #1, #3, #6 | 0001; TD-04 | |  |
 | FR-11 | National Heat Index | US-03, US-04, US-05, S2 | National Heat Index | #1, #6, #19 | |  | |
 | FR-12 | Choose the values that may be shown | US-11, US-12, S12 | | #1, #60, #62, #65, #87 | 0008; TD-03, TD-06, TD-19, TD-21 | SC-01, FL-01, FL-02 | `point_hour`, `point_fetch`, `weatherapi_point_day` |
-| FR-13 | Today's Risk Level map | US-01, US-12, S2, S4, S12 | Risk Level | #1, #7, #9 | TD-11 | SC-01, FL-01 | |
-| FR-14 | Province details on the map | US-02, S11 | | #7 | TD-11 | SC-01, FL-01, FL-05 | |
+| FR-13 | Today's Risk Level map | US-01, US-12, US-23, S2, S4, S11, S12 | Risk Level | #1, #7, #9, #92, #97 | TD-11 | SC-01, FL-01 | |
+| FR-14 | Province details on the map | US-02, US-23, S11 | | #7, #92, #97 | TD-11 | SC-01, FL-01, FL-05 | |
 | FR-15 | National cards | US-03, S2 | National Heat Index, Dangerous Province | #1, #7, #14, #19, #92, #93 | | SC-01, FL-02 | |
 | FR-16 | Forecast cards | US-04, US-19, S6 | Outlook, Partial Day, Covered Until | #1, #5, #7, #14, #19, #63, #65, #82, #87 | 0007, 0008; TD-07, TD-21 | SC-01, FL-02 | `point_hour`, `point_fetch`, `weatherapi_point_day` |
 | FR-17 | 5-day trend | US-05, S7 | | #1, #9, #14, #20, #63, #65 | TD-06, TD-12 | SC-01, FL-02 | `point_hour` |
-| FR-18 | Province Ranking | US-06, US-07, S2, S11 | Province Ranking, Risk Level | #1, #7, #21, #92, #93, #94 | TD-11 | SC-01, FL-03, FL-05 | |
+| FR-18 | Province Ranking | US-06, US-07, US-23, S2, S11 | Province Ranking, Risk Level | #1, #7, #21, #92, #93, #94, #97 | TD-11 | SC-01, FL-03, FL-05 | |
 | FR-19 | Criteria and advice | US-08, US-09, S2, S4 | Risk Level | #1, #3, #7 | | SC-01, FL-04 | |
 | FR-20 | Emergency number 1669 | US-10, S2 | | #7 | | SC-01, FL-04 | |
 | FR-21 | Last update time | US-11 | | #7, #19, #60, #65 | | SC-01, FL-02 | `hourly_fetch_run` |
@@ -1592,6 +1598,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | US-20 | Public health staff can explain each value | FR-07, FR-08, FR-09, FR-11, FR-17 |
 | US-21 | Compare the Regions | FR-28 |
 | US-22 | Count the Provinces at each level | FR-29 |
+| US-23 | Zoom the map to a Region | FR-13, FR-14, FR-18 |
 | S1 | Public Thai page, no login | NFR-07, NFR-14 (OQ-11) |
 | S2 | Nine sections | FR-11, FR-13, FR-15, FR-16, FR-18, FR-19, FR-20, FR-28, FR-29 |
 | S3 | 77 Provinces, 77 Points | FR-09, NFR-20 (OQ-13) |
@@ -1602,7 +1609,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | S8 | TMD, and WeatherAPI for the day after tomorrow | FR-01, FR-05, NFR-04, NFR-05, NFR-19 |
 | S9 | Layout for large screens and phones | NFR-01, NFR-22 (screens: App Flow) |
 | S10 | Footer | FR-23 |
-| S11 | Map interaction | FR-14, FR-18 |
+| S11 | Map interaction | FR-13, FR-14, FR-18 |
 | S12 | Missing and outdated data | FR-02, FR-06, FR-12, FR-13, FR-22, NFR-08 |
 | S13 | Operator alert | FR-06, FR-24, NFR-09, NFR-10 |
 | S14 | Phones and assistive technology | FR-26, NFR-01, NFR-21, NFR-23 (OQ-22) |
@@ -1645,6 +1652,7 @@ Screens and flows: App Flow §3 and §4 (SC-nn, FL-nn). TD-nn: TRD §4. Tables: 
 | #94 | The dialog with all 77 Provinces | FR-18, FR-26 |
 | #95 | Region Heat Index chart | §2.2, FR-28 |
 | #96 | Chart of the Provinces at each level | §2.2, FR-29 |
+| #97 | Zoom of the map to a Region | §2.2, FR-13, FR-14, FR-18 |
 
 *(No gaps in numbering: FR-01 to FR-29, NFR-01 to NFR-23, OQ-01 to OQ-51.)*
 
@@ -1712,7 +1720,7 @@ As of 2026-12-17. **No open question blocks the build.** Questions marked **Answ
 | **OQ-44** | Are the Points of a Fetch Run counted for the attempt or for the slot? | Backend Schema §4 | unnamed | Decides what the page can read from the log. **Answered by #64: both. `fetched_points` counts the attempt and `slot_points` the slot; the Data Time uses `slot_points`. `/health` counts Provinces with no data from the page's own values.** | #14, #18, #64, #66 |
 | **OQ-45** | What does the data-time line under the title show when every forecast has expired: nothing, the time of the last fetch, or a dash? FR-21 says only that the warning bar shows. The prototype puts the last successful fetch time in the bar, but it is not a decision. | App Flow §7, FL-02 | unnamed | Copy and empty state of the update line (FR-21). **Answered 2026-12-17 by #65: the line keeps the Data Time, the latest slot with at least 67 Points, after every Point has expired. It is absent only when there never was such a slot.** | #9; prototype |
 | **OQ-46** | When the trend has no points (no history yet), does the chart show a message, and in what words? | App Flow §7, FL-02 | unnamed | Empty state of the trend (FR-17). **Answered 2026-12-17 by #65: no message. Each past day without values has no point and shows a dash.** | #20, #65 |
-| **OQ-47** | Selection rules on the map: what a tap on another Province does while one is pinned (the prototype moves the pin); whether a highlight from the most-dangerous list is the same as a pin and shows the details (the prototype treats it as the same selection); how a highlight clears. | App Flow §5.1, FL-01, FL-03 | unnamed | Map interaction rules of FR-14 and FR-18; affects tests. **Answered in the code, checked 2026-12-17: a mouse click on another Province moves the pin. A touch on another Province shows its details without a pin, and a second touch pins them. A choice from the list is a pin and shows the details. A pin clears when the same Province is pressed or chosen again, or with Escape (`src/lib/map-focus.ts`).** | #7, #21; prototype |
+| **OQ-47** | Selection rules on the map: what a tap on another Province does while one is pinned (the prototype moves the pin); whether a highlight from the most-dangerous list is the same as a pin and shows the details (the prototype treats it as the same selection); how a highlight clears. | App Flow §5.1, FL-01, FL-03 | unnamed | Map interaction rules of FR-14 and FR-18; affects tests. **Answered in the code, checked 2026-12-17: a mouse click on another Province moves the pin. A touch on another Province shows its details without a pin, and a second touch pins them. A choice from the list is a pin and shows the details. A pin clears when the same Province is pressed or chosen again, or with Escape (`src/lib/map-focus.ts`).** Since #97 a change of Region also drops a pin outside it (FR-14). | #7, #21; prototype |
 | **OQ-48** | How does a keyboard-only user pin and unpin a Province's details (#21) if the map SVG is hidden from assistive technology: which element takes focus, and which keys act? Focusable parts inside an element hidden from assistive technology fail WCAG. | App Flow FL-05 | unnamed (tech lead) | Needed to meet WCAG 2.2 AA (NFR-21) for pin and unpin. **Answered in the code, checked 2026-12-23: the names in the Province Ranking are buttons that take focus. Enter or Space pins and unpins, and Escape clears.** The dialog of "ดูเพิ่มเติม" has such a button for each of the 77 Provinces (#94). | #13, #21 |
 | **OQ-49** | What form does the text alternative for all 77 Provinces take (FR-26; OQ-22 leaves the form to App Flow)? Options: (a) a full 77-Province table, hidden on screen but read by assistive technology; (b) a visible full list or table, for example collapsed under the map; (c) accessible names on the map shapes, which needs the SVG not to be hidden. Proposal: (b), because it also helps sighted readers and is easy to check in the accessibility tree (#21). | App Flow Sitemap, FL-05 | unnamed (product owner) | Decides the form of FR-26's text alternative; affects the NFR-21 tests. **Answered in the code, checked 2026-12-17: (a), a 77-Province table hidden on screen, with the Risk Level, the Heat Index and the maximum temperature (`ProvinceMap.svelte`).** | #13, #14, #21 |
 | **OQ-50** | With no unexpired forecast at all, what do the forecast cards show? FR-16's exception and OQ-25 cover only one missing day. | App Flow §7, FL-02 | unnamed | Empty state of the forecast cards (FR-16). **Answered 2026-12-17 by #65: with no unexpired Point, every card shows a dash and "ไม่มีข้อมูล".** Since #87 this holds for tomorrow's card. The day after tomorrow depends on WeatherAPI only. | #9, #19, #65, #87 |
@@ -1752,7 +1760,7 @@ And, at deployment:
 
 | Version | Date | Change |
 |---|---|---|
-| 0.8 | 2026-12-23 | **New layout, count cards and Province Ranking (#92, #93).** *Rewritten:* FR-18, which replaces the lists of Provinces at อันตรายมาก and อันตราย. *Changed:* §2.2, §3.1, FR-15, FR-26, §6.2, OQ-08, OQ-21 and OQ-48. *Added with #94:* the dialog with all 77 Provinces in FR-18, FR-26, §6.2 and OQ-48. *Added with #95:* FR-28 for the chart of the Region Heat Index, §2.2 and §6.2. *Added with #96:* FR-29 for the chart of the Provinces at each level, §2.2 and §6.2. |
+| 0.8 | 2026-12-23 | **New layout, count cards and Province Ranking (#92, #93).** *Rewritten:* FR-18, which replaces the lists of Provinces at อันตรายมาก and อันตราย. *Changed:* §2.2, §3.1, FR-15, FR-26, §6.2, OQ-08, OQ-21 and OQ-48. *Added with #94:* the dialog with all 77 Provinces in FR-18, FR-26, §6.2 and OQ-48. *Added with #95:* FR-28 for the chart of the Region Heat Index, §2.2 and §6.2. *Added with #96:* FR-29 for the chart of the Provinces at each level, §2.2 and §6.2. *Added with #97:* the zoom to a Region in FR-13, FR-14 and FR-18, §2.2, §6.2 and OQ-47. |
 | 0.7 | 2026-12-23 | **The day after tomorrow comes from WeatherAPI (#87; ADR 0008).** *Added:* C12, C13, the WeatherAPI row of §3.3 and the part of FR-01 on that day. *Changed:* §1.1, §1.3, §2.1, P3, §2.2, §2.4, §2.5, §2.6, §3.1, CI2, FR-05, FR-06, FR-08, FR-12, FR-16, FR-23 to FR-25, FR-27, NFR-04, NFR-05, NFR-10, NFR-13, NFR-18, §6.1, §6.2, OQ-25, OQ-26, OQ-35, OQ-50 and §6.5. FR-08 and FR-16 now also describe the Partial Day of #82. |
 | 0.6 | 2026-12-17 | **TMD is the only provider (#60, #61, #64, #67, #68).** *Rewritten:* FR-01 to FR-06 for the hourly TMD job, C1 to C9 for TMD's limits and A1 to A4; NFR-19, which now allows one kind of drop. *Changed:* §1.1, §1.2, §1.3, Ref-5, §2.1, P1, §2.2, §2.4, the TMD row of §3.3, §2.3, §2.5, §2.7, §3.1, FR-07, FR-12, FR-14, FR-15, FR-18, FR-19, FR-22, FR-27, NFR-04, NFR-05, NFR-10, NFR-11, NFR-14, NFR-17, NFR-18, §6.1 to §6.6. *Answered:* OQ-07, OQ-08, OQ-10 to OQ-12, OQ-14, OQ-17 to OQ-21, OQ-27 to OQ-44, OQ-47 to OQ-49 except where a row says what is still open. |
 | 0.5 | 2026-12-17 | **`/health` fails after 3 hours and names each cause (#66).** *Changed:* FR-24, its row in §6.2.1, and the limit in OQ-31. |

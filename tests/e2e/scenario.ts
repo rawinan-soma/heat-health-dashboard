@@ -212,6 +212,12 @@ export const expectedRegions: RegionBar[] = [
 	{ name: 'ใต้', value: '38.2', level: 'warning' }
 ];
 
+/**
+ * How many Provinces the chart of the counts shows for the answers of `respond`, lowest level first.
+ * With Narathiwat, which has no reading, they add up to 77.
+ */
+export const expectedCounts = ['ปกติ 1', 'เฝ้าระวัง 1', 'เตือนภัย 72', 'อันตราย 1', 'อันตรายมาก 1'];
+
 /** Each Region at its own level, and ตะวันตก with two of its five Provinces, too few for a value. */
 const regionAnswers: Record<Region, FakeTmdAnswer> = {
 	north: answers['50'],
@@ -235,6 +241,9 @@ export const expectedRegionsApart: RegionBar[] = [
 	{ name: 'ตะวันตก', value: null, level: 'no-data' },
 	{ name: 'ใต้', value: '38.2', level: 'warning' }
 ];
+
+/** The counts for those answers: each Region's Provinces at its level, and 14 + 2 at เตือนภัย. */
+export const expectedCountsApart = ['ปกติ 9', 'เฝ้าระวัง 20', 'เตือนภัย 16', 'อันตราย 7', 'อันตรายมาก 22'];
 
 /** The recorded hours of `day` alone, moved by `tempOffsetC`. */
 const oneDay = (day: string, tempOffsetC = 0): FakeTmdAnswer => ({

@@ -16,7 +16,7 @@
 
 ## 1. Summary
 
-The Heat Health Dashboard is a public, Thai-language web page that shows the heat-related health Risk Level of every Province in Thailand each day, using the Department of Health (กรมอนามัย) criteria. It serves the general public, and public health staff use the same page (#14): it shows today's Risk Level on a map, the National Heat Index for today and the next 2 days, a 5-day trend, how many Provinces are at อันตรายมาก and at อันตราย, the ten hottest Provinces, the mean of each Region, the Department of Health advice for each Risk Level and the emergency number 1669. The problem it solves is stated in #14 (§2 item 1). Evidence for the problem and success metrics are not yet stated by any source (OQ-01, OQ-02).
+The Heat Health Dashboard is a public, Thai-language web page that shows the heat-related health Risk Level of every Province in Thailand each day, using the Department of Health (กรมอนามัย) criteria. It serves the general public, and public health staff use the same page (#14): it shows today's Risk Level on a map, the National Heat Index for today and the next 2 days, a 5-day trend, how many Provinces are at อันตรายมาก and at อันตราย, the ten hottest Provinces, the mean of each Region, how many Provinces are at each level, the Department of Health advice for each Risk Level and the emergency number 1669. The problem it solves is stated in #14 (§2 item 1). Evidence for the problem and success metrics are not yet stated by any source (OQ-01, OQ-02).
 
 ## 2. Problem and background
 
@@ -83,6 +83,7 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 | US-19 | system operator | to change the number of forecast days without changing the code (#5) | the page can show fewer days, or none, after today | Unknown (OQ-03) | FR-01, FR-16, FR-25 |
 | US-20 | member of public health staff | each value to follow a rule I can explain: each Province is read at its town and Bangkok at Phra Nakhon khet (#62), the Heat Index uses the NWS method, each day's Risk Level uses the Daily Max Heat Index, the National Heat Index is a mean of the Provinces, and the trend uses history only (#14, stories 27 to 31) | I can explain where a Risk Level comes from when someone asks | Unknown (OQ-03) | FR-07, FR-08, FR-09, FR-11, FR-17 |
 | US-21 | member of the general public | to compare today's mean Heat Index of the six Regions in one chart, where a Region with too few values says so (#92, #95) | I know which Region is hotter | Unknown (OQ-03) | FR-28 |
+| US-22 | member of the general public | to see how many Provinces are at each level today, and how many have no data (#92, #96) | I know how widespread the heat is | Unknown (OQ-03) | FR-29 |
 
 ## 6. Scope
 
@@ -91,7 +92,7 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 | # | In scope | Reason / source |
 |---|---|---|
 | S1 | **Public Thai-language web dashboard.** Anyone can open it. There is no login. The Thai page title is "ดัชนีความร้อนรายจังหวัด" (OQ-11). | `GLOSSARY.md`; #1 (scope; out of scope: login) |
-| S2 | **Eight sections from the mockup:** a Risk Level map by Province; cards for maximum temperature (definition: OQ-08), the National Heat Index and the number of Provinces at อันตรายมาก and at อันตราย; the forecast; the 5-day trend; the Province Ranking (the ten hottest Provinces, and all 77 on request); a chart of the Region Heat Index of the six Regions; the Department of Health advice table; the emergency number 1669. | #1 (scope); #7 (layout); #92 (count cards, ranking); #94 (all 77); #95 (Regions) |
+| S2 | **Nine sections from the mockup:** a Risk Level map by Province; cards for maximum temperature (definition: OQ-08), the National Heat Index and the number of Provinces at อันตรายมาก and at อันตราย; the forecast; the 5-day trend; the Province Ranking (the ten hottest Provinces, and all 77 on request); a chart of the Region Heat Index of the six Regions; a chart of the number of Provinces at each level; the Department of Health advice table; the emergency number 1669. | #1 (scope); #7 (layout); #92 (count cards, ranking); #94 (all 77); #95 (Regions); #96 (levels) |
 | S3 | **All 77 Provinces, measured at 77 Points, one each:** the town of 76 Provinces and the centre of Phra Nakhon khet for Bangkok (#62). The Point file is on `main` (`data/thai_mueang_and_bkk_khet_coordinates.csv`, #16). | `GLOSSARY.md` (Point, Province, Province Heat Index); #1; #16; #62 (replaces #10) |
 | S4 | **Risk Level by the Department of Health criteria:** เฝ้าระวัง, เตือนภัย, อันตราย and อันตรายมาก. A value below 27.0 °C has no Risk Level and is shown in grey as "ปกติ". The criteria and the advice wording are used as the mockup shows them, without change. The wording is in `src/lib/advice.ts` (OQ-07). | `GLOSSARY.md` (Risk Level); #1; #3; #16 |
 | S5 | **Heat Index computed by the project with the NOAA/NWS method,** the same method the Thai Meteorological Department uses. No provider's heat index is used, stored or shown. | ADR 0001; #6; #60 |
@@ -141,7 +142,7 @@ Named so nobody adds them back without reopening the decision.
 
 | Version | Date | Author | Change | Approver |
 |---|---|---|---|---|
-| 0.6 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, US-03, US-06, US-07, S2, S9 and S11. The list of all 77 Provinces (#94): US-07 and S2. The chart of the Regions (#95): §1, US-21 and S2 | |
+| 0.6 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, US-03, US-06, US-07, S2, S9 and S11. The list of all 77 Provinces (#94): US-07 and S2. The chart of the Regions (#95): §1, US-21 and S2. The chart of the Provinces at each level (#96): §1, US-22 and S2 | |
 | 0.5 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI.com (#87): §2 item 3, §4, S6, S8, S10, X8 and X11 | |
 | 0.4 | 2026-12-17 | Craftman for the repository owner | TMD is the only provider (#68): §2 items 2 to 4, the non-goals, the producer in §4, US-19, S5, S8 and X9. X1 and §6.3 name the Dashboard Image that #48 added. §4, US-03, S1 and S4 give the answers of OQ-07, OQ-08 and OQ-11 | |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page shows TMD data only (#65): S6, S8, S10, X7, X8, X11, X14 and §6.3 | |

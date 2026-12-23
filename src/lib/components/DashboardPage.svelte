@@ -8,6 +8,7 @@
 	import { thaiDateTime } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
 	import ForecastCards from './ForecastCards.svelte';
+	import LevelChart from './LevelChart.svelte';
 	import NationalCards from './NationalCards.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
 	import ProvinceRanking from './ProvinceRanking.svelte';
@@ -92,6 +93,9 @@
 				<TrendChart trend={data.trend} outlook={[data.national, ...data.forecast]} />
 			</div>
 			<div class="area regions"><RegionChart regions={data.regions} /></div>
+			<div class="area counts">
+				<LevelChart levelCounts={data.levelCounts} missingProvinces={data.missingProvinces} />
+			</div>
 			<div class="area advice"><AdviceTable /></div>
 		</main>
 		<SiteFooter />
@@ -168,7 +172,7 @@
 				'cards cards'
 				'map ranking'
 				'forecast trend'
-				'regions regions'
+				'regions counts'
 				'advice advice';
 		}
 		main.no-forecast {
@@ -176,26 +180,26 @@
 				'cards cards'
 				'map ranking'
 				'trend trend'
-				'regions regions'
+				'regions counts'
 				'advice advice';
 		}
 	}
 	@container page (min-width: 1024px) {
 		main {
-			grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 5fr);
+			grid-template-columns: repeat(12, minmax(0, 1fr));
 			grid-template-rows: auto 1fr auto auto;
 			grid-template-areas:
-				'map cards cards'
-				'map forecast trend'
-				'regions ranking ranking'
-				'advice advice advice';
+				'map map map map cards cards cards cards cards cards cards cards'
+				'map map map map forecast forecast forecast trend trend trend trend trend'
+				'regions regions regions regions counts counts counts counts ranking ranking ranking ranking'
+				'advice advice advice advice advice advice advice advice advice advice advice advice';
 		}
 		main.no-forecast {
 			grid-template-areas:
-				'map cards cards'
-				'map trend trend'
-				'regions ranking ranking'
-				'advice advice advice';
+				'map map map map cards cards cards cards cards cards cards cards'
+				'map map map map trend trend trend trend trend trend trend trend'
+				'regions regions regions regions counts counts counts counts ranking ranking ranking ranking'
+				'advice advice advice advice advice advice advice advice advice advice advice advice';
 		}
 	}
 	@container page (min-width: 761px) {
@@ -216,6 +220,9 @@
 		}
 		.regions {
 			grid-area: regions;
+		}
+		.counts {
+			grid-area: counts;
 		}
 		.advice {
 			grid-area: advice;

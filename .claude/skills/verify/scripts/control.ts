@@ -65,6 +65,8 @@ import {
 	expectedNational,
 	expectedProvinces,
 	expectedRanking,
+	expectedCounts,
+	expectedCountsApart,
 	expectedRegions,
 	expectedRegionsApart,
 	expectedShortDays,
@@ -132,6 +134,8 @@ type Scenario = {
 		ranking?: string[];
 		/** What the chart of the Regions shows, in its order. */
 		regions?: RegionBar[];
+		/** What the chart of the counts shows, as `<level> <count>`, and the line under it. */
+		counts?: string[];
 	};
 };
 
@@ -198,14 +202,19 @@ const scenarios: Record<string, Scenario> = {
 				forecast: expectedForecastCards(shown)
 			}),
 			ranking: expectedRanking,
-			regions: expectedRegions
+			regions: expectedRegions,
+			counts: [...expectedCounts, 'ไม่มีข้อมูล 1 จังหวัด']
 		}
 	},
 	regions: {
 		description:
 			'each Region at a level of its own, and three of the five Provinces of ตะวันตก answer HTTP 500, so that Region has no value (tests/e2e/scenario.ts)',
 		fetch: () => regionsRespond,
-		pinned: { ...pinnedNoData(MISSING_WEST_PROVINCES), regions: expectedRegionsApart }
+		pinned: {
+			...pinnedNoData(MISSING_WEST_PROVINCES),
+			regions: expectedRegionsApart,
+			counts: [...expectedCountsApart, 'ไม่มีข้อมูล 3 จังหวัด']
+		}
 	},
 	'weatherapi-fails': {
 		description:
@@ -232,7 +241,8 @@ const scenarios: Record<string, Scenario> = {
 		pinned: {
 			levels: { '10': 'warning' },
 			tooltip: recordedTooltip,
-			ranking: recordedRanking(provinces.map((p) => p.prov_code))
+			ranking: recordedRanking(provinces.map((p) => p.prov_code)),
+			counts: ['ปกติ 0', 'เฝ้าระวัง 0', 'เตือนภัย 77', 'อันตราย 0', 'อันตรายมาก 0']
 		}
 	},
 	'all-fail': {
@@ -255,7 +265,8 @@ const scenarios: Record<string, Scenario> = {
 				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', DAY_AFTER_NO_DATA]
 			}),
 			trend: ['2026-12-08 -', '2026-12-09 -', '2026-12-10 -', '2026-12-11 -', '2026-12-12 38.2'],
-			ranking: ['ไม่มีข้อมูล']
+			ranking: ['ไม่มีข้อมูล'],
+			counts: ['ไม่มีข้อมูล']
 		}
 	},
 	'empty-hours': {
@@ -374,7 +385,8 @@ const scenarios: Record<string, Scenario> = {
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', DAY_AFTER]
 			}),
-			ranking: ['ไม่มีข้อมูล']
+			ranking: ['ไม่มีข้อมูล'],
+			counts: ['ไม่มีข้อมูล']
 		}
 	},
 	trend: {
@@ -1383,34 +1395,63 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 	async charts({ page, run, out }) {
 		await page.goto('/');
 		await page.evaluate(() => document.fonts.ready);
-		const { regions: section } = pageSections(page);
-		const bars = await barsOf(section);
-		const rows = await section
-			.locator('tbody tr')
-			.evaluateAll((nodes) =>
-				nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
-			);
-		const mismatches = (await textOutsideItsColumn(section)).map(
-			(text) => `${text} is wider than its column`
-		);
-		const drawn = bars.map(({ label, text, level }) =>
+		const { regions, counts } = pageSections(page);
+		const mismatches: string[] = [];
+		const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+		const same = (what: string, got: string[], expected: string[]) => {
+			if (JSON.stringify(got) !== JSON.stringify(expected))
+				mismatches.push(`${what} ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
+		};
+		/** The rows of a chart's table, after checking them, the colours and the labels. */
+		const read = async (
+			section: typeof regions,
+			row: (bar: Awaited<ReturnType<typeof barsOf>>[number]) => string
+		) => {
+			const bars = await barsOf(section);
+			const rows = (await section.locator('tbody tr').allInnerTexts()).map(collapse);
+			same('the table reads', rows, bars.map(row));
+			for (const { label, level, colour } of bars) {
+				if (level && colour !== (await legendColour(page, level)))
+					mismatches.push(`the bar of ${label} is not in the colour of ${level}`);
+			}
+			for (const text of await textOutsideItsColumn(section))
+				mismatches.push(`${text} is wider than its column`);
+			return rows;
+		};
+
+		const pinned = scenarios[run.scenario].pinned;
+		const regionRows = await read(regions, ({ label, text, level }) =>
 			level ? `${label} ${text} °C ${mapLevelStyle[level as MapLevel].label}` : `${label} — ไม่มีข้อมูล`
 		);
-		if (JSON.stringify(rows) !== JSON.stringify(drawn))
-			mismatches.push(`the table reads ${JSON.stringify(rows)}, the bars ${JSON.stringify(drawn)}`);
-		for (const { label, level, colour } of bars) {
-			if (level && colour !== (await legendColour(page, level)))
-				mismatches.push(`the bar of ${label} is not in the colour of ${level}`);
-		}
-		const pinned = scenarios[run.scenario].pinned?.regions;
-		const expected = pinned?.map(({ name, value, level }) =>
-			[name, value ? `${value} °C` : '—', mapLevelStyle[level].label].join(' ')
+		if (pinned?.regions)
+			same(
+				'the Regions show',
+				regionRows,
+				pinned.regions.map(({ name, value, level }) =>
+					[name, value ? `${value} °C` : '—', mapLevelStyle[level].label].join(' ')
+				)
+			);
+		const countRows = [
+			...((await counts.locator('.chart').count())
+				? await read(counts, ({ label, text }) => `${label} ${text}`)
+				: []),
+			...(await counts.getByRole('paragraph').allInnerTexts())
+		];
+		if (pinned?.counts) same('the counts show', countRows, pinned.counts);
+
+		await regions.screenshot({ path: join(out, 'regions.png') });
+		await counts.screenshot({ path: join(out, 'counts.png') });
+		writeFileSync(
+			join(out, 'charts.aria.yml'),
+			`${await regions.ariaSnapshot()}\n${await counts.ariaSnapshot()}\n`
 		);
-		if (expected && JSON.stringify(rows) !== JSON.stringify(expected))
-			mismatches.push(`regions ${JSON.stringify(rows)}, expected ${JSON.stringify(expected)}`);
-		await section.screenshot({ path: join(out, 'regions.png') });
-		writeFileSync(join(out, 'charts.aria.yml'), await section.ariaSnapshot());
-		return { ok: mismatches.length === 0, pinned: Boolean(expected), regions: rows, mismatches };
+		return {
+			ok: mismatches.length === 0,
+			pinned: { regions: Boolean(pinned?.regions), counts: Boolean(pinned?.counts) },
+			regions: regionRows,
+			counts: countRows,
+			mismatches
+		};
 	},
 
 	async health({ page }) {

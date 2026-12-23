@@ -8,6 +8,8 @@ const policy = 'src/lib/server/fetch/hourly-policy.ts';
 const job = 'src/lib/server/fetch/hourly-fetch.ts';
 const limiter = 'src/lib/server/fetch/rate-limit.ts';
 const tmd = 'src/lib/server/fetch/tmd.ts';
+const tmdTest = 'src/lib/server/fetch/tmd.test.ts';
+const request = 'src/lib/server/fetch/request.ts';
 const client = 'src/lib/server/db/client.ts';
 const readerWriter = 'src/lib/server/testing/schedules/reader-writer.schedules.test.ts';
 
@@ -392,6 +394,24 @@ export const hourlyMutants = [
 		check: jobTest,
 		test: 'rejects an answer with an hour of a day it did not ask for',
 		expect: /FAIL .*rejects an answer with an hour of a day it did not ask for/
+	},
+	{
+		name: 'hourly: an hour with a value no weather has is stored',
+		file: tmd,
+		find: 'hours: hours.filter((hour) => isTempC(hour.tempC) && isHumidity(hour.humidity))',
+		replace: 'hours',
+		check: jobTest,
+		test: 'leaves only its Province without a value today',
+		expect: /FAIL .*leaves only its Province without a value today/
+	},
+	{
+		name: 'hourly: an hour at the limit of what weather has is left out',
+		file: request,
+		find: 'value >= min && value <= max',
+		replace: 'value > min && value < max',
+		check: tmdTest,
+		test: 'keeps an hour at the limit',
+		expect: /FAIL .*keeps an hour at the limit/
 	},
 	{
 		name: 'hourly: the values are stored in a transaction that finishes no Fetch Run',

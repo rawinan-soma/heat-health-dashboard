@@ -27,7 +27,8 @@ export type FakeTmdAnswer =
 	/**
 	 * The recorded hours, warmer by `tempOffsetC`, all at `humidity` when given, and only those whose
 	 * time `hours` accepts, written as TMD writes it. An hour whose time `empty` accepts comes with
-	 * `"data":[]`, as TMD sent the last hours of its range on 2026-12-21 (#81).
+	 * `"data":[]`, as TMD sent the last hours of its range on 2026-12-21 (#81). `data` gives an hour
+	 * other values than the recorded ones, by its time.
 	 */
 	| {
 			kind: 'sample';
@@ -35,6 +36,7 @@ export type FakeTmdAnswer =
 			humidity?: number;
 			hours?: (time: string) => boolean;
 			empty?: (time: string) => boolean;
+			data?: (time: string) => Partial<SampleHour['data']> | undefined;
 	  }
 	/** HTTP 200 with this body, as it is when it is a string. */
 	| { kind: 'body'; body: unknown }
@@ -161,9 +163,14 @@ export async function startFakeTmd(
 			.map((time) => {
 				const since = (Date.parse(time) - Date.parse(`${today}T08:00:00+07:00`)) / 3_600_000;
 				const { tc, rh } = recorded[((since % 72) + 72) % 72].data;
-				const { tempOffsetC = 0, humidity = rh, empty } = answer.kind === 'sample' ? answer : {};
+				const {
+					tempOffsetC = 0,
+					humidity = rh,
+					empty,
+					data
+				} = answer.kind === 'sample' ? answer : {};
 				if (empty?.(time)) return { time, data: [] };
-				return { time, data: { rh: humidity, tc: tc + tempOffsetC } };
+				return { time, data: { rh: humidity, tc: tc + tempOffsetC, ...data?.(time) } };
 			});
 		sendSample({ WeatherForecasts: [{ location: at, forecasts }] });
 	});

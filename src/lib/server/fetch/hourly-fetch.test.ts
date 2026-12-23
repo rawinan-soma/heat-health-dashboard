@@ -318,6 +318,61 @@ describe('a Point that fails', () => {
 	});
 });
 
+describe('an hour with a value no weather has', () => {
+	const absurdAt13: FakeTmdAnswer = {
+		kind: 'sample',
+		tempOffsetC: 2,
+		data: (time) => (time === '2026-12-16T13:00:00+07:00' ? { tc: 500 } : undefined)
+	};
+
+	it('leaves the stored value of that hour, while the other hours are updated', async () => {
+		await fetchAt(bkk('10:00:00'));
+		const before = temps();
+		await fetchAt(bkk('11:00:00'), { respond: () => absurdAt13 });
+		const now = temps();
+		expect([...now.keys()]).toEqual([...before.keys()]);
+		for (const [hour, tempC] of before) {
+			expect([hour, now.get(hour)]).toEqual([
+				hour,
+				hour === '2026-12-16 13' ? tempC : expect.closeTo(tempC + 2, 5)
+			]);
+		}
+	});
+
+	it('leaves only its Province without a value today, when none was stored', async () => {
+		const now = () => bkk('10:30:00');
+		const { requests, failed } = await fetchAt(bkk('10:00:00'), {
+			respond: (request) => (isFor(request, first) ? absurdAt13 : sample)
+		});
+		expect(failed).toBe(false);
+		expect(requests).toHaveLength(1 + 2 * 77);
+		expect(runs()).toEqual([
+			expect.objectContaining({ status: 'ok', slotPoints: 77, fetchedPoints: 77, error: null })
+		]);
+		const { provinces, national } = loadDashboard(db, now, 1);
+		expect(provinces).toHaveLength(77);
+		for (const { provCode, reading } of provinces) {
+			expect([provCode, reading?.provinceHeatIndex]).toEqual([
+				provCode,
+				provCode === first.prov_code ? undefined : 38.2
+			]);
+		}
+		expect(national.reading).toMatchObject({ nationalHeatIndex: 38.2, riskLevel: 'warning' });
+	});
+
+	it('fails a Point whose every hour has one, so its old values still expire', async () => {
+		await fetchAt(bkk('10:00:00'));
+		const before = { hours: temps(), fetch: fetches().get(first.dist_code) };
+		await fetchAt(bkk('11:00:00'), {
+			respond: (request) =>
+				isFor(request, first) ? { kind: 'sample', data: () => ({ rh: 200 }) } : sample
+		});
+		expect(temps()).toEqual(before.hours);
+		expect(fetches().get(first.dist_code)).toEqual(before.fetch);
+		expect(runs().at(-1)).toMatchObject({ status: 'partial', slotPoints: 76 });
+	});
+});
+
 describe('the attempts of a slot', () => {
 	it('ask only for the missing Points, five minutes after the attempt before ended', async () => {
 		const failing = [first, third];

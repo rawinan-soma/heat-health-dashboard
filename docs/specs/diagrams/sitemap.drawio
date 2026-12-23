@@ -37,7 +37,7 @@
     <mxCell id="l" value="5 · Forecast cards, one per configured day (FR-16, FR-25)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="580" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="r" value="6 · 5-day trend (FR-17), then the bar chart of the Regions (FR-28)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+    <mxCell id="r" value="6 · 5-day trend (FR-17), then the bar charts of the Regions (FR-28) and of the Provinces at each level (FR-29)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="648" width="400" height="60" as="geometry" />
     </mxCell>
     <mxCell id="a" value="7 · Department of Health criteria and advice: table on large screens, cards on phones (FR-19)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
@@ -46,7 +46,7 @@
     <mxCell id="o" value="8 · Footer: producer, sources, disclaimer and &amp;quot;กรณีฉุกเฉิน โทร 1669&amp;quot; (FR-23, FR-20)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="784" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="lg" value="Large screens (#92): map with legend on the left, 2 rows tall; on the right the four national cards in a row, then the forecast beside the wider trend. Next row: the chart of the Regions beside the Province Ranking. Then the advice table, full width. Footer last." style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#ffffff;strokeColor=#999999;fontSize=11;align=left;spacingLeft=6;" vertex="1" parent="1">
+    <mxCell id="lg" value="Large screens (#92): map with legend on the left, 2 rows tall; on the right the four national cards in a row, then the forecast beside the wider trend. Next row: the chart of the Regions, the chart of the Provinces at each level and the Province Ranking, equally wide. Then the advice table, full width. Footer last." style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#ffffff;strokeColor=#999999;fontSize=11;align=left;spacingLeft=6;" vertex="1" parent="1">
      <mxGeometry x="500" y="300" width="360" height="130" as="geometry" />
     </mxCell>
     <mxCell id="op" value="System operator&lt;br&gt;email from UptimeRobot on an alert (CI4)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">

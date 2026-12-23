@@ -424,21 +424,21 @@ const mutants = [
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
-		name: 'the dangerous-Province lists keep Province order instead of hottest first',
+		name: 'the Province Ranking keeps Province order instead of hottest first',
 		file: dashboard,
-		find: '.sort((a, b) => b.provinceHeatIndex - a.provinceHeatIndex)',
+		find: '.sort((a, b) => b.reading.provinceHeatIndex - a.reading.provinceHeatIndex)',
 		replace: '',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*provinceHeatIndex/
 	},
 	{
-		name: 'a Province at อันตรายมาก is listed at อันตราย too',
+		name: 'a Province at อันตรายมาก is counted at อันตราย too',
 		file: dashboard,
-		find: 'reading?.riskLevel === level',
+		find: "counts[reading.riskLevel ?? 'normal']++;",
 		replace:
-			"(reading?.riskLevel === level || (level === 'danger' && reading?.riskLevel === 'extreme-danger'))",
+			"{ counts[reading.riskLevel ?? 'normal']++; if (reading.riskLevel === 'extreme-danger') counts.danger++; }",
 		check: data,
-		expect: /AssertionError: .*now[\s\S]*provinceHeatIndex/
+		expect: /AssertionError: .*now[\s\S]*"danger"/
 	},
 	{
 		name: '/health calls a Data Time of exactly 3 h stale',

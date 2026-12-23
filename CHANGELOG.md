@@ -30,7 +30,7 @@ Changed
 
 - On a wide screen the ranking of Provinces is beside the chart of the Regions, no longer at full width.
 
-### 2026-12-23 · #PR · ปิด / closes #94
+### 2026-12-23 · [#100](https://github.com/rawinan-soma/heat-health-dashboard/pull/100) · ปิด / closes #94
 
 **ภาษาไทย**
 

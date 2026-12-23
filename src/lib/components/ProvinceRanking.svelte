@@ -43,7 +43,36 @@
 		// Safari does not focus a button on a click, so the browser alone would not come back to it.
 		more?.focus();
 	}
+
+	/** The last press while the dialog was open. */
+	let dialogPress: MouseEvent | undefined;
+
+	/**
+	 * The first click of a double click may close the dialog. The second must not reach what lies
+	 * behind it: another Province, or the button that opens the dialog again.
+	 */
+	function stopSecondPress(event: MouseEvent) {
+		if (dialog?.open) {
+			if (event.type === 'pointerdown') dialogPress = event;
+			return;
+		}
+		if (!dialogPress || event.timeStamp - dialogPress.timeStamp > 500) return;
+		const { clientX, clientY } = dialogPress;
+		if (Math.hypot(event.clientX - clientX, event.clientY - clientY) > 24) return;
+		event.stopPropagation();
+		event.preventDefault();
+	}
 </script>
+
+<svelte:window
+	onpointerdowncapture={stopSecondPress}
+	onmousedowncapture={stopSecondPress}
+	onclickcapture={stopSecondPress}
+	onkeydown={(event) => {
+		// Held down, Enter would open and close the dialog again and again.
+		if (event.key === 'Enter' && event.repeat) event.preventDefault();
+	}}
+/>
 
 <Card tag="section" class="ranking" aria-labelledby="ranking-heading">
 	<h2 id="ranking-heading" class="band">
@@ -128,6 +157,7 @@
 		display: flex;
 		flex-direction: column;
 		width: min(36rem, 100vw - 2rem);
+		max-width: none;
 		max-height: 85dvh;
 		margin: auto;
 		overflow: hidden;

@@ -68,7 +68,7 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 | US-04 | member of the general public | to see the National Heat Index forecast, with its Risk Level, for the next 2 days (#1, #5, #19; tomorrow and the day after: OQ-10) | I can plan the coming days | Unknown (OQ-03) | FR-01, FR-11, FR-16 |
 | US-05 | member of the general public | to see how the National Heat Index changed over the last 5 days (#1, #9; #20 says the past 5 days from history, which answers OQ-09; awaiting the owner's close) | I can tell whether the heat is rising or falling | Unknown (OQ-03) | FR-03, FR-11, FR-17 |
 | US-06 | member of the general public | to see the ten hottest Provinces with their Risk Level, also when none is dangerous (#1, #7, #92) | I find the hottest Provinces quickly | Unknown (OQ-03) | FR-18 |
-| US-07 | member of the general public | to pick a Province from that ranking and see where it is on the map (#7) | I can locate it | Unknown (OQ-03) | FR-18 |
+| US-07 | member of the general public | to pick a Province from that ranking, or from the full list of 77, and see where it is on the map (#7, #94) | I can locate it | Unknown (OQ-03) | FR-18 |
 | US-08 | member of the general public | to read the Department of Health advice for each Risk Level (#1; source of the wording: OQ-07) | I know how to protect myself | Unknown (OQ-03) | FR-19 |
 | US-09 | person in an at-risk group or an outdoor worker | to read the advice for my group at each Risk Level (prototype; OQ-07) | I can protect myself at work or at home | Unknown (OQ-03) | FR-19 |
 | US-10 | member of the general public | to see the emergency number 1669 (#1, #7) | I know whom to call in a heat emergency | Unknown (OQ-03) | FR-20 |
@@ -90,7 +90,7 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 | # | In scope | Reason / source |
 |---|---|---|
 | S1 | **Public Thai-language web dashboard.** Anyone can open it. There is no login. The Thai page title is "ดัชนีความร้อนรายจังหวัด" (OQ-11). | `GLOSSARY.md`; #1 (scope; out of scope: login) |
-| S2 | **Seven sections from the mockup:** a Risk Level map by Province; cards for maximum temperature (definition: OQ-08), the National Heat Index and the number of Provinces at อันตรายมาก and at อันตราย; the forecast; the 5-day trend; the Province Ranking (the ten hottest Provinces); the Department of Health advice table; the emergency number 1669. | #1 (scope); #7 (layout); #92 (count cards, ranking) |
+| S2 | **Seven sections from the mockup:** a Risk Level map by Province; cards for maximum temperature (definition: OQ-08), the National Heat Index and the number of Provinces at อันตรายมาก and at อันตราย; the forecast; the 5-day trend; the Province Ranking (the ten hottest Provinces, and all 77 on request); the Department of Health advice table; the emergency number 1669. | #1 (scope); #7 (layout); #92 (count cards, ranking); #94 (all 77) |
 | S3 | **All 77 Provinces, measured at 77 Points, one each:** the town of 76 Provinces and the centre of Phra Nakhon khet for Bangkok (#62). The Point file is on `main` (`data/thai_mueang_and_bkk_khet_coordinates.csv`, #16). | `GLOSSARY.md` (Point, Province, Province Heat Index); #1; #16; #62 (replaces #10) |
 | S4 | **Risk Level by the Department of Health criteria:** เฝ้าระวัง, เตือนภัย, อันตราย and อันตรายมาก. A value below 27.0 °C has no Risk Level and is shown in grey as "ปกติ". The criteria and the advice wording are used as the mockup shows them, without change. The wording is in `src/lib/advice.ts` (OQ-07). | `GLOSSARY.md` (Risk Level); #1; #3; #16 |
 | S5 | **Heat Index computed by the project with the NOAA/NWS method,** the same method the Thai Meteorological Department uses. No provider's heat index is used, stored or shown. | ADR 0001; #6; #60 |
@@ -140,7 +140,7 @@ Named so nobody adds them back without reopening the decision.
 
 | Version | Date | Author | Change | Approver |
 |---|---|---|---|---|
-| 0.6 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, US-03, US-06, US-07, S2, S9 and S11 | |
+| 0.6 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, US-03, US-06, US-07, S2, S9 and S11. The list of all 77 Provinces (#94): US-07 and S2 | |
 | 0.5 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI.com (#87): §2 item 3, §4, S6, S8, S10, X8 and X11 | |
 | 0.4 | 2026-12-17 | Craftman for the repository owner | TMD is the only provider (#68): §2 items 2 to 4, the non-goals, the producer in §4, US-19, S5, S8 and X9. X1 and §6.3 name the Dashboard Image that #48 added. §4, US-03, S1 and S4 give the answers of OQ-07, OQ-08 and OQ-11 | |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page shows TMD data only (#65): S6, S8, S10, X7, X8, X11, X14 and §6.3 | |

@@ -486,7 +486,7 @@ Before each GitHub Release, do these and write the results in the release notes:
 2. **Smoke tests.** **LXC.** [The TMD smoke test](#the-tmd-smoke-test) and [the WeatherAPI smoke test](#the-weatherapi-smoke-test) both end with `smoke: ok`. Record the hours they printed, never the token or the key.
 3. **Lighthouse.** In Chrome DevTools, Lighthouse, mode Navigation, device Mobile, on `https://heat.example.org/`. Record the Performance, Accessibility, Best practices and SEO scores.
 4. **Accessibility by hand.**
-   - Keyboard only: Tab reaches every Province name in the ranking, Enter or Space pins its tooltip on the map, Escape closes it, and the focus is always visible.
+   - Keyboard only: Tab reaches every Province name in the ranking, Enter or Space pins its tooltip on the map, Escape closes it, and the focus is always visible. "ดูเพิ่มเติม" opens the list of all 77 Provinces, Enter on a name closes it and pins that Province, and Escape closes it, keeps the pin and returns the focus to the button.
    - Screen reader (NVDA on Windows, or VoiceOver on iPhone): the heading, the data time, the four national cards, the Province Ranking, the forecast, every Province's level in the table, the advice and "กรณีฉุกเฉิน โทร 1669" are read. The map itself is skipped.
    - Zoom to 200% and a 360 px wide screen: nothing is cut off and the page does not scroll sideways.
 

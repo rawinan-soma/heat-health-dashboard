@@ -64,6 +64,7 @@ The source order is the phone's reading order. The grid in `src/lib/components/D
 - With `FORECAST_DAYS` 0 there is no forecast card, and the trend takes its place too.
 - The fetch-failed bar is at the very top, at full width, above the title.
 - The page is at most 90rem wide, with a 1rem gutter on each side. No part scrolls sideways at 360 px.
+- **The dialog of all 77 Provinces** opens from "ดูเพิ่มเติม", an outlined button under the ranking. It has a primary title band with the close button, at most 36rem of width and 85% of the screen's height, and a dark backdrop. The list scrolls inside it under fixed column headings, and the page behind does not scroll. `ProvinceTable.svelte` draws its rows and those of the ranking.
 - Cards have a 1px border, a 0.75rem radius and no shadow. A card with a title band has the band in primary across its top.
 
 ## Content rules

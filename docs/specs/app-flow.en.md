@@ -71,11 +71,11 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 | **User class** | General public; Public health staff |
 | **References** | US-06, US-07 · FR-18 |
 | **Starting point** | The reader is on SC-01. |
-| **Result on success** | The reader has seen the ten hottest Provinces of today with their Risk Level and where a chosen one is on the map. |
+| **Result on success** | The reader has seen the ten hottest Provinces of today with their Risk Level and where a chosen one is on the map. "ดูเพิ่มเติม" gives the same for all 77 Provinces (#94). |
 
 ![FL-03 flow](diagrams/flow-find-dangerous.png)
 
-*Source: [`diagrams/flow-find-dangerous.drawio`](diagrams/flow-find-dangerous.drawio). Main path, plus the branch for no Province with a reading (FR-18, #93).*
+*Source: [`diagrams/flow-find-dangerous.drawio`](diagrams/flow-find-dangerous.drawio). Main path, plus the branch for no Province with a reading (FR-18, #93). The dialog that "ดูเพิ่มเติม" opens is not drawn (#94): a name chosen there also closes it, and the close button or Escape closes it without a change on the map.*
 
 ### FL-04: Learn what to do: advice, 1669 and sources
 
@@ -101,7 +101,7 @@ Province details (tooltip), pin and highlight are parts of SC-01, not screens of
 
 ![FL-05 flow](diagrams/flow-read-without-map.png)
 
-*Source: [`diagrams/flow-read-without-map.drawio`](diagrams/flow-read-without-map.drawio). Main path, plus the branch to locate a Province from the ranking (FR-18). FR-26 has no exception conditions; its form is a table hidden on screen (OQ-49), and the keyboard works through the ranking's buttons (OQ-48).*
+*Source: [`diagrams/flow-read-without-map.drawio`](diagrams/flow-read-without-map.drawio). Main path, plus the branch to locate a Province from the ranking (FR-18). FR-26 has no exception conditions; its form is a table hidden on screen (OQ-49), and the keyboard works through the buttons of the ranking and of its dialog with all 77 Provinces (OQ-48, #94).*
 
 ### FL-06: Learn that the data fetch is failing
 
@@ -170,6 +170,7 @@ The page has no menu and no navigation (one page; X3). This table lists what eac
 | Open SC-01 and read every section | Yes | Yes | Yes, as a member of the public |
 | Point at or tap a Province for its details; pin and unpin (FR-14) | Yes | Yes | Yes |
 | Tap a name in the Province Ranking to highlight it on the map (FR-18) | Yes | Yes | Yes |
+| Open the list of all 77 Provinces, close it, or choose a name in it to pin it on the map (FR-18, #94) | Yes | Yes | Yes |
 | Read every Province's Risk Level without the map (FR-26) | Yes | Yes | Yes |
 | Call SC-02 `/health` | Not a user action (UptimeRobot) | Not a user action | Not a user action; receives its result by email (FL-06) |
 | Change the number of forecast days (FR-25) | No | No | Yes, on the host, not on screen |
@@ -179,7 +180,7 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 ## 7. Empty states, loading and notifications
 
-- **Empty state, no Point may be shown** (every Point's last successful fetch is more than 24 hours old, or there was none, #15, #65): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the four national cards show "—" (FR-15); the Province Ranking says "ไม่มีข้อมูล" (FR-18); tomorrow's forecast card shows "—" and "ไม่มีข้อมูล", and the card of the day after tomorrow shows its WeatherAPI value if it still has one (FR-16, #87); the "ข้อมูลล่าสุด" line still shows the Data Time when there was one (FR-21). The trend still shows the History it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
+- **Empty state, no Point may be shown** (every Point's last successful fetch is more than 24 hours old, or there was none, #15, #65): the full-width warning bar shows at the top (FR-22; wording: OQ-17); every Province is grey "ไม่มีข้อมูล" (FR-13); the four national cards show "—" (FR-15); the Province Ranking says "ไม่มีข้อมูล" and has no "ดูเพิ่มเติม" (FR-18, #94); tomorrow's forecast card shows "—" and "ไม่มีข้อมูล", and the card of the day after tomorrow shows its WeatherAPI value if it still has one (FR-16, #87); the "ข้อมูลล่าสุด" line still shows the Data Time when there was one (FR-21). The trend still shows the History it has (FR-17). The advice, 1669 and the footer always show (FR-19, FR-20, FR-23). There is no button to get started: the page waits for the next fetch.
 - **Some Points failed:** no warning bar; a Province whose Point failed keeps its values for 24 hours. Only Provinces whose Point has expired or was never fetched, and those whose day lacks any hour from 10:00 to 18:00 (FR-08), are grey "ไม่มีข้อมูล" (FR-12, FR-22; #65); the National Heat Index is the mean of the Provinces with data (FR-11, #19).
 - **Tomorrow covered only in part:** its card shows the value of the hours it has, its Risk Level and `ข้อมูลถึง HH:00 น.` until a fetch covers the day to 18:00. With an hour missing in between, a Province has no value (FR-08, FR-16; #82).
 - **The day after tomorrow without a WeatherAPI value** (for example after midnight, until the 00:00 fetch ends): its card shows "—", "ไม่มีข้อมูล" and `ที่มา: WeatherAPI.com`. TMD's value never takes its place (FR-16; #87).
@@ -192,7 +193,7 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 
 | Version | Date | Author | Change |
 |---|---|---|---|
-| 0.7 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, §3 and the sitemap, FL-03 and its diagram, FL-05, §5.1's diagram, §6 and §7. |
+| 0.7 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, §3 and the sitemap, FL-03 and its diagram, FL-05, §5.1's diagram, §6 and §7. The dialog of all 77 Provinces (#94): FL-03, FL-05, §6 and §7. |
 | 0.6 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI (#87): FL-02 and its diagram, §5, §5.2 and §7. §7 also describes the Partial Day of tomorrow (#82). |
 | 0.5 | 2026-12-17 | Craftman for the repository owner | The first provider is removed (#68). §5.2 shows the forecast of one Point in place of the forecast set, and the state diagram of a history day is gone, because a past day has no states. Every diagram shows the hourly TMD system. FL-06: a database that cannot be read gives 500 (TD-20). FL-07: `FORECAST_DAYS`. §3: the two routes of the Dashboard Image. FL-05, §5.1 and §7 give the answers of OQ-21, OQ-33 and OQ-47 to OQ-49. |
 | 0.4 | 2026-12-17 | Craftman for the repository owner | FL-06: the 503 conditions of #66. The diagram is not redrawn yet. |

@@ -30,7 +30,7 @@ Changed
 
 - On a wide screen the chart of the Regions, the chart of the Provinces and the ranking share one row, equally wide. On a tablet the two charts are side by side.
 
-### 2026-12-24 · #PR · ปิด / closes #95
+### 2026-12-24 · [#101](https://github.com/rawinan-soma/heat-health-dashboard/pull/101) · ปิด / closes #95
 
 **ภาษาไทย**
 
@@ -56,7 +56,7 @@ Changed
 
 - On a wide screen the ranking of Provinces is beside the chart of the Regions, no longer at full width.
 
-### 2026-12-23 · #PR · ปิด / closes #94
+### 2026-12-23 · [#100](https://github.com/rawinan-soma/heat-health-dashboard/pull/100) · ปิด / closes #94
 
 **ภาษาไทย**
 

@@ -117,6 +117,35 @@ test('a click on a name closes it and pins that Province, also one already pinne
 	await expectPinned(page, NARATHIWAT);
 });
 
+test('a double click on a name pins that Province, not the one behind the dialog', async ({
+	page
+}) => {
+	await openDialog(page);
+	const name = (await boxOf(nameInDialog(page, CHONBURI)))!;
+	const at = [(name.left + name.right) / 2, (name.top + name.bottom) / 2] as const;
+	const behind = () =>
+		page.evaluate(
+			([x, y]) =>
+				document.elementFromPoint(x, y)?.closest('button')?.getAttribute('data-prov-code') ?? null,
+			at
+		);
+	await page.mouse.dblclick(...at);
+	await expectClosed(page);
+	await expectPinned(page, CHONBURI);
+	expect(await behind(), 'another name was behind').not.toBe(CHONBURI);
+});
+
+test('a held Enter opens it once', async ({ page }) => {
+	await page.goto('/', { waitUntil: 'networkidle' });
+	await button(page).focus();
+	await page.keyboard.down('Enter');
+	await expect(dialog(page)).toBeVisible();
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(dialog(page)).toBeVisible();
+});
+
 test('the keyboard alone opens it, moves through it and pins a Province', async ({ page }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
 	await button(page).focus();
@@ -182,15 +211,29 @@ for (const viewport of [
 			await expect(last).not.toBeInViewport();
 			await page.keyboard.press('PageDown');
 			await expect(nameInDialog(page, '10')).not.toBeInViewport();
+			// Chromium scrolls smoothly, and a scroll still running would move what is measured next.
+			let at = -1;
+			await expect
+				.poll(async () => {
+					const before = at;
+					at = await dialog(page)
+						.getByRole('table')
+						.evaluate((table) => table.getBoundingClientRect().top);
+					return at === before;
+				})
+				.toBe(true);
 		}
 		await last.focus();
 		await expect(last).toBeInViewport({ ratio: 1 });
 		expect(await boxOf(heading)).toEqual(headingBox);
-		const middle = nameInDialog(page, PHITSANULOK);
-		await middle.focus();
-		expect((await boxOf(middle))!.top, 'clear of the headings').toBeGreaterThanOrEqual(
-			headingBox!.bottom
-		);
+		// Mobile WebKit does not move the focus to a button with Tab.
+		if (browserName !== 'webkit') {
+			for (let presses = 0; presses < 40; presses++) {
+				await page.keyboard.press('Shift+Tab');
+				const top = await page.evaluate(() => document.activeElement!.getBoundingClientRect().top);
+				expect(top, 'clear of the headings').toBeGreaterThanOrEqual(headingBox!.bottom - 1);
+			}
+		}
 		expect(await page.evaluate(() => scrollY), 'the page behind').toBe(pageAt);
 
 		const sideways = await page.evaluate(() =>

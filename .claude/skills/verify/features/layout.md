@@ -1,12 +1,13 @@
 # Layout, advice and footer
 
-The page follows variant A of the layout prototype (#7) and spec #14. On a phone (760 px or less) every part stacks in one column in reading order: the title and data time, the two national cards side by side, the map with its legend under it, the forecast, the dangerous-Province lists, the trend, the Department of Health advice as one card per level, and the footer. On a wide screen (1024 px or more) a four-column grid puts the map with its legend beside it on the left, three rows high, the national cards and then the forecast in the middle, the trend on the right, the lists under the middle and right columns, then the advice as a table at full width and the footer. Between the two widths a two-column grid holds the same parts. The fetch-failed bar, when it shows, is above everything at full width. The footer has the lines of #14 as text, with no link anywhere on the page except the Dashboard Image download in the header (`dashboard-image.md`), and "กรณีฉุกเฉิน โทร 1669" is text, not a button or a `tel:` link. A tooltip near the map's top, left, right or bottom edge stays inside the map.
+The page follows spec #92. On a phone (760 px or less) every part stacks in one column in reading order: the title and data time, the four national cards two by two, the map with its legend under it, the Province Ranking, the forecast, the trend, the Department of Health advice as one card per level, and the footer. On a wide screen (1024 px or more) the map with its legend beside it is on the left, two rows high. The national cards are in one row on the right, over the forecast with its days stacked and the wider trend. Then come the ranking, the advice as a table and the footer, each at full width. Between the two widths the cards are in one row on top, the map is beside the ranking and the forecast beside the trend. With `FORECAST_DAYS` 0 there is no forecast card, and the trend takes its place too. The fetch-failed bar, when it shows, is above everything at full width. The footer has the lines of #14 as text, with no link anywhere on the page except the Dashboard Image download in the header (`dashboard-image.md`), and "กรณีฉุกเฉิน โทร 1669" is text, not a button or a `tel:` link. A tooltip near the map's top, left, right or bottom edge stays inside the map.
 
 ## Sub-features
 
-- `phone-order` stacks the parts in the order of #14 at every phone width (360 and 430 px are checked), with the two national cards side by side, the legend under the map and no sideways scroll.
+- `phone-order` stacks the parts in the order of #92 at every phone width (360 and 430 px are checked), with the four national cards two by two, the legend under the map and no sideways scroll.
 - `tablet-grid` places the parts on two columns from 761 to 1023 px.
-- `wide-grid` places the parts on the four-column grid at 1280 px, with the legend beside the map.
+- `wide-grid` places the parts on the wide grid at 1280 px, with the legend beside the map.
+- `fewer-days` leaves no hole in the grid with `FORECAST_DAYS` 0 or 1.
 - `advice-table` shows the advice as a table with a row per level, lowest first, on a screen wider than 760 px.
 - `advice-cards` shows the same advice as one card per level at 760 px or less.
 - `footer` shows every footer line of #14 and no "แหล่งข้อมูลอุตุนิยมวิทยา" line.
@@ -28,7 +29,8 @@ Preconditions:
 - **Phone.** Run `C drive layout --run <id> --viewport 360x800`. `ok: true`, `adviceForm: "cards"`, `overflowX: false`, `links: 0`, every `tooltips[].inside` true and `problems` empty. Repeat with `--browser firefox`.
 - **Wide screen.** Run `C drive layout --run <id>` (1280x900). `ok: true` and `adviceForm: "table"`. Repeat with `--browser firefox`.
 - **Wide phone.** Run `C drive layout --run <id> --viewport 430x932`. The legend stays under the map up to 760 px.
-- **Tablet.** Run `C drive layout --run <id> --viewport 900x1000`. The recipe checks the two-column grid: the cards on top, the map beside the forecast and the trend, then the lists, the advice and the footer.
+- **Tablet.** Run `C drive layout --run <id> --viewport 900x1000`. The recipe checks the two-column grid: the cards on top, the map beside the ranking, the forecast beside the trend, then the advice and the footer.
+- **Fewer days.** Run `C launch --run none --forecast-days 0`, then `C drive layout --run none` at 1280x900, 900x1000 and 360x800. `problems` is empty at each. Repeat with `--forecast-days 1`.
 - **Fetch-failed bar.** Run `C launch --run fail --scenario all-fail`, then `C drive layout --run fail --viewport 360x800` and `C drive page --run fail`. The bar is the first thing in `page.png`, at full width, and `alerts` holds its text.
 - **Proof.** `layout.png` (full page), `advice.png`, `footer.png`, `tooltip-edge-<code>.png` and `layout.aria.yml` with `result.json` in `evidence/layout-<browser>-<viewport>/`.
 
@@ -37,4 +39,5 @@ Preconditions:
 - The rules and expectations live in `tests/e2e/page-layout.ts` and the breakpoints in `src/lib/breakpoints.ts`, which both `tests/e2e/layout.test.ts` and this recipe import. The recipe repeats the e2e journeys on purpose, to capture screenshots on a live run. Change a rule there once, never in the recipe alone.
 - The expected advice text and footer lines are in the same file. The advice is word for word from the owner's mockup. A failing comparison means the page changed the text. Fix the page, not the expectation, unless the owner changed the text.
 - The edge Provinces are `57` (Chiang Rai), `58` (Mae Hong Son), `34` (Ubon Ratchathani) and `96` (Narathiwat, no data in `e2e`). The recipe clicks each with a mouse, which pins the tooltip, then presses Escape.
+- From 1024 px to about 1150 px the map card is too narrow for the legend beside the map, so the legend goes under it and the recipe reports `the legend is not beside the map`. Check the wide layout at 1280 px.
 - The colours and their contrast are not checked here. `src/lib/design.test.ts` checks them against `DESIGN.md`.

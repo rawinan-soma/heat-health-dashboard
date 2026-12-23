@@ -98,7 +98,7 @@ test.describe('on a 360 px phone', () => {
 test.describe('on a wide screen', () => {
 	test.use({ viewport: DESKTOP });
 
-	test('puts the map on the left, the cards over the forecast and the trend, and the ranking under them', async ({
+	test('puts the map on the left, the cards over the forecast and the trend, and the Regions and the ranking under them', async ({
 		page
 	}) => {
 		await page.goto('/');

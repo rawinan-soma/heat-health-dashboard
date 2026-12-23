@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { FakeTmdAnswer, RespondTmd } from '../../src/lib/server/testing/fake-tmd.ts';
 import { points, provinces } from '../../src/lib/reference/index.ts';
+import { regionOf, type Region } from '../../src/lib/reference/regions.ts';
 import type { MapLevel } from '../../src/lib/map-level.ts';
 import type { Coordinates } from '../../src/lib/server/fetch/tmd.ts';
 
@@ -194,6 +195,46 @@ export function legendColour(page: Page, level: string): Promise<string> {
 		.locator(`.legend li[data-level="${level}"] .swatch`)
 		.evaluate((node) => getComputedStyle(node).backgroundColor);
 }
+
+/** What a Region shows today in the chart of the Regions, in its order. */
+export type RegionBar = { name: string; value: string | null; level: MapLevel };
+
+/**
+ * The Region Heat Indexes for the answers of `respond`, worked out as expectedNational over the
+ * Provinces of each Region: ใต้ over 13, since Narathiwat has no reading.
+ */
+export const expectedRegions: RegionBar[] = [
+	{ name: 'เหนือ', value: '36.7', level: 'warning' },
+	{ name: 'กลาง', value: '39.2', level: 'warning' },
+	{ name: 'อีสาน', value: '37.8', level: 'warning' },
+	{ name: 'ตะวันออก', value: '39.4', level: 'warning' },
+	{ name: 'ตะวันตก', value: '38.2', level: 'warning' },
+	{ name: 'ใต้', value: '38.2', level: 'warning' }
+];
+
+/** Each Region at its own level, and ตะวันตก with two of its five Provinces, too few for a value. */
+const regionAnswers: Record<Region, FakeTmdAnswer> = {
+	north: answers['50'],
+	central: answers['10'],
+	northeast: answers['30'],
+	east: answers['20'],
+	west: { kind: 'sample' },
+	south: { kind: 'sample' }
+};
+export const MISSING_WEST_PROVINCES = ['63', '70', '71'];
+export const regionsRespond: RespondTmd = byProvince((provCode) =>
+	MISSING_WEST_PROVINCES.includes(provCode) ? SERVER_ERROR : regionAnswers[regionOf.get(provCode)!]
+);
+
+/** The Region Heat Indexes for those answers: every Province of a Region reads the same. */
+export const expectedRegionsApart: RegionBar[] = [
+	{ name: 'เหนือ', value: '24.6', level: 'normal' },
+	{ name: 'กลาง', value: '59.5', level: 'extreme-danger' },
+	{ name: 'อีสาน', value: '30.7', level: 'watch' },
+	{ name: 'ตะวันออก', value: '46.8', level: 'danger' },
+	{ name: 'ตะวันตก', value: null, level: 'no-data' },
+	{ name: 'ใต้', value: '38.2', level: 'warning' }
+];
 
 /** The recorded hours of `day` alone, moved by `tempOffsetC`. */
 const oneDay = (day: string, tempOffsetC = 0): FakeTmdAnswer => ({

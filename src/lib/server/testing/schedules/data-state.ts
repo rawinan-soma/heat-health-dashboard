@@ -1,5 +1,6 @@
 import { heatIndexC, type RiskLevel, type RoundedHeatIndex } from '../../../heat-index.ts';
 import { points, provinces } from '../../../reference/index.ts';
+import { regions } from '../../../reference/regions.ts';
 import type { Dashboard } from '../../dashboard.ts';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -10,7 +11,7 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #19, #20, #48, #60, #62, #63, #65, #66, #82, #87 and #93 for what the page and
+ * The rules of #19, #20, #48, #60, #62, #63, #65, #66, #82, #87, #93 and #95 for what the page and
  * /health show, written from the tickets and not from dashboard.ts: they read the rows straight from SQLite
  * and share no code with the read model except the Heat Index formula, the reference data and the
  * types. The rounding and the Risk Level bands are written again here from GLOSSARY.md.
@@ -139,6 +140,9 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 			watch: countAt(provincesToday, 'watch'),
 			normal: countAt(provincesToday, null)
 		},
+		regions: (['north', 'central', 'northeast', 'east', 'west', 'south'] as const).map((code) =>
+			regionToday(code, todayPerProvince)
+		),
 		national: { date: today, reading: national(todayPerProvince) },
 		forecast: [
 			{ date: tomorrow, reading: national(tomorrowPerProvince), source: 'tmd' },
@@ -197,6 +201,19 @@ function ranked(today: Dashboard['provinces']): Dashboard['ranking'] {
 /** How many Provinces with a reading are at a Risk Level, or normal for null. */
 const countAt = (today: Dashboard['provinces'], at: RiskLevel | null) =>
 	today.filter((p) => p.reading && p.reading.riskLevel === at).length;
+
+/**
+ * #95: the mean over the Region's Provinces with a reading, taken and rounded as the national one,
+ * and none while fewer than half of its Provinces have a reading.
+ */
+function regionToday(code: string, days: (PointDay | null)[]): Dashboard['regions'][number] {
+	const { region, name, provCodes } = regions.find((r) => r.region === code)!;
+	const members = provCodes.map((prov) => days[provinces.findIndex((p) => p.prov_code === prov)]);
+	const read = members.flatMap((day) => (day ? [day.hi] : []));
+	if (read.length < members.length / 2) return { region, name, reading: null };
+	const regionHeatIndex = rounded(read.reduce((sum, hi) => sum + hi, 0) / read.length);
+	return { region, name, reading: { regionHeatIndex, riskLevel: level(regionHeatIndex) } };
+}
 
 /** The Asia/Bangkok midnight that starts `date`, in epoch ms. */
 const midnightOf = (date: string) => Date.parse(`${date}T00:00:00+07:00`);

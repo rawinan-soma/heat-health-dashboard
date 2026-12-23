@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { points } from '../reference/index.ts';
+import { regions, type Region } from '../reference/regions.ts';
 import { loadDashboard, type Dashboard } from './dashboard.ts';
 import { openDb, type Db } from './db/client.ts';
 import { hourlyFetchRun } from './db/schema.ts';
@@ -714,6 +715,89 @@ const country = (days: string[], tempC: number, humidity: number, which = points
 	days.flatMap((day) => which.flatMap((p) => hoursOf(p.dist_code, day, MIDDAY, tempC, humidity)));
 const heatIndexOf = (dashboard: Dashboard, provCode: string) =>
 	province(dashboard, provCode)?.reading?.provinceHeatIndex ?? null;
+
+describe('the Region Heat Index', () => {
+	/** One hour today at the Points of the first `count` Provinces of a Region. */
+	const inRegion = (code: Region, count: number, tempC: number, humidity: number): Hour[] => {
+		const provCodes: readonly string[] = regions.find(({ region }) => region === code)!.provCodes;
+		return provCodes.slice(0, count).map((provCode) => ({
+			pointId: points.find((p) => p.prov_code === provCode)!.dist_code,
+			day: today,
+			hour: 14,
+			tempC,
+			humidity
+		}));
+	};
+	const regionsAfter = (hours: Hour[], at = now) => {
+		const db = openDb(tempDbPath());
+		seed(db, hours);
+		return loadDashboard(db, () => at, FORECAST_DAYS).regions;
+	};
+
+	it('gives the six Regions in order, each over its own Provinces', () => {
+		expect(
+			regionsAfter([
+				...inRegion('north', 9, 25, 50),
+				...inRegion('central', 22, 36, 75),
+				...inRegion('northeast', 20, 33, 65),
+				...inRegion('east', 7, 34, 70),
+				...inRegion('south', 14, 28, 60)
+			])
+		).toStrictEqual([
+			{ region: 'north', name: 'เหนือ', reading: { regionHeatIndex: 24.9, riskLevel: null } },
+			{
+				region: 'central',
+				name: 'กลาง',
+				reading: { regionHeatIndex: 57.5, riskLevel: 'extreme-danger' }
+			},
+			{
+				region: 'northeast',
+				name: 'อีสาน',
+				reading: { regionHeatIndex: 41.4, riskLevel: 'warning' }
+			},
+			{
+				region: 'east',
+				name: 'ตะวันออก',
+				reading: { regionHeatIndex: 46.8, riskLevel: 'danger' }
+			},
+			{ region: 'west', name: 'ตะวันตก', reading: null },
+			{ region: 'south', name: 'ใต้', reading: { regionHeatIndex: 29.4, riskLevel: 'watch' } }
+		]);
+	});
+
+	it('averages the unrounded Province Heat Indexes, then rounds and classifies', () => {
+		// 32.2775 three times and 33.7829 four times: 33.1377. Rounded first, 32.3 and 33.8 give 33.2.
+		const cooler = inRegion('east', 3, 32, 40);
+		const warmer = inRegion('east', 7, 33, 40).slice(3);
+		expect(regionsAfter([...cooler, ...warmer])[3].reading).toEqual({
+			regionHeatIndex: 33.1,
+			riskLevel: 'warning'
+		});
+	});
+
+	it.each([
+		['north', 5],
+		['central', 11],
+		['northeast', 10],
+		['east', 4],
+		['west', 3],
+		['south', 7]
+	] as const)(
+		'needs at least half of its Provinces: %s has a value with %i, over those alone, and none with one fewer',
+		(code, least) => {
+			const readingWith = (count: number) =>
+				regionsAfter(inRegion(code, count, 34, 70)).find(({ region }) => region === code)!.reading;
+			expect(readingWith(least)).toEqual({ regionHeatIndex: 46.8, riskLevel: 'danger' });
+			expect(readingWith(least - 1)).toBeNull();
+		}
+	);
+
+	it('loses its value once every Point has expired', () => {
+		const expired = new Date(fetchedAt.getTime() + 24 * HOUR + 1);
+		const readings = regionsAfter(countryHistory(today, 34, 70), expired).map((r) => r.reading);
+		expect(readings).toEqual([null, null, null, null, null, null]);
+	});
+});
 
 describe('what a later Fetch Run changes', () => {
 	const tomorrow = '2026-12-14';

@@ -216,6 +216,10 @@ const situations: Record<string, (shown: Dashboard, state: State, now: number) =
 		state,
 		now
 	) => fetchFailedBanner && state.some((v, k) => v === oldKhetOnly && slots[k] + DAY > now),
+	'some Regions have a value and one has none': ({ regions }) =>
+		regions.some(({ reading }) => reading) && regions.some(({ reading }) => !reading),
+	'a Region has a value without all of its Provinces': ({ regions, missingProvinces }) =>
+		missingProvinces > 0 && regions.every(({ reading }) => reading),
 	...Object.fromEntries(
 		[
 			['stale'],

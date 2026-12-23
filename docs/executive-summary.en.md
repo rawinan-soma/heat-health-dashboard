@@ -32,9 +32,9 @@ During hot weather, people and public health staff have no single place to see, 
 1. Show each Province's heat risk today, worked out the same way the Thai Meteorological Department works out its heat index.
 2. Tell people what to do at each level, and how to call for help.
 
-**In scope:** one public Thai page; today's map; national figures; a short forecast; a 5-day trend; the ten hottest Provinces; the mean of each Region; the number of Provinces at each level; the Department of Health advice; the emergency number 1669; a button that saves the page as an image.
+**In scope:** one public Thai page; today's map, which zooms to a Region; national figures; a short forecast; a 5-day trend; the ten hottest Provinces; the mean of each Region; the number of Provinces at each level; the Department of Health advice; the emergency number 1669; a button that saves the page as an image.
 
-**Out of scope:** logins or staff-only tools; a separate view for each Bangkok district; zooming the map or choosing another day on it; a forecast further than 2 days ahead.
+**Out of scope:** logins or staff-only tools; a separate view for each Bangkok district; zooming the map freely or choosing another day on it; a forecast further than 2 days ahead.
 
 ## 4. How the System Works
 

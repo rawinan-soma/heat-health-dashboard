@@ -138,6 +138,8 @@ test('a double click on a name pins that Province, not the one behind the dialog
 test('a double click that opens it chooses no Province, however slow the second click', async ({
 	page
 }) => {
+	// On a phone the button is always under the names, wherever a wide screen puts the ranking.
+	await page.setViewportSize({ width: 360, height: 800 });
 	await page.goto('/', { waitUntil: 'networkidle' });
 	// The mouse, unlike a locator's click, does not scroll.
 	await button(page).scrollIntoViewIfNeeded();

@@ -1,12 +1,12 @@
 <script lang="ts">
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import { celsius } from '../map-level.ts';
-	import type { NationalDay } from '../server/dashboard.ts';
+	import type { ForecastDay } from '../server/dashboard.ts';
 	import { forecastDayLabel } from '../thai-date.ts';
 	import Card from './Card.svelte';
 	import LevelBadge from './LevelBadge.svelte';
 
-	let { forecast }: { forecast: NationalDay[] } = $props();
+	let { forecast }: { forecast: ForecastDay[] } = $props();
 </script>
 
 <Card tag="section" class="forecast" aria-labelledby="forecast-heading">
@@ -25,9 +25,12 @@
 				</span>
 				<LevelBadge reading={day.reading} />
 				{#if day.reading?.coveredUntil !== undefined}
-					<span class="covered">
+					<span class="note">
 						ข้อมูลถึง {String(day.reading.coveredUntil).padStart(2, '0')}:00 น.
 					</span>
+				{/if}
+				{#if day.source === 'weatherapi'}
+					<span class="note">ที่มา: WeatherAPI.com</span>
 				{/if}
 			</li>
 		{/each}
@@ -56,7 +59,7 @@
 	.name {
 		font-weight: 600;
 	}
-	.covered {
+	.note {
 		color: var(--color-muted);
 		font-size: 0.875rem;
 	}

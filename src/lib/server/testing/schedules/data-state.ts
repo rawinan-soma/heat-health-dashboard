@@ -15,10 +15,10 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #19, #20, #21, #48, #60, #62, #63, #65, #66 and #82 for what the page and /health show, written
- * from the tickets and not from dashboard.ts: they read the rows straight from SQLite and share no
- * code with the read model except the Heat Index formula, the reference data and the types. The
- * rounding and the Risk Level bands are written again here from GLOSSARY.md.
+ * The rules of #19, #20, #21, #48, #60, #62, #63, #65, #66, #82 and #87 for what the page and /health
+ * show, written from the tickets and not from dashboard.ts: they read the rows straight from SQLite
+ * and share no code with the read model except the Heat Index formula, the reference data and the
+ * types. The rounding and the Risk Level bands are written again here from GLOSSARY.md.
  */
 
 /** Half up to one decimal place. toPrecision drops binary noise such as 32.95 * 10 = 329.4999…. */
@@ -44,6 +44,16 @@ type HourRow = {
 	date_bkk: string;
 	temp_c: number;
 	humidity: number;
+};
+
+/** A Point's day after tomorrow as weatherapi_point_day stores it (#87). */
+type WeatherApiRow = {
+	point_id: string;
+	date_bkk: string;
+	daily_max_heat_index: number;
+	max_temp_c: number;
+	scheduled_slot: number;
+	fetched_at: number;
 };
 
 const isPoint = new Set(points.map((point) => point.dist_code));
@@ -87,10 +97,21 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 	const unexpiredOn = (date: string) => heldOn(date).filter((row) => isUnexpired(row.point_id));
 
 	const todayPerProvince = dayPerProvince(unexpiredOn(today), today);
-	const outlook = Array.from({ length: FORECAST_DAYS }, (_, i) => {
-		const date = bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + (i + 1) * DAY);
-		return { date, days: dayPerProvince(unexpiredOn(date), date, true) };
-	});
+	const [tomorrow, dayAfter] = [1, 2].map((days) =>
+		bangkokDay(Date.parse(`${today}T12:00:00+07:00`) + days * DAY)
+	);
+	const tomorrowPerProvince = dayPerProvince(unexpiredOn(tomorrow), tomorrow, true);
+	// #87: the day after tomorrow comes from WeatherAPI alone, each value until exactly 24 hours after
+	// its own fetch.
+	const weatherApi = new Map(
+		(db.$client.prepare('SELECT * FROM weatherapi_point_day').all() as WeatherApiRow[])
+			.filter((row) => row.date_bkk === dayAfter && now <= row.fetched_at + DAY)
+			.map((row) => [row.point_id, row])
+	);
+	const dayAfterRows = provinces.map(({ point }) => weatherApi.get(point.dist_code) ?? null);
+	const dayAfterPerProvince = dayAfterRows.map(
+		(row) => row && { hi: row.daily_max_heat_index, temp: row.max_temp_c, coveredUntil: null }
+	);
 	const provincesToday = provinces.map((province, i) => {
 		const day = todayPerProvince[i];
 		if (!day) return { provCode: province.prov_code, name: province.prov_th, reading: null };
@@ -105,12 +126,11 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 			}
 		};
 	});
-	// #48: the Dashboard Image goes when the first Point whose value it shows expires.
-	const expiriesShown = provinces.flatMap(({ point }, i) =>
-		[todayPerProvince, ...outlook.map((day) => day.days)].some((days) => days[i] !== null)
-			? [expiry.get(point.dist_code)!]
-			: []
-	);
+	// #48, #87: the Dashboard Image goes when the first value it shows, from TMD or WeatherAPI, expires.
+	const expiriesShown = provinces.flatMap(({ point }, i) => [
+		...(todayPerProvince[i] || tomorrowPerProvince[i] ? [expiry.get(point.dist_code)!] : []),
+		...(dayAfterRows[i] ? [dayAfterRows[i].fetched_at + DAY] : [])
+	]);
 	return {
 		today,
 		...fetchRuns(db),
@@ -123,7 +143,10 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 			danger: listed(provincesToday, 'danger')
 		},
 		national: { date: today, reading: national(todayPerProvince) },
-		forecast: outlook.map(({ date, days }) => ({ date, reading: national(days) })),
+		forecast: [
+			{ date: tomorrow, reading: national(tomorrowPerProvince), source: 'tmd' },
+			{ date: dayAfter, reading: national(dayAfterPerProvince), source: 'weatherapi' }
+		],
 		// #20: the five days before today, oldest first, whatever the age of their Points. A day with
 		// more than 10 Provinces without a reading in it (the owner's rule on PR #33) has no reading.
 		trend: Array.from({ length: 5 }, (_, i) => {
@@ -178,8 +201,7 @@ const midnightOf = (date: string) => Date.parse(`${date}T00:00:00+07:00`);
 
 /**
  * #63: a Point's day counts when it holds each whole hour from 10:00 to 18:00, both ends included.
- * #82 (ADR 0007): on the next two days, a day whose hours end before 18:00 also counts, as a
- * Partial Day covered until its last hour, while it holds every hour from its first to its last.
+ * #82, #87 (ADR 0007): tomorrow, a day whose hours end before 18:00 also counts, as a Partial Day covered until its last hour, while it holds every hour from its first to its last.
  * Its highest values are over every hour it holds, the ones outside 10:00 to 18:00 included.
  */
 function dayOfPoint(rows: HourRow[], date: string, partialAllowed: boolean): PointDay | null {
@@ -268,6 +290,8 @@ export type SlotSeed = {
 	oldKhetAt: number | null;
 	/** Added to every temperature of the slot, so a cool one can leave the highest levels empty. */
 	tempShiftC?: number;
+	/** When WeatherAPI's attempt fetched each Point, or null when it failed; it made none unless given. */
+	weatherApiAt?: (pointIndex: number) => number | null;
 };
 
 /** The Asia/Bangkok hours a Point holds on a day, the first day being 0. */
@@ -386,6 +410,7 @@ export function writeSlots(db: Db, seeds: SlotSeed[]) {
 	sqlite.transaction(() => {
 		for (const seed of seeds) {
 			const { slot, oldKhetAt } = seed;
+			if (seed.weatherApiAt) writeWeatherApi(db, { ...seed, fetchedAt: seed.weatherApiAt });
 			writeHours(sqlite, slotHours(seed));
 			if (oldKhetAt !== null) {
 				writeHours(sqlite, oldKhetHours(daysFrom(slot, 3)));
@@ -408,3 +433,49 @@ export function writeSlots(db: Db, seeds: SlotSeed[]) {
 		}
 	})();
 }
+
+/**
+ * Writes one WeatherAPI attempt of a slot, as the transaction that finishes it does. Its values are
+ * near TMD's but never the same, and a slot's differ by its humidity and shift. The old khet's is
+ * hotter than every Point's.
+ */
+export function writeWeatherApi(
+	db: Db,
+	seed: Pick<SlotSeed, 'slot' | 'fetchedAt' | 'humidity' | 'tempShiftC'>
+) {
+	const { slot, tempShiftC = 0, humidity } = seed;
+	const sqlite = db.$client;
+	const rows = points.flatMap((point, index): WeatherApiRow[] => {
+		const at = seed.fetchedAt(index);
+		if (at === null) return [];
+		const temp = pointTempC(index) + tempShiftC + 1.37;
+		return [weatherApiRow(slot, at, point.dist_code, heatIndexC(temp, humidity), temp)];
+	});
+	const finishedAt = Math.max(slot, ...rows.map((row) => row.fetched_at));
+	const day = sqlite.prepare(
+		'INSERT OR REPLACE INTO weatherapi_point_day (point_id, date_bkk, daily_max_heat_index, max_temp_c, scheduled_slot, fetched_at) VALUES (@point_id, @date_bkk, @daily_max_heat_index, @max_temp_c, @scheduled_slot, @fetched_at)'
+	);
+	const run = sqlite.prepare(
+		'INSERT INTO weatherapi_fetch_run (scheduled_slot, attempt, started_at, finished_at, status, slot_points, fetched_points, requests) SELECT @slot, count(*) + 1, @slot, @finishedAt, @status, @fetched, @fetched, 77 FROM weatherapi_fetch_run WHERE scheduled_slot = @slot'
+	);
+	const status = rows.length === 0 ? 'failed' : rows.length === 77 ? 'ok' : 'partial';
+	sqlite.transaction(() => {
+		for (const row of [...rows, weatherApiRow(slot, finishedAt, OLD_KHET, 70, 50)]) day.run(row);
+		run.run({ slot, finishedAt, status, fetched: rows.length });
+	})();
+}
+
+const weatherApiRow = (
+	slot: number,
+	fetchedAt: number,
+	pointId: string,
+	heatIndex: number,
+	temp: number
+): WeatherApiRow => ({
+	point_id: pointId,
+	date_bkk: daysFrom(slot, 3)[2],
+	daily_max_heat_index: heatIndex,
+	max_temp_c: temp,
+	scheduled_slot: slot,
+	fetched_at: fetchedAt
+});

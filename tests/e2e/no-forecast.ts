@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { legendColour } from './scenario.ts';
+import { legendColour, WEATHERAPI_SOURCE } from './scenario.ts';
 
 export const FETCH_FAILED_BANNER = 'ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้';
 
@@ -35,6 +35,7 @@ export async function expectNoForecastPage(page: Page, stamp: string | null) {
 		{ useInnerText: true }
 	);
 	await expect(page.locator('.forecast li .value')).toHaveText(['—', '—']);
+	await expect(page.locator('.forecast li').last()).toContainText(WEATHERAPI_SOURCE);
 	const lists = page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
 	await expect(lists.getByRole('heading', { level: 3 })).toHaveText([
 		'อันตรายมาก ไม่มีข้อมูล',

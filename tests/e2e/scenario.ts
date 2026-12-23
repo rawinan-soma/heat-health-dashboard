@@ -6,8 +6,9 @@ import type { Coordinates } from '../../src/lib/server/fetch/tmd.ts';
 
 /**
  * What the fake TMD answers in the e2e run, and what the page must then show. Every Point gets the
- * recorded hours unless listed here. The expected values were worked out once from the recorded hours
- * (docs/research/tmd-samples) with the NWS formula in docs/research/heat_index_compare.py, and are
+ * recorded hours unless listed here, and WeatherAPI's fake answers its own recorded days for every
+ * Point. The expected values were worked out once from the recorded hours
+ * (docs/research/tmd-samples and docs/research/weatherapi-samples) with the NWS formula in docs/research/heat_index_compare.py, and are
  * pinned so the page is checked against numbers, not against the code that computes them.
  */
 export const expectedProvinces: Record<
@@ -28,17 +29,20 @@ export const expectedProvinces: Record<
 	'96': { name: 'นราธิวาส', level: 'no-data', label: 'ไม่มีข้อมูล' }
 };
 
+/** What the card of the day after tomorrow always ends with. */
+export const WEATHERAPI_SOURCE = 'ที่มา: WeatherAPI.com';
+
 /**
  * The national cards for that answer, worked out the same way over the 76 Provinces with a reading
  * (Narathiwat has none): the means of the unrounded Province values, rounded after. `days` are the
- * two days after today.
+ * two days after today. The second is WeatherAPI's, over all 77; TMD's own hours of it give 37.3.
  */
 export const expectedNational = {
 	dataTime: '13 ธ.ค. 2569 06:00 น.',
 	today: { maxTemp: '33.9', heatIndex: '38.3', label: 'เตือนภัย' },
 	days: [
 		{ heading: 'พรุ่งนี้ 14 ธ.ค.', heatIndex: '37.3', label: 'เตือนภัย' },
-		{ heading: '15 ธ.ค.', heatIndex: '37.3', label: 'เตือนภัย' }
+		{ heading: '15 ธ.ค.', heatIndex: '36.4', label: 'เตือนภัย', source: WEATHERAPI_SOURCE }
 	]
 };
 
@@ -46,7 +50,9 @@ export const expectedNational = {
 export function expectedForecastCards(shown: number): string[] {
 	return expectedNational.days
 		.slice(0, shown)
-		.map(({ heading, heatIndex, label }) => `${heading} ${heatIndex} °C ${label}`);
+		.map(({ heading, heatIndex, label, source }) =>
+			[heading, heatIndex, '°C', label, ...(source ? [source] : [])].join(' ')
+		);
 }
 
 /** Today's two national card texts, whitespace collapsed. */
@@ -175,20 +181,15 @@ export const expectedTrend: {
 
 /**
  * Answers whose days lack hours, for the rule that today needs all of 10:00 to 18:00 and that a
- * forecast day stopping before 18:00 is a Partial Day. Every forecast ends at 07:00 on the second
- * forecast day. Chonburi and Chiang Mai are hot enough for อันตราย; today Chonburi lacks only 18:00,
- * and Chiang Mai only the hours before 10:00. Tomorrow Chonburi lacks 13:00 and 14:00, so it has no
- * reading that day.
+ * tomorrow stopping before 18:00 is a Partial Day. Every forecast ends at 11:00 tomorrow. Chonburi and Chiang Mai are hot enough for อันตราย; today Chonburi lacks only 18:00,
+ * and Chiang Mai only the hours before 10:00. Tomorrow Chonburi lacks 09:00, between two hours it
+ * has, so it has no reading that day.
  */
 export const shortDaysRespond: RespondTmd = byProvince((provCode) => {
-	const covered = (time: string) => time <= '2026-12-15T07:00:00+07:00';
+	const covered = (time: string) => time <= '2026-12-14T11:00:00+07:00';
 	const hot = { kind: 'sample', tempOffsetC: -0.1, humidity: 70 } as const;
 	if (provCode === '20') {
-		const lacking = [
-			'2026-12-13T18:00:00+07:00',
-			'2026-12-14T13:00:00+07:00',
-			'2026-12-14T14:00:00+07:00'
-		];
+		const lacking = ['2026-12-13T18:00:00+07:00', '2026-12-14T09:00:00+07:00'];
 		return { ...hot, hours: (time) => covered(time) && !lacking.includes(time) };
 	}
 	if (provCode === '50') {
@@ -199,7 +200,8 @@ export const shortDaysRespond: RespondTmd = byProvince((provCode) => {
 
 /**
  * What the page shows for those answers at FETCHED_NOW, worked out as expectedNational: today and
- * tomorrow over the 76 Provinces without Chonburi, the day after over all 77 from 00:00 to 07:00.
+ * tomorrow over the 76 Provinces without Chonburi, tomorrow from 00:00 to 11:00, and the day after
+ * from WeatherAPI over all 77.
  */
 export const expectedShortDays = {
 	tooltips: {
@@ -210,6 +212,9 @@ export const expectedShortDays = {
 	dangerous: ['อันตรายมาก 0 จังหวัด', 'อันตราย 1 จังหวัด', 'เชียงใหม่ 46.8 °C'],
 	maxTemp: 'อุณหภูมิสูงสุด 34.1 °C (เฉลี่ยทั้งประเทศ)',
 	heatIndex: 'ดัชนีความร้อนสูงสุด 38.3 °C (เฉลี่ยทั้งประเทศ) เตือนภัย',
-	forecast: ['พรุ่งนี้ 14 ธ.ค. 37.3 °C เตือนภัย', '15 ธ.ค. 35.5 °C เตือนภัย ข้อมูลถึง 07:00 น.'],
-	outlook: ['38.3', '37.3', '35.5']
+	forecast: [
+		'พรุ่งนี้ 14 ธ.ค. 36.3 °C เตือนภัย ข้อมูลถึง 11:00 น.',
+		`15 ธ.ค. 36.4 °C เตือนภัย ${WEATHERAPI_SOURCE}`
+	],
+	outlook: ['38.3', '36.3', '36.4']
 };

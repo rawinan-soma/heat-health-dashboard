@@ -4,6 +4,24 @@
 
 ## Unreleased
 
+### 2026-12-23 · [#PR](https://github.com/rawinan-soma/heat-health-dashboard/pull/PR) · ปิด / closes #89
+
+**ภาษาไทย**
+
+Fixed
+
+- ตัวเลขผิดปกติเพียงชั่วโมงเดียวจาก TMD ไม่กลายเป็นค่าสูงสุดของจังหวัดและไม่ทำให้ค่าเฉลี่ยทั้งประเทศเพี้ยนอีกแล้ว ระบบข้ามชั่วโมงที่อุณหภูมิอยู่นอกช่วง −50 ถึง 60 °C หรือความชื้นอยู่นอกช่วง 0 ถึง 100 % เหมือนที่ทำกับ WeatherAPI.com อยู่แล้ว ยังไม่เคยพบว่า TMD ส่งค่าเช่นนี้มา
+- ชั่วโมงอื่นของจุดนั้นยังเก็บตามปกติ และชั่วโมงที่ข้ามไปใช้ค่าเดิมต่อ ถ้ามี ถ้าไม่มี และเป็นชั่วโมงตั้งแต่ 10:00 ถึง 18:00 น. จังหวัดนั้นขึ้น "ไม่มีข้อมูล" ของวันนี้
+- จุดที่ทุกชั่วโมงผิดปกตินับว่าล้ม และใช้ค่าเดิมต่อจนหมดอายุ
+
+**English**
+
+Fixed
+
+- One absurd hour from TMD no longer becomes a Province's highest value or distorts the national value. An hour with a temperature outside −50 to 60 °C or a humidity outside 0 to 100 % is left out, as already happens with WeatherAPI.com. TMD has not been seen to send such a value.
+- The point's other hours are stored as usual, and the hour left out keeps the value it had, if any. If it had none and the hour is from 10:00 to 18:00, the Province says "ไม่มีข้อมูล" (no data) for today.
+- A point whose every hour is absurd fails, and keeps its old values until they expire.
+
 ### 2026-12-23 · [#88](https://github.com/rawinan-soma/heat-health-dashboard/pull/88) · ปิด / closes #87
 
 **ภาษาไทย**

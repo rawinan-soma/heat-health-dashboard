@@ -7,11 +7,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { hourlyMutants } from './mutants-hourly.mjs';
+import { weatherApiMutants } from './mutants-weatherapi.mjs';
 
 const SCHEDULES = 'src/lib/server/testing/schedules';
 const data = `${SCHEDULES}/data-state.schedules.test.ts`;
 const readerWriter = `${SCHEDULES}/reader-writer.schedules.test.ts`;
 const dashboard = 'src/lib/server/dashboard.ts';
+const pointDay = 'src/lib/server/point-day.ts';
 const bangkokTime = 'src/lib/server/bangkok-time.ts';
 const health = 'src/lib/server/health.ts';
 const healthRoute = 'src/routes/health/+server.ts';
@@ -19,6 +21,9 @@ const dashboardImage = 'src/lib/server/dashboard-image.ts';
 const dashboardTest = 'src/lib/server/dashboard.test.ts';
 const healthTest = 'src/lib/server/health.test.ts';
 const dashboardImageTest = 'src/lib/server/dashboard-image.test.ts';
+
+const HOLDS_UNTIL =
+	'const holdsUntil = earliest([...expiries.values(), ...expiriesOf(weatherApi?.values() ?? [])])';
 
 const mutants = [
 	{
@@ -40,17 +45,17 @@ const mutants = [
 	{
 		name: 'the cache holds until the last Point expires',
 		file: dashboard,
-		find: 'holdsUntil: earliest(expiries.values())',
+		find: HOLDS_UNTIL,
 		replace:
-			'holdsUntil: expiries.size ? new Date(Math.max(...[...expiries.values()].map(Number))) : null',
+			'const holdsUntil = expiries.size ? new Date(Math.max(...[...expiries.values()].map(Number))) : null',
 		check: data,
 		expect: /AssertionError: .*now/
 	},
 	{
 		name: 'the cache ignores an unexpired Point without a value expiring',
 		file: dashboard,
-		find: 'holdsUntil: earliest(expiries.values())',
-		replace: 'holdsUntil: dashboard.firstExpiry',
+		find: HOLDS_UNTIL,
+		replace: 'const holdsUntil = dashboard.firstExpiry',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"fetchFailedBanner"/
 	},
@@ -65,8 +70,8 @@ const mutants = [
 	{
 		name: 'a page without its first Point is computed on every request',
 		file: dashboard,
-		find: 'holdsUntil: earliest(expiries.values())',
-		replace: 'holdsUntil: expiries.size === 77 ? earliest(expiries.values()) : now',
+		find: HOLDS_UNTIL,
+		replace: 'const holdsUntil = expiries.size === 77 ? earliest(expiries.values()) : now',
 		check: dashboardTest,
 		expect: /FAIL .*holds until the next Point expires/
 	},
@@ -80,7 +85,7 @@ const mutants = [
 	},
 	{
 		name: 'a Point is shown 1 ms past 24 h',
-		file: dashboard,
+		file: pointDay,
 		find: 'POINT_TTL_MS = 24 * 60 * 60 * 1000',
 		replace: 'POINT_TTL_MS = 24 * 60 * 60 * 1000 + 1',
 		check: data,
@@ -97,8 +102,9 @@ const mutants = [
 	{
 		name: 'the Outlook keeps the values of an expired Point',
 		file: dashboard,
-		find: '\t\t\treading: nationalReading(days)\n',
-		replace: '\t\t\treading: nationalReading(historyOn(shownDates[index + 1]))\n',
+		find: 'reading: nationalReading(days),',
+		replace:
+			"reading: nationalReading(source === 'tmd' ? historyOn(shownDates[index + 1]) : days),",
 		check: data,
 		expect: /AssertionError: .*now/
 	},
@@ -170,8 +176,8 @@ const mutants = [
 	{
 		name: 'the first expiry counts an unexpired Point without a value',
 		file: dashboard,
-		find: 'firstExpiry: earliest(withValue.map(({ point }) => expiries.get(point.dist_code)!))',
-		replace: 'firstExpiry: earliest(expiries.values())',
+		find: '...withTmdValue.map(({ point }) => expiries.get(point.dist_code)!),',
+		replace: '...expiries.values(),',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"firstExpiry"/
 	},
@@ -269,14 +275,14 @@ const mutants = [
 	{
 		name: 'an Outlook day without values shows today instead of no data',
 		file: dashboard,
-		find: 'reading: nationalReading(days)\n',
-		replace: 'reading: nationalReading(days) ?? nationalReading(todayDays)\n',
+		find: 'reading: nationalReading(days),',
+		replace: 'reading: nationalReading(days) ?? nationalReading(todayDays),',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"reading": null/
 	},
 	{
 		name: 'a day counts without its 10:00 hour',
-		file: dashboard,
+		file: pointDay,
 		find: 'new Set([10, 11, 12, 13, 14, 15, 16, 17, 18])',
 		replace: 'new Set([11, 12, 13, 14, 15, 16, 17, 18])',
 		check: data,
@@ -284,7 +290,7 @@ const mutants = [
 	},
 	{
 		name: 'a day counts without its 18:00 hour',
-		file: dashboard,
+		file: pointDay,
 		find: 'new Set([10, 11, 12, 13, 14, 15, 16, 17, 18])',
 		replace: 'new Set([10, 11, 12, 13, 14, 15, 16, 17])',
 		check: data,
@@ -340,7 +346,7 @@ const mutants = [
 	},
 	{
 		name: 'a day needs an hour outside 10:00 to 18:00 too',
-		file: dashboard,
+		file: pointDay,
 		find: 'new Set([10, 11, 12, 13, 14, 15, 16, 17, 18])',
 		replace: 'new Set([10, 11, 12, 13, 14, 15, 16, 17, 18, 19])',
 		check: data,
@@ -349,18 +355,18 @@ const mutants = [
 	{
 		name: 'the Daily Max Heat Index leaves out the hours outside 10:00 to 18:00',
 		file: dashboard,
-		find: 'dailyMaxHeatIndex: Math.max(...rows.map(',
+		find: '...highsOf(rows),',
 		replace:
-			'dailyMaxHeatIndex: Math.max(...rows.filter((row) => MIDDAY_HOURS.has(hourAt.get(row.timeEpoch)!)).map(',
+			'...highsOf(rows),\ndailyMaxHeatIndex: highsOf(rows.filter((row) => MIDDAY_HOURS.has(hourAt.get(row.timeEpoch)!))).dailyMaxHeatIndex,',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*[hH]eatIndex"/
 	},
 	{
 		name: 'the highest temperature leaves out the hours outside 10:00 to 18:00',
 		file: dashboard,
-		find: 'maxTempC: Math.max(...rows.map(',
+		find: '...highsOf(rows),',
 		replace:
-			'maxTempC: Math.max(...rows.filter((row) => MIDDAY_HOURS.has(hourAt.get(row.timeEpoch)!)).map(',
+			'...highsOf(rows),\nmaxTempC: highsOf(rows.filter((row) => MIDDAY_HOURS.has(hourAt.get(row.timeEpoch)!))).maxTempC,',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"maxTempC"/
 	},
@@ -379,6 +385,7 @@ const mutants = [
 		replace: '\treturn [db].map((tx) => {',
 		also: [['\t\treturn dashboard;\n\t});\n}', '\t\treturn dashboard;\n\t})[0];\n}']],
 		check: readerWriter,
+		test: 'a retry completes the first slot',
 		expect: /which no committed state gives/
 	},
 	{
@@ -388,6 +395,7 @@ const mutants = [
 		replace:
 			'\t\t{\n\t\t\tdataTime: loadDashboard(locals.db, locals.now, locals.forecastDays).dataTime,\n\t\t\tmissingProvinces: loadDashboard(locals.db, locals.now, locals.forecastDays).missingProvinces,\n\t\t\tfetchFailedBanner: false\n\t\t},\n',
 		check: readerWriter,
+		test: 'a retry completes the first slot',
 		expect:
 			/\/health (answers \d+ .*which no committed state gives|reads in more than one transaction)/
 	},
@@ -503,7 +511,8 @@ const mutants = [
 		check: data,
 		expect: /"missing-provinces"/
 	},
-	...hourlyMutants
+	...hourlyMutants,
+	...weatherApiMutants
 ];
 
 const covered = [...new Set(mutants.map((m) => m.file))];

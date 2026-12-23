@@ -14,19 +14,22 @@ import { hourlyFetchRun } from './schema.ts';
 
 const OPEN_DB = "import { openDb } from './src/lib/server/db/client.ts'; openDb(process.argv[1]);";
 
+const TMD_TABLES = ['hourly_fetch_run', 'point_fetch', 'point_hour'];
+const TMD_ROWS = `
+	INSERT INTO hourly_fetch_run VALUES (3, 3600000, 1, 3600001, 3700000, 'partial', 1, 1, 'boom'), (4, 3600000, 2, 4000000, NULL, NULL, 0, 0, NULL);
+	INSERT INTO point_fetch VALUES ('1101', 3600000, 3650123), ('3001', 0, 50123);
+	INSERT INTO point_hour VALUES ('1101', 3600, '1970-01-01', 29.5, 80.25), ('1101', 0, '1970-01-01', 28, 81), ('3001', 3600, '1970-01-01', 30, 70)`;
+
 /** A database at migration 0002, the only version with the tables of both sources, with rows in each. */
 function databaseOfBothSources(path: string) {
 	const sqlite = databaseAt(path, 3);
-	sqlite.exec(`${WEATHERAPI_ROWS};
-		INSERT INTO hourly_fetch_run VALUES (3, 3600000, 1, 3600001, 3700000, 'partial', 1, 1, 'boom'), (4, 3600000, 2, 4000000, NULL, NULL, 0, 0, NULL);
-		INSERT INTO point_fetch VALUES ('1101', 3600000, 3650123), ('3001', 0, 50123);
-		INSERT INTO point_hour VALUES ('1101', 3600, '1970-01-01', 29.5, 80.25), ('1101', 0, '1970-01-01', 28, 81), ('3001', 3600, '1970-01-01', 30, 70)`);
+	sqlite.exec(`${WEATHERAPI_ROWS};${TMD_ROWS}`);
 	return sqlite;
 }
 
 /** The definition and the rows of each TMD table, and the last id a Fetch Run got. */
 const tmdData = (sqlite: Database.Database) => ({
-	tables: APP_TABLES.map((table) => ({
+	tables: TMD_TABLES.map((table) => ({
 		schema: sqlite.prepare('SELECT sql FROM sqlite_master WHERE tbl_name = ?').all(table),
 		rows: sqlite.prepare(`SELECT * FROM ${table}`).all()
 	})),
@@ -54,7 +57,22 @@ describe('openDb', () => {
 		old.close();
 		expect(before.tables.map(({ rows }) => rows.length)).toEqual([2, 2, 3]);
 		expect(before.lastRun).toEqual({ seq: 4 });
-		expect(appTablesIn(path)).toEqual([...WEATHERAPI_TABLES, ...APP_TABLES].sort());
+		expect(appTablesIn(path)).toEqual([...WEATHERAPI_TABLES, ...TMD_TABLES].sort());
+
+		const { $client: migrated } = openDb(path);
+		expect(tmdData(migrated)).toEqual(before);
+		expect(appTablesIn(path)).toEqual(APP_TABLES);
+		migrated.close();
+	});
+
+	it('adds the tables of the day after tomorrow and leaves every TMD row as it was', () => {
+		const path = tempDbPath();
+		const old = databaseAt(path, 4);
+		old.exec(TMD_ROWS);
+		const before = tmdData(old);
+		old.close();
+		expect(before.tables.map(({ rows }) => rows.length)).toEqual([2, 2, 3]);
+		expect(appTablesIn(path)).toEqual(TMD_TABLES);
 
 		const { $client: migrated } = openDb(path);
 		expect(tmdData(migrated)).toEqual(before);
@@ -97,7 +115,7 @@ describe('openDb', () => {
 			{ status: 0, stdout: '', stderr: '' }
 		]);
 		expect(appTablesIn(path)).toEqual(APP_TABLES);
-		expect(holder.prepare('SELECT count(*) FROM __drizzle_migrations').pluck().get()).toBe(4);
+		expect(holder.prepare('SELECT count(*) FROM __drizzle_migrations').pluck().get()).toBe(5);
 		if (before) expect(tmdData(holder)).toEqual(before);
 		holder.close();
 	});

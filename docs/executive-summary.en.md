@@ -4,8 +4,8 @@
 |---|---|
 | **Prepared for** | The project owner and the producing division named on the page |
 | **Prepared by** | Document-writer (AI agent), from the system on the `dev` branch |
-| **Date** | 2026-12-17 |
-| **Version** | Version 1.0.0 of the system |
+| **Date** | 2026-12-23 |
+| **Version** | Version 1.0.0 of the system, with the change of #87 |
 | **Full documentation** | Product and technical specifications in `docs/specs/`, operator runbook in `docs/runbook.md`, change history in `CHANGELOG.md` |
 
 ---
@@ -41,7 +41,7 @@ During hot weather, people and public health staff have no single place to see, 
 **Primary users:** the general public, and public health staff who need to explain a level.
 Operators keep it running.
 
-1. Every hour, the system collects the hourly weather forecast of the Thai Meteorological Department for 77 places, one in each Province: the main town, or for Bangkok the centre of Phra Nakhon district.
+1. Every hour, the system collects the hourly weather forecast of the Thai Meteorological Department for 77 places, one in each Province: the main town, or for Bangkok the centre of Phra Nakhon district. For the day after tomorrow only, it uses the forecast of WeatherAPI.com, because the Department's forecast for that day usually ends before the afternoon heat.
 2. It works out each Province's highest heat index of the day and gives it one of four levels: watch, warning, danger and extreme danger. Below the lowest level, the Province shows as normal. Bangkok takes the value of Phra Nakhon district.
 3. The page colours the map by level and shows the national average for today and the next 2 days. It also shows a 5-day trend from the last forecast kept for each past day.
 4. It lists the Provinces at danger and extreme danger, and shows the advice for each level and the number 1669.
@@ -61,13 +61,14 @@ Operators keep it running.
 
 The page collects no personal data and has no login.
 
-- **Secret keys stay off the record.** The weather service key is kept only on the server, never in the project files or the logs.
+- **Secret keys stay off the record.** The keys of both weather services are kept only on the server, never in the project files or the logs.
 - **Data terms are not confirmed yet.** No clear terms from the Thai Meteorological Department for publishing its forecasts were found, so the owner must ask the department before the page is opened to the public. Meanwhile the page names its data sources, states that the values are forecasts, and shows a forecast for at most 24 hours after it was collected.
+- **WeatherAPI.com's terms.** They require the page to name WeatherAPI.com, and they allow a forecast to be kept for at most 24 hours. The page names it, and the nightly backup leaves its data out. The nightly snapshot of the whole server still holds that data for up to 7 nights, so the owner must decide what to do about it.
 - **Map licence.** The Province boundaries come from the Royal Thai Survey Department through the United Nations OCHA data service, and their licence is credited.
 
 ## 7. Resources and Timeline
 
-**Resources:** the Thai Meteorological Department's forecast service; one small server on the in-house virtual machine host; a free uptime monitor that emails operators when the page has no usable data.
+**Resources:** the Thai Meteorological Department's forecast service; the free plan of WeatherAPI.com; one small server on the in-house virtual machine host; a free uptime monitor that emails operators when the page has no usable data.
 
 | Milestone | Target date |
 |---|---|
@@ -80,7 +81,8 @@ The page collects no personal data and has no login.
 | Risk | Level | Response |
 |---|---|---|
 | The setup has never run on the real server. | High | The first install follows the runbook step by step, with every check it lists. |
-| The Thai Meteorological Department's service stops, or the access token for it expires. There is no second source. | Medium | The page keeps the last values for at most 24 hours and then says that it has no data. An alert goes out after 3 hours without new data. The runbook says how to renew the token before it expires. |
+| The Thai Meteorological Department's service stops, or the access token for it expires. There is no second source for today and tomorrow. | Medium | The page keeps the last values for at most 24 hours and then says that it has no data. An alert goes out after 3 hours without new data. The runbook says how to renew the token before it expires. |
+| WeatherAPI.com stops, or its key or monthly quota runs out. | Low | Only the day after tomorrow is affected, and shows "no data" once its last values are 24 hours old. No alert goes out. It shows in the log, which the weekly check reads. |
 | No clear terms from the Thai Meteorological Department for publishing its data were found. | High | The owner asks the department, and the page does not open to the public before the answer. |
 | Forecasts differ from real conditions. | Medium | The page says the values are forecasts and points to official announcements. |
 | Keyboard users cannot open the details of a Province that is not on the danger lists. | Low | Accepted for now. The owner will choose a design later. |
@@ -89,6 +91,7 @@ The page collects no personal data and has no login.
 
 - [ ] Approve merging the finished work into the main version of the project. The installable package of the system is produced only from the main version, so nothing can be installed before this merge.
 - [ ] Ask the Thai Meteorological Department for its terms for publishing the forecasts, and for how long the access token works. Both answers are needed before the page is opened to the public.
+- [ ] Decide what to do about the WeatherAPI.com data in the nightly server snapshots.
 - [ ] Assign an operator to do the first install and the release checklist in the runbook.
 - [ ] Set the success measures (for example visits during heat waves), so benefits can be reported.
 

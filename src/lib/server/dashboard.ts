@@ -1,6 +1,5 @@
-import { desc, gte, inArray, isNotNull } from 'drizzle-orm';
+import { desc, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import {
-	heatIndexC,
 	riskLevel,
 	roundHeatIndex,
 	roundTenth,
@@ -12,8 +11,21 @@ import {
 import { points, provinces } from '../reference/index.ts';
 import { addDays, dateBkk, hourBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
-import { hourlyFetchRun, pointFetch, pointHour } from './db/schema.ts';
+import {
+	hourlyFetchRun,
+	pointFetch,
+	pointHour,
+	weatherapiFetchRun,
+	weatherapiPointDay
+} from './db/schema.ts';
 import { MAX_MISSING_PROVINCES } from './health.ts';
+import {
+	highsOf,
+	LAST_MIDDAY_HOUR,
+	MIDDAY_HOURS,
+	POINT_TTL_MS,
+	type DayHighs
+} from './point-day.ts';
 
 /**
  * Today's values of a Province. A Province whose Point lacks any of MIDDAY_HOURS today has no
@@ -51,22 +63,28 @@ export type NationalReading = {
 	maxTempC: number;
 	/**
 	 * Set only when a Province in the mean is a Partial Day: the earliest Covered Until among them,
-	 * so the value may yet rise. Today and the trend never have Partial Days.
+	 * so the value may yet rise. Only tomorrow can have Partial Days.
 	 */
 	coveredUntil?: number;
 };
 
 /**
- * A day's national values, or null when no Province has a reading that day. Today and the Outlook
- * take them from the Current Forecast of unexpired Points, the trend from History.
+ * A day's national values, or null when no Province has a reading that day. Today and tomorrow take
+ * them from the Current Forecast of unexpired Points, the trend from History.
  */
 export type NationalDay = { date: string; reading: NationalReading | null };
+
+/** A day after today, with the provider its values come from, whether or not it has any. */
+export type ForecastDay = NationalDay & { source: 'tmd' | 'weatherapi' };
 
 /** The trend shows this many days before today. */
 export const TREND_DAYS = 5;
 
-/** A Point's Current Forecast may be shown up to and including this long after its last fetch. */
-const POINT_TTL_MS = 24 * 60 * 60 * 1000;
+/**
+ * The forecast day, counted from today, that comes from WeatherAPI alone (ADR 0008): TMD's forecast
+ * usually ends before that day's afternoon. TMD never fills it, even with every hour.
+ */
+const WEATHERAPI_DAY = 2;
 
 /** A Scheduled Slot sets the Data Time when it fetched at least this many of the 77 Points. */
 const MIN_DATA_TIME_POINTS = 67;
@@ -80,8 +98,8 @@ export type Dashboard = {
 	 */
 	dataTime: Date | null;
 	/**
-	 * When the first Point whose value today or in the Outlook is on the page expires, or null when
-	 * none has a value. A Dashboard Image may be offered until then.
+	 * When the first value of a Point today or in the Outlook, from TMD or WeatherAPI, expires, or null
+	 * when there is none. A Dashboard Image may be offered until then.
 	 */
 	firstExpiry: Date | null;
 	/**
@@ -97,7 +115,7 @@ export type Dashboard = {
 	dangerousProvinces: Record<DangerousRiskLevel, DangerousProvince[]>;
 	national: NationalDay;
 	/** The configured number of days after today, in order. */
-	forecast: NationalDay[];
+	forecast: ForecastDay[];
 	/**
 	 * The TREND_DAYS days before today, oldest first, from History whatever the age of its Points. A
 	 * day on which more than MAX_MISSING_PROVINCES Provinces lack a reading has none itself.
@@ -106,8 +124,8 @@ export type Dashboard = {
 	/** How many Provinces have no reading today. */
 	missingProvinces: number;
 	/**
-	 * The page warns that fetching failed only when every Point has expired. Unexpired Points whose days
-	 * lack hours show no data, without it.
+	 * The page warns that fetching failed only when every Point has expired at TMD. Unexpired Points
+	 * whose days lack hours show no data, without it.
 	 */
 	fetchFailedBanner: boolean;
 };
@@ -115,26 +133,33 @@ export type Dashboard = {
 /** What a Dashboard was computed from, and the last instant at which it still holds. */
 type DashboardCache = {
 	latestRunId: number | null;
+	/** Null too when the page shows no day from WeatherAPI. */
+	latestWeatherApiRunId: number | null;
 	today: string;
 	forecastDays: number;
-	/** When the next unexpired Point expires, with or without a value; null when there is none. */
+	/**
+	 * When the next unexpired Point, with or without a value, or the next WeatherAPI value on the page
+	 * expires; null when there is none.
+	 */
 	holdsUntil: Date | null;
 	dashboard: Dashboard;
 };
 
 /**
- * A cached Dashboard holds while no Fetch Run has finished, the day is the same and no Point has
- * expired since. Every value is written in the transaction that finishes a Fetch Run, and runs
- * finish in the order of their ids: an attempt stores nothing once another may start.
+ * A cached Dashboard holds while no Fetch Run of either provider has finished, the day is the same
+ * and no value has expired since. Every value is written in the transaction that finishes a Fetch
+ * Run, and the runs of a provider finish in the order of their ids: an attempt stores nothing once
+ * another may start.
  */
 function cacheHolds(
 	cached: DashboardCache | undefined,
-	probe: Pick<DashboardCache, 'latestRunId' | 'today' | 'forecastDays'>,
+	probe: Omit<DashboardCache, 'holdsUntil' | 'dashboard'>,
 	now: Date
 ): cached is DashboardCache {
 	return (
 		cached !== undefined &&
 		cached.latestRunId === probe.latestRunId &&
+		cached.latestWeatherApiRunId === probe.latestWeatherApiRunId &&
 		cached.today === probe.today &&
 		cached.forecastDays === probe.forecastDays &&
 		(cached.holdsUntil === null || now <= cached.holdsUntil)
@@ -153,19 +178,29 @@ export function loadDashboard(db: Db, clock: () => Date, forecastDays: number): 
 	return db.transaction((tx) => {
 		const now = clock();
 		const latestRun = latestFinishedRun(tx);
-		const probe = { latestRunId: latestRun?.id ?? null, today: dateBkk(now), forecastDays };
+		const showsWeatherApi = forecastDays >= WEATHERAPI_DAY;
+		const probe = {
+			latestRunId: latestRun?.id ?? null,
+			latestWeatherApiRunId: showsWeatherApi ? latestWeatherApiRunId(tx) : null,
+			today: dateBkk(now),
+			forecastDays
+		};
 		const cached = cache.get(db);
 		if (cacheHolds(cached, probe, now)) return cached.dashboard;
 
 		const expiries = unexpiredPoints(tx, now);
+		const weatherApi = showsWeatherApi
+			? weatherApiDay(tx, addDays(probe.today, WEATHERAPI_DAY), now)
+			: null;
 		const dashboard: Dashboard = {
 			today: probe.today,
 			dataTime: latestDataTime(tx),
 			latestRun,
-			...forecastAndTrend(tx, probe.today, forecastDays, expiries),
+			...forecastAndTrend(tx, probe.today, forecastDays, expiries, weatherApi),
 			fetchFailedBanner: expiries.size === 0
 		};
-		cache.set(db, { ...probe, holdsUntil: earliest(expiries.values()), dashboard });
+		const holdsUntil = earliest([...expiries.values(), ...expiriesOf(weatherApi?.values() ?? [])]);
+		cache.set(db, { ...probe, holdsUntil, dashboard });
 		return dashboard;
 	});
 }
@@ -179,6 +214,17 @@ function latestFinishedRun(db: Reader): Dashboard['latestRun'] {
 		.limit(1)
 		.all();
 	return run ?? null;
+}
+
+function latestWeatherApiRunId(db: Reader): number | null {
+	const [run] = db
+		.select({ id: weatherapiFetchRun.id })
+		.from(weatherapiFetchRun)
+		.where(isNotNull(weatherapiFetchRun.status))
+		.orderBy(desc(weatherapiFetchRun.id))
+		.limit(1)
+		.all();
+	return run?.id ?? null;
 }
 
 function latestDataTime(db: Reader): Date | null {
@@ -213,21 +259,33 @@ function unexpiredPoints(db: Reader, now: Date): Expiries {
 	);
 }
 
+/** The unexpired WeatherAPI values of one day by Point, each with when it expires. */
+type WeatherApiDay = ReadonlyMap<string, PointDay & { expiry: Date }>;
+
+function weatherApiDay(db: Reader, date: string, now: Date): WeatherApiDay {
+	const rows = db
+		.select()
+		.from(weatherapiPointDay)
+		.where(eq(weatherapiPointDay.dateBkk, date))
+		.all();
+	return new Map(
+		rows
+			.map(({ pointId, dailyMaxHeatIndex, maxTempC, fetchedAt }) => {
+				const expiry = new Date(fetchedAt.getTime() + POINT_TTL_MS);
+				return [pointId, { dailyMaxHeatIndex, maxTempC, coveredUntil: null, expiry }] as const;
+			})
+			.filter(([, { expiry }]) => now <= expiry)
+	);
+}
+
+const expiriesOf = (days: Iterable<{ expiry: Date }>) => Array.from(days, ({ expiry }) => expiry);
+
 function earliest(instants: Iterable<Date>): Date | null {
 	const times = Array.from(instants, (instant) => instant.getTime());
 	return times.length ? new Date(Math.min(...times)) : null;
 }
 
-/**
- * A Point's day is complete when it holds every one of these hours, 10:00 to 18:00 Asia/Bangkok: the
- * hottest hours are among them, so a day that lacks one could read too low.
- */
-const MIDDAY_HOURS: ReadonlySet<number> = new Set([10, 11, 12, 13, 14, 15, 16, 17, 18]);
-const LAST_MIDDAY_HOUR = 18;
-
-type PointDay = {
-	dailyMaxHeatIndex: number;
-	maxTempC: number;
+type PointDay = DayHighs & {
 	/** The last hour held, Asia/Bangkok, when the day is a Partial Day; null when it is complete. */
 	coveredUntil: number | null;
 };
@@ -249,34 +307,50 @@ function dayCoverage(
 	return partialAllowed && last < LAST_MIDDAY_HOUR && gapless ? { coveredUntil: last } : null;
 }
 
-function forecastAndTrend(db: Reader, today: string, forecastDays: number, expiries: Expiries) {
+function forecastAndTrend(
+	db: Reader,
+	today: string,
+	forecastDays: number,
+	expiries: Expiries,
+	/** Null when the page shows no day from WeatherAPI. */
+	weatherApi: WeatherApiDay | null
+) {
 	const trendDates = Array.from({ length: TREND_DAYS }, (_, i) => addDays(today, i - TREND_DAYS));
 	const shownDates = Array.from({ length: 1 + forecastDays }, (_, i) => addDays(today, i));
-	const pointDays = dailyMaxByPoint(
-		db,
-		[...trendDates, ...shownDates],
-		new Set(shownDates.slice(1))
-	);
+	const tmdDates = shownDates.slice(0, WEATHERAPI_DAY);
+	const pointDays = dailyMaxByPoint(db, [...trendDates, ...tmdDates], new Set(tmdDates.slice(1)));
 	const historyOn = (date: string) =>
 		provinces.map(({ point }) => pointDays.get(date)?.get(point.dist_code) ?? null);
 	const forecastOn = (date: string) =>
 		historyOn(date).map((day, i) => (expiries.has(provinces[i].point.dist_code) ? day : null));
 
-	const [todayDays, ...laterDays] = shownDates.map(forecastOn);
+	const [todayDays, ...tmdLaterDays] = tmdDates.map(forecastOn);
+	const weatherApiDays =
+		weatherApi && provinces.map(({ point }) => weatherApi.get(point.dist_code) ?? null);
+	const laterDays = [
+		...tmdLaterDays.map((days) => ({ days, source: 'tmd' as const })),
+		...(weatherApiDays ? [{ days: weatherApiDays, source: 'weatherapi' as const }] : [])
+	];
 	const provincesToday = provinces.map((province, index): ProvinceToday => ({
 		provCode: province.prov_code,
 		name: province.prov_th,
 		reading: todayDays[index] && provinceReading(todayDays[index])
 	}));
-	const withValue = provinces.filter((_, i) => [todayDays, ...laterDays].some((days) => days[i]));
+	const withTmdValue = provinces.filter((_, i) =>
+		[todayDays, ...tmdLaterDays].some((days) => days[i])
+	);
 	return {
-		firstExpiry: earliest(withValue.map(({ point }) => expiries.get(point.dist_code)!)),
+		firstExpiry: earliest([
+			...withTmdValue.map(({ point }) => expiries.get(point.dist_code)!),
+			...expiriesOf((weatherApiDays ?? []).filter((day) => day !== null))
+		]),
 		provinces: provincesToday,
 		dangerousProvinces: dangerousProvinces(provincesToday),
 		national: { date: today, reading: nationalReading(todayDays) },
-		forecast: laterDays.map((days, index) => ({
+		forecast: laterDays.map(({ days, source }, index) => ({
 			date: shownDates[index + 1],
-			reading: nationalReading(days)
+			reading: nationalReading(days),
+			source
 		})),
 		trend: trendDates.map((date) => ({ date, reading: trendReading(historyOn(date)) })),
 		missingProvinces: todayDays.filter((day) => day === null).length
@@ -363,8 +437,7 @@ function dailyMaxByPoint(
 			const coverage = dayCoverage(held, partialDates.has(date));
 			if (!coverage) continue;
 			byPoint.set(pointId, {
-				dailyMaxHeatIndex: Math.max(...rows.map((row) => heatIndexC(row.tempC, row.humidity))),
-				maxTempC: Math.max(...rows.map((row) => row.tempC)),
+				...highsOf(rows),
 				...coverage
 			});
 		}

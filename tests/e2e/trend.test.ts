@@ -182,6 +182,8 @@ test.describe('the next morning', () => {
 			{ date: FETCHED_TODAY, value: expectedNational.today.heatIndex }
 		]);
 		await expectOutlookAsCards(page, dateBkk(NEXT_MORNING_NOW));
+		// WeatherAPI gave only the day that is tomorrow now, which comes from TMD.
+		expect(await markers(page, 'outlook')).toHaveLength(2);
 		await expectDashedLineFrom(page, FETCHED_TODAY);
 	});
 });

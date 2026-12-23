@@ -18,5 +18,7 @@ export type WriterJob = {
 	startsAt: number;
 	/** The plan of each attempt the job makes. */
 	attempts: AttemptPlan[];
+	/** The job to run: TMD's or WeatherAPI's. */
+	provider: 'tmd' | 'weatherapi';
 	control: SharedArrayBuffer;
 };

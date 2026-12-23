@@ -6,7 +6,7 @@ import { expectedShortDays, legendColour } from './scenario.ts';
 
 test.use({ baseURL: SHORT_DAYS_URL });
 
-test('the second forecast card shows its value covered to 07:00, on the page and the Dashboard Image', async ({
+test('tomorrow shows its value covered to 11:00 and the day after WeatherAPI’s, on the page and the Dashboard Image', async ({
 	page
 }) => {
 	for (const path of ['/', '/dashboard-image']) {

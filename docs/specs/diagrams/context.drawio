@@ -73,7 +73,9 @@
     <mxCell id="legend" value="Solid: run time. Dashed: build or deploy time, or alert." style="text;html=1;align=left;fontSize=11;fontStyle=2;" vertex="1" parent="1">
      <mxGeometry x="60" y="760" width="400" height="30" as="geometry" />
     </mxCell>
-   </root>
+   <mxCell id="wapi2" value="&lt;b&gt;WeatherAPI.com (Free plan)&lt;/b&gt;&lt;br&gt;day after tomorrow only&lt;br&gt;key from weatherapi.com" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1"><mxGeometry x="1000" y="80" width="200" height="90" as="geometry"/></mxCell>
+<mxCell id="e12" value="hourly temp_c and humidity" style="endArrow=classic;html=1;startArrow=classic;" edge="1" parent="1" source="sys" target="wapi2"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell>
+</root>
   </mxGraphModel>
  </diagram>
 </mxfile>

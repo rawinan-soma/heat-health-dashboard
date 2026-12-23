@@ -29,6 +29,13 @@
       "when": 1797463096873,
       "tag": "0003_drop_weatherapi",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798009128358,
+      "tag": "0004_weatherapi_point_day",
+      "breakpoints": true
     }
   ]
 }

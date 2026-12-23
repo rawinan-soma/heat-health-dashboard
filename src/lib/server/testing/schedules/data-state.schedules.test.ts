@@ -13,6 +13,7 @@ import {
 	usualHours,
 	writeHistory,
 	writeSlots,
+	writeWeatherApi,
 	type HistorySeed,
 	type HoursHeld,
 	type SlotSeed
@@ -63,15 +64,21 @@ type Variant = {
 	hours?: HoursHeld;
 	/** When the slot fetched the old khet; it did not unless given. */
 	oldKhetAt?: (slot: number) => number;
+	/** When the slot's WeatherAPI attempt fetched each Point; it made no attempt unless given (#87). */
+	weatherApiAt?: (slot: number) => (index: number) => number | null;
 };
 
 const beforeThePoints = (slot: number) => slot + 2 * SECOND;
+
+/** WeatherAPI's values expire before those TMD brought in the same slot. */
+const beforeAnyPoint = (slot: number) => () => slot + 3 * SECOND;
 
 const variants: Variant[] = [
 	{
 		name: 'all 77 Points',
 		fetchedAt: (slot) => () => slot + 7 * SECOND,
-		oldKhetAt: beforeThePoints
+		oldKhetAt: beforeThePoints,
+		weatherApiAt: beforeAnyPoint
 	},
 	// 67 Points, the 10 that failed being in other Provinces than the three with short days.
 	{
@@ -80,7 +87,9 @@ const variants: Variant[] = [
 			provinceOf(i) < 4 || provinceOf(i) >= 14
 				? slot + (provinceOf(i) >= 70 ? 5 * MINUTE : 7 * SECOND)
 				: null,
-		hours: shortDay
+		hours: shortDay,
+		// 5 Points failed at WeatherAPI, and its values expire after TMD's.
+		weatherApiAt: (slot) => (i) => (provinceOf(i) < 5 ? null : slot + 20 * MINUTE)
 	},
 	{
 		name: '66 Points, 7 of them in a second attempt, and three short days',
@@ -99,15 +108,17 @@ const variants: Variant[] = [
 	{
 		name: 'all 77 Points without one day that counts',
 		fetchedAt: (slot) => () => slot + 7 * SECOND,
-		hours: () => [12, 14]
+		hours: () => [12, 14],
+		weatherApiAt: beforeAnyPoint
 	}
 ];
 
 /** No Point, but a khet that is no longer one. */
 const oldKhetOnly: Variant = {
-	name: 'only an old khet',
+	name: 'only an old khet, and all 77 Points from WeatherAPI',
 	fetchedAt: () => () => null,
-	oldKhetAt: (slot) => slot + 7 * SECOND
+	oldKhetAt: (slot) => slot + 7 * SECOND,
+	weatherApiAt: beforeAnyPoint
 };
 
 /** A database state: for each slot, no Fetch Run, one of the variants or an old khet only. */
@@ -127,6 +138,7 @@ const seedOf = (variant: Variant, k: number): SlotSeed => ({
 	fetchedAt: variant.fetchedAt(slots[k]),
 	hours: variant.hours,
 	oldKhetAt: variant.oldKhetAt?.(slots[k]) ?? null,
+	weatherApiAt: variant.weatherApiAt?.(slots[k]),
 	humidity: 40 + 10 * k,
 	tempShiftC: k === 0 ? -8 : 0
 });
@@ -137,10 +149,13 @@ const seeds = (state: State): SlotSeed[] =>
 const label = (state: State) =>
 	state.map((v, i) => `${new Date(slots[i]).toISOString()}: ${v?.name ?? 'no run'}`).join('; ');
 
-/** When the slot's attempts fetched Points, each instant once. */
-const fetchTimes = (seed: SlotSeed) => [
-	...new Set(points.map((_, i) => seed.fetchedAt(i)).filter((t) => t !== null))
+/** When the attempts that `fetchedAt` describes fetched Points, each instant once. */
+const timesOf = (fetchedAt: SlotSeed['fetchedAt'] = () => null) => [
+	...new Set(points.map((_, i) => fetchedAt(i)).filter((t) => t !== null))
 ];
+const weatherApiTimes = (seed: SlotSeed) => timesOf(seed.weatherApiAt);
+/** When the slot's attempts fetched Points at either provider. */
+const fetchTimes = (seed: SlotSeed) => [...timesOf(seed.fetchedAt), ...weatherApiTimes(seed)];
 
 const newestFetch = (state: State) => Math.max(0, ...seeds(state).flatMap(fetchTimes));
 
@@ -190,6 +205,12 @@ const situations: Record<string, (shown: Dashboard, state: State, now: number) =
 		dataTime !== null && dataTime < latestRun!.scheduledSlot,
 	'the banner shows over a Data Time and a chart': ({ fetchFailedBanner, dataTime, trend }) =>
 		fetchFailedBanner && dataTime !== null && trend[4].reading !== null,
+	'the banner shows and the day after tomorrow has a value': ({ fetchFailedBanner, forecast }) =>
+		fetchFailedBanner && forecast[1].reading !== null,
+	'TMD holds the whole day after tomorrow, which has no value': ({ today, forecast }, state) =>
+		today === '2026-04-14' && state[2] === variants[2] && forecast[1].reading === null,
+	'the first value to expire is from WeatherAPI': ({ firstExpiry }, state) =>
+		seeds(state).some((s) => weatherApiTimes(s).some((t) => t + DAY === firstExpiry?.getTime())),
 	'the banner shows though an old khet has an unexpired forecast': (
 		{ fetchFailedBanner },
 		state,
@@ -262,7 +283,7 @@ describe('what the page and /health show', () => {
 			// The attempt writes the same rows at whichever instant it falls, so the rules answer once
 			// for each state and instant.
 			const answers = new Map<string, Dashboard>();
-			for (const { growth, seed } of growths(before)) {
+			for (const { growth, seed, write } of growths(before)) {
 				const finishedAt = Math.max(...fetchTimes(seed), seed.slot);
 				const times = [...new Set([...instants(before), finishedAt, ...afterGrowth(seed)])].sort(
 					(a, b) => a - b
@@ -272,7 +293,7 @@ describe('what the page and /health show', () => {
 					const db = freshDb(image);
 					const context = `${label(before)}, then ${growth}`;
 					times.forEach((now, k) => {
-						if (k === i) writeSlots(db, [seed]);
+						if (k === i) write(db);
 						if (k >= i - 1 && k <= i + 1 && now >= newestBefore) {
 							const state = k < i ? label(before) : context;
 							const key = `${state} at ${now}`;
@@ -291,27 +312,49 @@ describe('what the page and /health show', () => {
 	}, 300_000);
 });
 
-/** The attempts that can finish next: the first of a later slot, or a retry of the latest slot. */
-function* growths(state: State): Generator<{ growth: string; seed: SlotSeed }> {
+type Growth = { growth: string; seed: SlotSeed; write: (db: Db) => void };
+
+/**
+ * The attempts that can finish next: the first of a later slot or a retry of the latest slot at TMD,
+ * or one at WeatherAPI, where no Fetch Run of TMD changes (#87).
+ */
+function* growths(state: State): Generator<Growth> {
+	const tmd = (growth: string, seed: SlotSeed): Growth => ({
+		growth,
+		seed,
+		write: (db) => writeSlots(db, [seed])
+	});
 	const latest = state.findLastIndex((variant) => variant !== null);
 	for (let k = latest + 1; k < slots.length; k++) {
 		for (const variant of [variants[0], variants[2]]) {
 			const growth = `the slot of ${new Date(slots[k]).toISOString()} gets ${variant.name}`;
-			yield { growth, seed: seedOf(variant, k) };
+			yield tmd(growth, { ...seedOf(variant, k), weatherApiAt: undefined });
 		}
 	}
+	// WeatherAPI's rows share nothing with what TMD's earlier slots left, so one slot or none is enough.
+	if (state.filter((variant) => variant !== null).length <= 1) yield weatherApiGrowth(slots[2]);
 	if (latest < 0) return;
 	const seed = seedOf(state[latest]!, latest);
-	const retry = { ...seed, hours: undefined, oldKhetAt: null };
+	const retry = { ...seed, hours: undefined, oldKhetAt: null, weatherApiAt: undefined };
 	const at = slots[latest] + 40 * MINUTE;
 	const lacked = points.filter((_, i) => seed.fetchedAt(i) === null).length;
 	if (lacked > 0) {
-		yield {
-			growth: `a retry fetches the ${lacked} Points its slot lacks`,
-			seed: { ...retry, fetchedAt: (i) => (seed.fetchedAt(i) === null ? at : null) }
-		};
-		yield { growth: 'a retry fetches nothing', seed: { ...retry, fetchedAt: () => null } };
+		yield tmd(`a retry fetches the ${lacked} Points its slot lacks`, {
+			...retry,
+			fetchedAt: (i) => (seed.fetchedAt(i) === null ? at : null)
+		});
+		yield tmd('a retry fetches nothing', { ...retry, fetchedAt: () => null });
 	}
+}
+
+function weatherApiGrowth(slot: number): Growth {
+	const at = () => slot + 40 * MINUTE;
+	const attempt = { slot, humidity: 65, oldKhetAt: null };
+	return {
+		growth: 'WeatherAPI answers for all 77 Points',
+		seed: { ...attempt, fetchedAt: () => null, weatherApiAt: at },
+		write: (db) => writeWeatherApi(db, { ...attempt, fetchedAt: at })
+	};
 }
 
 /** The instants at which what `seed` brought turns a rule. */

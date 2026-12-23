@@ -7,7 +7,17 @@
 import { addDays, dateBkk } from '../bangkok-time.ts';
 import type { Clock } from '../clock.ts';
 import { REQUEST_TIMEOUT_MS } from './hourly-policy.ts';
-import { createRateLimiter } from './rate-limit.ts';
+import { createRateLimiter, type RateLimit } from './rate-limit.ts';
+import {
+	field,
+	getJson,
+	isNumber,
+	malformed,
+	NOT_SENT,
+	retryAfterMs,
+	type BodyAnswer,
+	type RequestProblem
+} from './request.ts';
 
 export type Coordinates = { lat: number; lon: number };
 
@@ -16,19 +26,10 @@ export type TmdHour = { timeEpoch: number; tempC: number; humidity: number };
 /** The first and last hour TMD has a forecast for, the same for every Point. */
 export type AvailableRange = { first: Date; last: Date };
 
-export type TmdProblem =
-	/** HTTP 401: the token is wrong or expired, so every other request would fail too. */
-	| { kind: 'unauthorized'; message: string }
-	/** HTTP 429. `retryAfterMs` is null when Retry-After is missing or is not whole seconds. */
-	| { kind: 'rate-limited'; retryAfterMs: number | null; message: string }
-	/** Not sent, because it could not start before the caller's deadline. */
-	| { kind: 'not-sent'; message: string }
-	| { kind: 'failed'; message: string };
-
-export type RangeAnswer = { kind: 'range'; range: AvailableRange } | TmdProblem;
+export type RangeAnswer = { kind: 'range'; range: AvailableRange } | RequestProblem;
 
 /** `hours` holds the requested hours TMD has, which may be none. */
-export type HoursAnswer = { kind: 'hours'; hours: TmdHour[] } | TmdProblem;
+export type HoursAnswer = { kind: 'hours'; hours: TmdHour[] } | RequestProblem;
 
 /** One or two whole Asia/Bangkok days from 00:00 of `date` (YYYY-MM-DD): TMD allows 48 hours. */
 export type HourlyRequest = { date: string; days: 1 | 2 };
@@ -56,7 +57,11 @@ export function planRequests(range: AvailableRange, now: Date): HourlyRequest[] 
 	return requests;
 }
 
-type BodyAnswer = { kind: 'body'; body: unknown } | TmdProblem;
+/**
+ * TMD allows each account 60 requests a minute, range checks included. The window is 1 s longer in
+ * case TMD's counter keeps whole seconds or its clock runs slower than ours.
+ */
+export const TMD_RATE_LIMIT: RateLimit = { requests: 60, windowMs: 61 * 1000 };
 
 /** TMD's own base URL. Only tmdApiFromEnv uses it, when TMD_BASE_URL is unset. */
 const TMD_BASE_URL = 'https://data.tmd.go.th/nwpapi/v1';
@@ -86,38 +91,22 @@ export function createTmdApi(options: {
 	timeoutMs?: number;
 }): TmdApi {
 	const { token, baseUrl, clock, timeoutMs = REQUEST_TIMEOUT_MS } = options;
-	const limited = createRateLimiter(clock);
+	const limited = createRateLimiter(clock, TMD_RATE_LIMIT);
 
 	const get = async (
 		path: string,
 		params: Record<string, string>,
 		deadline: Date | undefined
-	): Promise<BodyAnswer> =>
-		(await limited(() => send(path, params), deadline)) ?? {
-			kind: 'not-sent',
-			message: 'not sent, it could not start before the deadline'
-		};
+	): Promise<BodyAnswer> => (await limited(() => send(path, params), deadline)) ?? NOT_SENT;
 
-	const send = async (path: string, params: Record<string, string>): Promise<BodyAnswer> => {
+	const send = (path: string, params: Record<string, string>): Promise<BodyAnswer> => {
 		const url = new URL(`${baseUrl}${path}`);
 		url.search = new URLSearchParams(params).toString();
-		const signal = AbortSignal.timeout(timeoutMs);
-		try {
-			const response = await fetch(url, {
-				headers: { accept: 'application/json', authorization: `Bearer ${token}` },
-				// A followed redirect would be a request the rate limiter does not count.
-				redirect: 'manual',
-				signal
-			});
-			if (response.ok) return { kind: 'body', body: parseJson(await response.text()) };
-			await response.body?.cancel();
-			return problem(response);
-		} catch (error) {
-			const message = signal.aborted
-				? `request timed out after ${timeoutMs} ms`
-				: `request failed: ${networkReason(error)}`;
-			return { kind: 'failed', message };
-		}
+		return getJson(url, {
+			headers: { authorization: `Bearer ${token}` },
+			timeoutMs,
+			problemOf: problem
+		});
 	};
 
 	return {
@@ -149,7 +138,7 @@ export function createTmdApi(options: {
 	};
 }
 
-function problem(response: Response): TmdProblem {
+function problem(response: Response): RequestProblem {
 	const { status } = response;
 	if (status === 401) {
 		return { kind: 'unauthorized', message: 'HTTP 401: the token is wrong or expired' };
@@ -157,41 +146,12 @@ function problem(response: Response): TmdProblem {
 	if (status === 429) {
 		return {
 			kind: 'rate-limited',
-			retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
+			// Which form of Retry-After TMD sends is not verified against the real API.
+			retryAfterMs: retryAfterMs(response),
 			message: 'HTTP 429: over the rate limit'
 		};
 	}
 	return { kind: 'failed', message: `HTTP ${status}` };
-}
-
-/** Why a request got no answer, without its URL or headers. */
-function networkReason(error: unknown): string {
-	const cause =
-		error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
-	if (typeof cause?.code === 'string') return cause.code;
-	return error instanceof Error ? error.name : 'unknown error';
-}
-
-/**
- * Retry-After in milliseconds when it is whole seconds, else null. The header may also be an
- * HTTP-date. Which form TMD sends is not verified against the real API.
- */
-function retryAfterMs(header: string | null): number | null {
-	if (header === null || !/^\d+$/.test(header.trim())) return null;
-	return Number(header.trim()) * 1000;
-}
-
-const malformed = (what: string): TmdProblem => ({
-	kind: 'failed',
-	message: `malformed response: ${what}`
-});
-
-function parseJson(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return undefined;
-	}
 }
 
 /** `{"hourly_data":{"min":"2026-12-16T08:00:00+07:00","max":"2026-12-19T07:00:00+07:00"}}` */
@@ -231,12 +191,4 @@ function parseTime(value: unknown): number | null {
 	if (typeof value !== 'string' || !/T.*(Z|[+-]\d\d:\d\d)$/.test(value)) return null;
 	const time = Date.parse(value);
 	return Number.isNaN(time) ? null : time;
-}
-
-const isNumber = (value: unknown): value is number => Number.isFinite(value);
-
-function field(value: unknown, name: string): unknown {
-	return typeof value === 'object' && value !== null
-		? (value as Record<string, unknown>)[name]
-		: undefined;
 }

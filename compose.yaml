@@ -1,6 +1,6 @@
 # The production Compose project, after rawinan-soma/as-dashboard. On the LXC: copy .env.example to
-# .env, fill in its first and last sections, `chmod 600 .env` (it holds the TMD token and the tunnel
-# token), set IMAGE_TAG in it, then run
+# .env, fill in its first and last sections, `chmod 600 .env` (it holds the TMD token, the WeatherAPI key
+# and the tunnel token), set IMAGE_TAG in it, then run
 # `docker compose --profile jobs pull && docker compose up -d`.
 # Nothing is built on the server. Every step, with backup, restore and upgrade: docs/runbook.md.
 #
@@ -17,8 +17,8 @@
 # nightly backups in the `backups` volume, both inside the LXC, so the vzdump snapshot holds them.
 # The Dashboard Image lives in the `images` volume, which web only reads.
 #
-# Never paste the output of `docker compose config` anywhere: it prints the TMD token and the tunnel
-# token from .env. Check the file with `docker compose config --quiet`.
+# Never paste the output of `docker compose config` anywhere: it prints the TMD token, the
+# WeatherAPI key and the tunnel token from .env. Check the file with `docker compose config --quiet`.
 name: heat-health-dashboard
 
 x-logging: &logging
@@ -74,6 +74,9 @@ services:
       # Only this service gets the token. The job stops with "TMD_NWP_TOKEN is not set" while it is
       # empty.
       TMD_NWP_TOKEN: ${TMD_NWP_TOKEN:-}
+      # Only this service gets the key too. While it is empty the job fetches TMD as usual and the day
+      # after tomorrow shows no data.
+      WEATHERAPI_KEY: ${WEATHERAPI_KEY:-}
     volumes:
       - data:/data
     profiles: [jobs]

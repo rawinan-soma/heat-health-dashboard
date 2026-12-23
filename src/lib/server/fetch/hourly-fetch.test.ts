@@ -305,10 +305,15 @@ describe('a Point that fails', () => {
 			['2026-12-18', 24],
 			['2026-12-19', 12]
 		]);
-		const { forecast } = loadDashboard(db, () => bkk('04:00:00', 1), 2);
-		expect(forecast).toEqual([
+		// The next day at 03:59 no Point has expired, and 12-19 is tomorrow.
+		const { national, forecast } = loadDashboard(db, () => bkk('03:59:00', 2), 1);
+		expect([national, ...forecast]).toEqual([
 			{ date: '2026-12-18', reading: expect.objectContaining({ riskLevel: expect.any(String) }) },
-			{ date: '2026-12-19', reading: expect.objectContaining({ coveredUntil: 11 }) }
+			{
+				date: '2026-12-19',
+				reading: expect.objectContaining({ coveredUntil: 11 }),
+				source: 'tmd'
+			}
 		]);
 	});
 });

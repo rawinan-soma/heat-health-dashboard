@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Document owner** | Unknown (OQ-05). Repository owner: `rawinan-soma` |
-| **Version** | 0.4 |
-| **Date** | 2026-12-17 |
+| **Version** | 0.5 |
+| **Date** | 2026-12-23 |
 | **Status** | Draft |
-| **Documents derived from this one** | [SRS](srs.en.md) v0.6 (Draft) |
+| **Documents derived from this one** | [SRS](srs.en.md) v0.7 (Draft) |
 
 > **This document answers "what are we building, for whom, why, and how far does the scope go".** Testable requirements (FR, NFR), constraints, assumptions, risks and open questions live in the SRS and are not restated here.
 
@@ -22,7 +22,7 @@ The Heat Health Dashboard is a public, Thai-language web page that shows the hea
 
 1. **The public and public health staff have no single place to see each Province's heat-health Risk Level by the Department of Health criteria.** During hot weather they have nowhere to see, at a glance, which Risk Level each Province is at today. Common numbers such as a weather app's "feels like" use a formula that differs from the one the Department of Health uses, so they do not match the advice. No source sums up the dangerous Provinces together with the advice on one page (#14, Problem Statement). No source gives data on the size of the problem (OQ-01). `GLOSSARY.md` states the product's purpose: "A public Thai-language dashboard that warns about heat-related health risk per province, using the Department of Health (กรมอนามัย) heat index criteria".
 2. **The weather provider's own heat index cannot be matched to the Department of Health criteria.** The Department of Health criteria rest on Heat Index values from the Thai Meteorological Department (กรมอุตุนิยมวิทยา), which uses the NOAA/NWS formula (#3, ADR 0001). The provider of the first version returned its own hourly heat index, but its documentation did not say which formula it used (#3). If it was the simple Steadman formula, the Risk Level would change at 116 of 143 test points (#3). Against 65 real hours for Phitsanulok, the provider's value differed from the NWS value by 0.54 °C on average and by up to 2.01 °C (#6). TMD, the provider since #60, sends temperature and humidity and no heat index.
-3. **The original mockup names the wrong source for the weather data.** The mockup says "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา", and readers could think the Thai Meteorological Department vouches for the numbers (#12). Since #65 the weather data does come from the Thai Meteorological Department, but the Risk Levels are the project's own calculation.
+3. **The original mockup names the wrong source for the weather data.** The mockup says "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา", and readers could think the Thai Meteorological Department vouches for the numbers (#12). Since #65 the weather data does come from the Thai Meteorological Department, and since #87 that of the day after tomorrow from WeatherAPI.com, but the Risk Levels are the project's own calculation.
 4. **A forecast below the real weather understates the risk.** The first provider's forecast was lower than the measured weather. For 2026-12-16, against 49 TMD stations at most 10 km from a Point, its Heat Index at 19:00 was 2.9 °C too low on average and TMD's hourly forecast 0.8 °C too low; its highest temperature of the day was 2.7 °C too low and TMD's 1.7 °C. The evidence is one day (#60; ADR 0006).
 
 - **Impact if not solved:** Unknown (OQ-01).
@@ -52,7 +52,7 @@ No source states a measurable business goal, a current value or a target value. 
 | Producer: กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม กรมควบคุมโรค (Division of Occupational and Environmental Diseases, Department of Disease Control) | Named as the producer in the footer (#12) | Every Risk Level can be explained as "the same method the Thai Meteorological Department uses" (ADR 0001). The page meets the data terms and licences (#12) | TMD's terms for publishing the data have not been found. The owner checks them before the switch to TMD (#60, #67) |
 | System operator | Deploys the system by hand and follows the runbook (#1). Receives alerts when data is missing (#13) | Learn quickly when the data fetch fails (#9, #13) | Who this is: Unknown (OQ-06) |
 
-The Department of Health (source of the criteria and advice), the Thai Meteorological Department (weather data, #65) and the Royal Thai Survey Department through OCHA (province boundaries) supply criteria or data. They do not use the system. Their conditions are in S10.
+The Department of Health (source of the criteria and advice), the Thai Meteorological Department (weather data, #65), WeatherAPI.com (weather data of the day after tomorrow, #87) and the Royal Thai Survey Department through OCHA (province boundaries) supply criteria or data. They do not use the system. Their conditions are in S10.
 
 System-level detail for each group (authentication, count, frequency, what each sees) is in SRS §2.3.
 
@@ -94,11 +94,11 @@ Priority: no source states a MoSCoW priority for any story. Every Priority cell 
 | S3 | **All 77 Provinces, measured at 77 Points, one each:** the town of 76 Provinces and the centre of Phra Nakhon khet for Bangkok (#62). The Point file is on `main` (`data/thai_mueang_and_bkk_khet_coordinates.csv`, #16). | `GLOSSARY.md` (Point, Province, Province Heat Index); #1; #16; #62 (replaces #10) |
 | S4 | **Risk Level by the Department of Health criteria:** เฝ้าระวัง, เตือนภัย, อันตราย and อันตรายมาก. A value below 27.0 °C has no Risk Level and is shown in grey as "ปกติ". The criteria and the advice wording are used as the mockup shows them, without change. The wording is in `src/lib/advice.ts` (OQ-07). | `GLOSSARY.md` (Risk Level); #1; #3; #16 |
 | S5 | **Heat Index computed by the project with the NOAA/NWS method,** the same method the Thai Meteorological Department uses. No provider's heat index is used, stored or shown. | ADR 0001; #6; #60 |
-| S6 | **Forecast for the next 2 days** (tomorrow and the day after: OQ-10). The number of days is a setting, from 0 to 2 (#65). | #5, #65 |
+| S6 | **Forecast for the next 2 days** (tomorrow and the day after: OQ-10). The number of days is a setting, from 0 to 2 (#65). The day after tomorrow comes from WeatherAPI.com, because TMD's forecast for it usually ends before the afternoon (#87). | #5, #65, #87; ADR 0008 |
 | S7 | **5-day trend from history data only.** A day with no history data has no point on the trend. #20 says the past 5 days, so today is not one of them (OQ-09, awaiting the owner's close). Since #65 history is the last TMD value kept of each past hour, not an observation. | #1; #9; #20; #65 |
-| S8 | **The TMD forecast API as the only source of weather data the page shows.** | #60, #65; ADR 0006 (replaces the provider of #2 and #5) |
+| S8 | **The TMD forecast API as the source of the weather data the page shows, except for the day after tomorrow, which comes from WeatherAPI.com only.** Neither source fills in for the other. | #60, #65, #87; ADR 0006 and ADR 0008 |
 | S9 | **Layout for large screens and phones,** following prototype variant A ("Infographic grid"). Phones get a single column. | #7; #22 |
-| S10 | **Footer with the producer, the sources and the disclaimer,** in the wording decided in #12, with no links. | #12; #22; #65 (weather line); #4 (CC BY-IGO licence) |
+| S10 | **Footer with the producer, the sources and the disclaimer,** in the wording decided in #12, with no links. | #12; #22; #65 and #87 (weather line); #4 (CC BY-IGO licence) |
 | S11 | **Map interaction:** a tooltip when a reader points at or taps a Province, tap again to pin or unpin it, and tap a name in the Province list to highlight it on the map. | #7; #21 |
 | S12 | **States for missing and outdated data:** a Province with no data is shown in grey as "ไม่มีข้อมูล"; a warning bar appears when no current forecast is left. | #1; #9; #18 |
 | S13 | **Alert to the system operator** when the data is too old or too many Provinces have no data. | #9; #13; #15; #18 |
@@ -117,10 +117,10 @@ Named so nobody adds them back without reopening the decision.
 | X5 | **A day selector on the map.** The map shows today only; the forecast appears as cards. | #7 (decision, item 3) |
 | X6 | **Map zoom, pan, background map or map tiles** | #7 (decision, item 2) |
 | X7 | **Forecast of 3 days ahead** (today plus 3 days, as first planned) | The page shows at most 2 days ahead, and refuses a setting above 2. #5; #65 |
-| X8 | **Adding forecast data from another source** | The forecast comes from TMD only. #65 |
+| X8 | **A fallback source, or values merged from two sources** | Each day has one source: WeatherAPI.com for the day after tomorrow, TMD for every other day. TMD does not fill in for WeatherAPI.com, nor the other way round. #65; #87; ADR 0008 |
 | X9 | **Showing or classifying with the weather provider's own heat index** | TMD sends none, and the formula of the first provider's was undocumented. #6; #60; ADR 0001 |
 | X10 | **A section that explains the calculation, "ค่าคาดการณ์" (forecast) labels on the cards and the map, and links to outside websites** | #12 ("สิ่งที่ไม่มี") |
-| X11 | **The mockup line "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา"** | The line could suggest that the Thai Meteorological Department vouches for the Risk Levels. The footer names it as the source of the forecast instead, "ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา". #12; #65 |
+| X11 | **The mockup line "แหล่งข้อมูลอุตุนิยมวิทยา: กรมอุตุนิยมวิทยา"** | The line could suggest that the Thai Meteorological Department vouches for the Risk Levels. The footer names it as a source of the forecast instead, "ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com". #12; #65; #87 |
 | X12 | **Dark mode** | Light mode only. #11 |
 | X13 | **A 1669 button that places a call, and a 1669 button fixed on screen on phones** | 1669 is text only, with no call link. On phones it sits in the footer. #7 (decision) |
 | X14 | **Filling trend days that were never fetched** | A past day shows only the hours that were fetched for it, so the trend starts empty and gains a day a day. #1; #65 |
@@ -140,6 +140,7 @@ Named so nobody adds them back without reopening the decision.
 
 | Version | Date | Author | Change | Approver |
 |---|---|---|---|---|
+| 0.5 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI.com (#87): §2 item 3, §4, S6, S8, S10, X8 and X11 | |
 | 0.4 | 2026-12-17 | Craftman for the repository owner | TMD is the only provider (#68): §2 items 2 to 4, the non-goals, the producer in §4, US-19, S5, S8 and X9. X1 and §6.3 name the Dashboard Image that #48 added. §4, US-03, S1 and S4 give the answers of OQ-07, OQ-08 and OQ-11 | |
 | 0.3 | 2026-12-17 | Craftman for the repository owner | The page shows TMD data only (#65): S6, S8, S10, X7, X8, X11, X14 and §6.3 | |
 | 0.2 | 2026-12-14 | Document-writer (AI agent), for the same command | Folded in spec #14 and tickets #15 to #24: the problem statement (§2 item 1), public health staff as a user group (§4, US-20), the Point file (S3), the trend as the past 5 days (S7), Risk Levels on the forecast (US-04), and the text alternative (S14). Filled the "Lands in FR" column from SRS §6.2.3. Replaced the provisional OQ IDs with the final IDs of SRS §6.4. | |

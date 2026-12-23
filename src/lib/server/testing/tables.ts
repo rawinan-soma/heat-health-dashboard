@@ -1,7 +1,13 @@
 import Database from 'better-sqlite3';
 
 /** The tables the migrations leave, sorted by name. */
-export const APP_TABLES = ['hourly_fetch_run', 'point_fetch', 'point_hour'];
+export const APP_TABLES = [
+	'hourly_fetch_run',
+	'point_fetch',
+	'point_hour',
+	'weatherapi_fetch_run',
+	'weatherapi_point_day'
+];
 
 /** Every table in the SQLite file at `path` but SQLite's and drizzle's own, sorted by name. */
 export function appTablesIn(path: string): string[] {

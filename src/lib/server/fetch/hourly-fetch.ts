@@ -16,14 +16,8 @@ import {
 	type AttemptRefusal,
 	type AttemptStop
 } from './hourly-policy.ts';
-import {
-	planRequests,
-	type HoursAnswer,
-	type RangeAnswer,
-	type TmdApi,
-	type TmdHour,
-	type TmdProblem
-} from './tmd.ts';
+import type { RequestProblem } from './request.ts';
+import { planRequests, type TmdApi, type TmdHour } from './tmd.ts';
 
 export type HourlyFetchDeps = { db: Db; tmd: TmdApi; clock: Clock; slot: Date };
 
@@ -39,28 +33,38 @@ export type AttemptResult = {
 };
 
 /** A refused attempt, with the instant the slot refused it and how many attempts the slot had. */
-type Refused = AttemptRefusal & { at: Date; slotAttempts: number };
+export type Refused = (AttemptRefusal | { refused: 'no-request-left' }) & {
+	at: Date;
+	slotAttempts: number;
+};
 
 export type HourlyFetchJob = { attempts: AttemptResult[]; refused: Refused | null };
 
+export const runHourlyFetchJob = (deps: HourlyFetchDeps): Promise<HourlyFetchJob> =>
+	runSlotJob(deps, 'fetch:', () => runAttempt(deps));
+
 /**
  * The fetch job for one hourly Scheduled Slot: it makes attempts, five minutes apart, until the slot
- * has every Point, TMD refuses the token or no attempt is left. It stops, calling nothing, when the
- * slot refuses an attempt. Every rule on attempts is in hourly-policy.ts.
+ * has every Point, the provider refuses the token or no attempt is left. It stops, calling nothing,
+ * when the slot refuses an attempt. Every rule on attempts is in hourly-policy.ts. Each log line
+ * starts with `log`.
  */
-export async function runHourlyFetchJob(deps: HourlyFetchDeps): Promise<HourlyFetchJob> {
-	const { clock, slot } = deps;
+export async function runSlotJob(
+	{ clock, slot }: Pick<HourlyFetchDeps, 'clock' | 'slot'>,
+	log: string,
+	runAttempt: () => Promise<AttemptResult | Refused>
+): Promise<HourlyFetchJob> {
 	const attempts: AttemptResult[] = [];
 	for (;;) {
-		const outcome = await runAttempt(deps);
+		const outcome = await runAttempt();
 		if ('refused' in outcome) {
-			console.log(refusalLine(slot, outcome));
+			console.log(refusalLine(log, slot, outcome));
 			return { attempts, refused: outcome };
 		}
 		attempts.push(outcome);
 		const { id, attempt, status, slotPoints, fetchedPoints } = outcome;
 		console.log(
-			`fetch: run ${id} attempt ${attempt} ${status}, ${slotPoints} of ${points.length} points, ${fetchedPoints} fetched`
+			`${log} run ${id} attempt ${attempt} ${status}, ${slotPoints} of ${points.length} points, ${fetchedPoints} fetched`
 		);
 		const next = retryAt(slot, outcome);
 		if (next === null) return { attempts, refused: null };
@@ -89,8 +93,8 @@ export function jobFailed({ attempts, refused }: HourlyFetchJob): boolean {
 	return last?.status === 'failed' && (refused === null || refused.slotAttempts === last.attempt);
 }
 
-function refusalLine(slot: Date, refusal: Refused): string {
-	const line = `fetch: no attempt for the slot ${slot.toISOString()} at ${refusal.at.toISOString()}`;
+function refusalLine(log: string, slot: Date, refusal: Refused): string {
+	const line = `${log} no attempt for the slot ${slot.toISOString()} at ${refusal.at.toISOString()}`;
 	switch (refusal.refused) {
 		case 'complete':
 			return `${line}: it has every point`;
@@ -102,6 +106,8 @@ function refusalLine(slot: Date, refusal: Refused): string {
 			return `${line}: attempt ${refusal.attempt}, started at ${refusal.startedAt.toISOString()}, has not finished`;
 		case 'too-soon':
 			return `${line}: attempt ${refusal.attempt} has just finished, the next may start at ${refusal.mayStartAt.toISOString()}`;
+		case 'no-request-left':
+			return `${line}: it used its share of the monthly quota`;
 	}
 }
 
@@ -172,28 +178,28 @@ async function fetchPoints(
 	return harvest;
 }
 
-type GaveUp = { kind: 'gave-up'; message: string; stop: AttemptStop | null };
+export type GaveUp = { kind: 'gave-up'; message: string; stop: AttemptStop | null };
 
-const gaveUp = (message: string, stop: AttemptStop | null = null): GaveUp => ({
+export const gaveUp = (message: string, stop: AttemptStop | null = null): GaveUp => ({
 	kind: 'gave-up',
 	message,
 	stop
 });
 
-type Answer = RangeAnswer | HoursAnswer;
+const isProblem = (answer: object): answer is RequestProblem => 'message' in answer;
 
-const isProblem = (answer: Answer): answer is TmdProblem =>
-	answer.kind !== 'range' && answer.kind !== 'hours';
-
-/** Asks until TMD answers or the request is given up, waiting out the 429s of the whole attempt. */
-function asker(clock: Clock, deadline: Date) {
+/**
+ * Asks until the provider answers or the request is given up, waiting out the 429s of the whole
+ * attempt.
+ */
+export function asker(clock: Clock, deadline: Date) {
 	let waits = 0;
-	return async <A extends Answer>(
+	return async <A extends { kind: string }>(
 		request: () => Promise<A>
-	): Promise<Exclude<A, TmdProblem> | GaveUp> => {
+	): Promise<Exclude<A, RequestProblem> | GaveUp> => {
 		for (;;) {
 			const answer = await request();
-			if (!isProblem(answer)) return answer as Exclude<A, TmdProblem>;
+			if (!isProblem(answer)) return answer as Exclude<A, RequestProblem>;
 			const step = stepAfterProblem(answer, { waits, at: clock.now(), deadline });
 			if (step.kind === 'give-up') return gaveUp(answer.message, step.stop);
 			waits++;
@@ -298,7 +304,7 @@ const hourRow = (point: Point, { timeEpoch, tempC, humidity }: TmdHour) => ({
 });
 
 /** The attempt's last failure when it stopped early, else how many Points failed and the first. */
-function errorSummary(failures: string[], stoppedBy: AttemptStop | null): string | null {
+export function errorSummary(failures: string[], stoppedBy: AttemptStop | null): string | null {
 	if (failures.length === 0) return null;
 	if (stoppedBy !== null) return `stopped by ${stoppedBy}; ${failures.at(-1)}`;
 	return `${failures.length} failed; first: ${failures[0]}`;

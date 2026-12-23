@@ -4,6 +4,42 @@
 
 ## Unreleased
 
+### 2026-12-23 · [#88](https://github.com/rawinan-soma/heat-health-dashboard/pull/88) · ปิด / closes #87
+
+**ภาษาไทย**
+
+Changed
+
+- การ์ดคาดการณ์และจุดบนกราฟของวันมะรืนใช้ข้อมูลจาก WeatherAPI.com แทนกรมอุตุนิยมวิทยา เดิมพยากรณ์ของกรมอุตุนิยมวิทยาสำหรับวันนั้นมักหมดก่อนช่วงบ่าย ค่าที่แสดงจึงต่ำกว่าความจริง
+- วันมะรืนมีค่าเฉพาะเมื่อข้อมูลครบทุกชั่วโมง 10:00 ถึง 18:00 น. จึงไม่มีป้าย `ข้อมูลถึง HH:00 น.` อีก ถ้า WeatherAPI.com ไม่มีค่า การ์ดขึ้น "ไม่มีข้อมูล" และไม่ใช้ค่าของกรมอุตุนิยมวิทยาแทน
+- การ์ดวันมะรืนแสดง `ที่มา: WeatherAPI.com` และท้ายหน้าเขียนว่า `ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com` ภาพสำหรับบันทึก (Dashboard Image) แสดงเหมือนหน้าเว็บ
+- วันนี้ พรุ่งนี้ แผนที่ รายชื่อจังหวัดอันตราย และแนวโน้มของวันที่ผ่านมา ยังใช้ข้อมูลของกรมอุตุนิยมวิทยาเหมือนเดิม
+- หลังเที่ยงคืน วันมะรืนวันใหม่ขึ้น "ไม่มีข้อมูล" จนกว่ารอบ 00:00 น. จะดึงข้อมูลเสร็จ และค่าของวันเดิมอาจขยับเมื่อเปลี่ยนไปใช้ข้อมูลของกรมอุตุนิยมวิทยา
+
+สำหรับผู้ดูแลระบบ
+
+- เพิ่ม `WEATHERAPI_KEY` ใน `.env` ใช้เฉพาะงานดึงข้อมูล ถ้าไม่ใส่ วันมะรืนไม่มีข้อมูล ส่วนอื่นทำงานตามปกติ ตรวจ key ได้ด้วย `pnpm smoke:weatherapi`
+- WeatherAPI ล่ม key ผิด หรือโควตาหมด ไม่กระทบข้อมูลของกรมอุตุนิยมวิทยา แถบเตือน และ `/health` แต่เห็นได้ใน log ที่ขึ้นต้นด้วย `fetch: weatherapi`
+- ไฟล์สำรองรายคืนไม่มีข้อมูลของ WeatherAPI เพราะเงื่อนไขการใช้ให้เก็บค่าพยากรณ์ได้ไม่เกิน 24 ชั่วโมง ส่วน snapshot ของ vzdump ยังมีอยู่ เจ้าของต้องตัดสินใจเรื่องนี้
+- migration `weatherapi_point_day` เพิ่มสองตาราง ไม่ลบหรือแก้ข้อมูลเดิม
+
+**English**
+
+Changed
+
+- The forecast card and the chart point of the day after tomorrow now come from WeatherAPI.com instead of the Thai Meteorological Department (TMD). TMD's forecast for that day usually ended before the afternoon, so the value shown was too low.
+- The day after tomorrow has a value only with every hour from 10:00 to 18:00, so it no longer has the label `ข้อมูลถึง HH:00 น.` (data until HH:00). When WeatherAPI.com has no value, the card says "ไม่มีข้อมูล" (no data). TMD's value never takes its place.
+- That card shows `ที่มา: WeatherAPI.com` (source), and the footer reads `ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com`. The Dashboard Image shows the same as the page.
+- Today, tomorrow, the map, the dangerous-Province lists and the past days of the trend still come from TMD.
+- After midnight, the new day after tomorrow says "ไม่มีข้อมูล" until the 00:00 fetch has ended. The value of the day before it can change when that day moves to TMD's data.
+
+For the operator
+
+- Add `WEATHERAPI_KEY` to `.env`. Only the fetch job uses it. Without it the day after tomorrow has no data, and the rest works as before. `pnpm smoke:weatherapi` checks the key.
+- A WeatherAPI outage, a wrong key or a used-up quota does not touch TMD's data, the banner or `/health`. It shows in the log lines that start with `fetch: weatherapi`.
+- The nightly backup holds no WeatherAPI data, because the terms allow a forecast to be kept for at most 24 hours. The vzdump snapshots still hold it, and the owner must decide on that.
+- The migration `weatherapi_point_day` adds two tables. It deletes and changes no existing data.
+
 ### 2026-12-21 · [#84](https://github.com/rawinan-soma/heat-health-dashboard/pull/84) · ปิด / closes #82
 
 **ภาษาไทย**

@@ -1,8 +1,8 @@
 import type { FetchRunStatus } from '../db/schema.ts';
-import type { TmdProblem } from './tmd.ts';
+import type { RequestProblem } from './request.ts';
 
 /**
- * The hourly fetch job's decisions, as pure functions: what follows a request TMD did not answer,
+ * The hourly fetch job's decisions, as pure functions: what follows a request with no answer,
  * whether a Scheduled Slot lets an attempt start, in which order it asks for the Points, and when
  * the next one comes. hourly-fetch.ts does the I/O around them.
  *
@@ -57,7 +57,7 @@ export type ProblemStep =
 
 /** The step after a problem at `at`, in an attempt that has waited `waits` times on 429. */
 export function stepAfterProblem(
-	problem: TmdProblem,
+	problem: RequestProblem,
 	{ waits, at, deadline }: { waits: number; at: Date; deadline: Date }
 ): ProblemStep {
 	switch (problem.kind) {

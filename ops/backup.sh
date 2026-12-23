@@ -7,6 +7,8 @@
 # .partial name, checked with `PRAGMA integrity_check`, and renamed only then, so a file ending in
 # .db is always a whole, sound copy. Only the newest BACKUP_KEEP copies (default 7) stay in the
 # volume; the snapshots keep older nights.
+# WeatherAPI's terms allow its forecast to be kept for 24 hours, so the copy holds none of it: its two
+# tables are emptied in the .partial file. The live database keeps them.
 # It also copies a database from before the switch to TMD, which has no hourly_fetch_run table.
 # On success the last line is `backup: <file name>`.
 # Run it from anywhere: it uses the Compose project in the folder above this script.
@@ -20,11 +22,19 @@ echo "$(date -Is) backup $name: start"
 # terminal.
 docker compose run --rm --no-deps -T backup sh -eu -c '
 	file=/backups/$1 keep=$2
-	trap "rm -f \"$file.partial\"" EXIT
+	trap "rm -f \"$file.partial\" \"$file.partial-journal\"" EXIT
 	[ -f "$DATABASE_PATH" ] || { echo "no database at $DATABASE_PATH" >&2; exit 1; }
 	sqlite3 "$DATABASE_PATH" ".timeout 30000" ".backup '\''$file.partial'\''"
 	# One self-contained file: a copy in WAL mode would leave -wal and -shm files beside it.
 	sqlite3 "$file.partial" "PRAGMA journal_mode = DELETE" >/dev/null
+	# The Fetch Runs go with the values, or a restored database would take their slot as fetched.
+	for table in weatherapi_point_day weatherapi_fetch_run; do
+		if [ "$(sqlite3 -readonly "$file.partial" "SELECT count(*) FROM sqlite_master WHERE name = '\''$table'\''")" = 1 ]; then
+			sqlite3 "$file.partial" "DELETE FROM $table"
+		fi
+	done
+	# .backup copies free pages too, and DELETE leaves its rows in them. VACUUM drops those pages.
+	sqlite3 "$file.partial" "VACUUM"
 	check=$(sqlite3 -readonly "$file.partial" "PRAGMA integrity_check")
 	[ "$check" = ok ] || { echo "integrity_check of the copy: $check" >&2; exit 1; }
 	if [ "$(sqlite3 -readonly "$file.partial" "SELECT count(*) FROM sqlite_master WHERE name = '\''hourly_fetch_run'\''")" = 0 ]; then

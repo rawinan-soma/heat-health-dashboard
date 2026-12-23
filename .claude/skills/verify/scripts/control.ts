@@ -17,6 +17,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { mapLevels, mapLevelStyle, type MapLevel } from '../../../../src/lib/map-level.ts';
 import { provinces } from '../../../../src/lib/reference/index.ts';
+import { regionOf, regions, type Region } from '../../../../src/lib/reference/regions.ts';
 import { dateBkk, hourlySlotAt } from '../../../../src/lib/server/bangkok-time.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
@@ -50,7 +51,10 @@ import {
 	mapCanvas,
 	pageSections,
 	PHONE_MAX_WIDTH,
-	textOutsideItsColumn
+	regionSelect,
+	textOutsideItsColumn,
+	tooltipProblems,
+	zoomProblems
 } from '../../../../tests/e2e/page-layout.ts';
 import { tabToProvince } from '../../../../tests/e2e/keyboard.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
@@ -97,7 +101,7 @@ const usage =
   image   --run <id> [--url <url>]   (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run; --url is for a node run)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
-  drive   <page|layout|map|tooltip|provinces|dialog|cards|trend|charts|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|layout|map|tooltip|zoom|provinces|dialog|cards|trend|charts|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -1109,6 +1113,69 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			tooltips.push({ code, text, expected, ok: expected === undefined || text === expected });
 		}
 		return { ok: tooltips.every((t) => t.ok), tooltips };
+	},
+
+	async zoom({ page, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const mismatches: string[] = [];
+		const select = regionSelect(page);
+		const card = pageSections(page).map;
+		const size = async () => {
+			const { left, top, right, bottom } = (await boxOf(mapCanvas(page)))!;
+			return `${Math.round(right - left)}x${Math.round(bottom - top)}`;
+		};
+		const mapSize = await size();
+		const check = async (region: Region | null) => {
+			for (const problem of await zoomProblems(page, region))
+				mismatches.push(`${region ?? 'whole country'}: ${problem}`);
+			if ((await size()) !== mapSize) mismatches.push(`${region}: the map is ${await size()}`);
+		};
+		const pins = () =>
+			page
+				.locator('svg path[data-highlighted]')
+				.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-prov-code')).join());
+
+		await check(null);
+		await card.screenshot({ path: join(out, 'zoom-whole-country.png') });
+		for (const { region, name, provCodes } of regions) {
+			await page.mouse.move(1, 1);
+			await select.selectOption({ label: name });
+			await check(region);
+			await card.screenshot({ path: join(out, `zoom-${region}.png`) });
+			for (const code of provCodes) {
+				const point = await pointInsideProvince(page, code);
+				if (!point) {
+					mismatches.push(`${region}: no clickable point inside ${code}`);
+					continue;
+				}
+				await page.mouse.click(point.x, point.y);
+				await page.getByRole('tooltip').waitFor();
+				for (const problem of await tooltipProblems(page, point))
+					mismatches.push(`${region}: ${code}: ${problem}`);
+				if (code === provCodes[0])
+					await card.screenshot({ path: join(out, `zoom-${region}-pinned.png`) });
+				await page.keyboard.press('Escape');
+			}
+		}
+
+		const ranked = pageSections(page).ranking.locator('button[data-prov-code]').first();
+		const code = (await ranked.count()) ? await ranked.getAttribute('data-prov-code') : null;
+		if (code) {
+			const own = regionOf.get(code)!;
+			const other = regions.find(({ region }) => region !== own)!;
+			await select.selectOption({ label: regions.find(({ region }) => region === own)!.name });
+			await ranked.click();
+			await check(own);
+			if ((await pins()) !== code) mismatches.push(`${code} is not pinned in its own Region`);
+			await select.selectOption({ label: other.name });
+			await check(other.region);
+			if (await pins()) mismatches.push(`${code} stays pinned outside ${other.region}`);
+			await ranked.click();
+			await check(null);
+			if ((await pins()) !== code) mismatches.push(`${code} is not pinned over the whole country`);
+			await card.screenshot({ path: join(out, 'zoom-back.png') });
+		}
+		return { ok: mismatches.length === 0, mapSize, rankedProvince: code, mismatches };
 	},
 
 	async provinces({ page, run, out }) {

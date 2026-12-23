@@ -123,4 +123,10 @@
 			display: none;
 		}
 	}
+	/* At 320 px, which is also 400 % zoom on a 1280 px screen, the longest names break. */
+	@container (max-width: 18rem) {
+		button span {
+			overflow-wrap: anywhere;
+		}
+	}
 </style>

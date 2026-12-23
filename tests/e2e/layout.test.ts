@@ -46,7 +46,7 @@ test('puts the cards on top, the map beside the ranking and the forecast beside 
 	expect(layoutProblems(await layoutBoxes(page), TABLET.width)).toEqual([]);
 });
 
-for (const width of [360, 761, 768, 1024, 1280]) {
+for (const width of [320, 360, 761, 768, 1024, 1280]) {
 	test(`keeps the ranking table inside its card, at ${width} px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/');

@@ -15,7 +15,7 @@ import {
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { mapLevels } from '../../../../src/lib/map-level.ts';
+import { mapLevels, mapLevelStyle, type MapLevel } from '../../../../src/lib/map-level.ts';
 import { provinces } from '../../../../src/lib/reference/index.ts';
 import { dateBkk, hourlySlotAt } from '../../../../src/lib/server/bangkok-time.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
@@ -37,6 +37,7 @@ import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts'
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
 	adviceCardText,
+	barsOf,
 	boxOf,
 	EDGE_PROVINCES,
 	everyProvinceButton,
@@ -48,7 +49,8 @@ import {
 	layoutProblems,
 	mapCanvas,
 	pageSections,
-	PHONE_MAX_WIDTH
+	PHONE_MAX_WIDTH,
+	textOutsideItsColumn
 } from '../../../../tests/e2e/page-layout.ts';
 import { tabToProvince } from '../../../../tests/e2e/keyboard.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
@@ -63,20 +65,25 @@ import {
 	expectedNational,
 	expectedProvinces,
 	expectedRanking,
+	expectedRegions,
+	expectedRegionsApart,
 	expectedShortDays,
 	expectedTodayCards,
 	expectedTooltip,
 	expectedTrend,
 	legendColour,
+	MISSING_WEST_PROVINCES,
 	NO_DATA_TODAY_CARDS,
 	PARTIAL_TREND_DAY,
 	provinceAt,
+	regionsRespond,
 	respond as e2eRespond,
 	SERVER_ERROR,
 	shortDaysRespond,
 	todayCards,
 	trendRespond,
 	WEATHERAPI_SOURCE,
+	type RegionBar,
 	type TodayCards
 } from '../../../../tests/e2e/scenario.ts';
 
@@ -88,7 +95,7 @@ const usage =
   image   --run <id> [--url <url>]   (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run; --url is for a node run)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
-  drive   <page|layout|map|tooltip|provinces|dialog|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|layout|map|tooltip|provinces|dialog|cards|trend|charts|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -123,6 +130,8 @@ type Scenario = {
 		trend?: string[];
 		/** The Province Ranking's rows, or its one no-data line. */
 		ranking?: string[];
+		/** What the chart of the Regions shows, in its order. */
+		regions?: RegionBar[];
 	};
 };
 
@@ -188,8 +197,15 @@ const scenarios: Record<string, Scenario> = {
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedForecastCards(shown)
 			}),
-			ranking: expectedRanking
+			ranking: expectedRanking,
+			regions: expectedRegions
 		}
+	},
+	regions: {
+		description:
+			'each Region at a level of its own, and three of the five Provinces of ตะวันตก answer HTTP 500, so that Region has no value (tests/e2e/scenario.ts)',
+		fetch: () => regionsRespond,
+		pinned: { ...pinnedNoData(MISSING_WEST_PROVINCES), regions: expectedRegionsApart }
 	},
 	'weatherapi-fails': {
 		description:
@@ -1362,6 +1378,39 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			table,
 			mismatches
 		};
+	},
+
+	async charts({ page, run, out }) {
+		await page.goto('/');
+		await page.evaluate(() => document.fonts.ready);
+		const { regions: section } = pageSections(page);
+		const bars = await barsOf(section);
+		const rows = await section
+			.locator('tbody tr')
+			.evaluateAll((nodes) =>
+				nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+			);
+		const mismatches = (await textOutsideItsColumn(section)).map(
+			(text) => `${text} is wider than its column`
+		);
+		const drawn = bars.map(({ label, text, level }) =>
+			level ? `${label} ${text} °C ${mapLevelStyle[level as MapLevel].label}` : `${label} — ไม่มีข้อมูล`
+		);
+		if (JSON.stringify(rows) !== JSON.stringify(drawn))
+			mismatches.push(`the table reads ${JSON.stringify(rows)}, the bars ${JSON.stringify(drawn)}`);
+		for (const { label, level, colour } of bars) {
+			if (level && colour !== (await legendColour(page, level)))
+				mismatches.push(`the bar of ${label} is not in the colour of ${level}`);
+		}
+		const pinned = scenarios[run.scenario].pinned?.regions;
+		const expected = pinned?.map(({ name, value, level }) =>
+			[name, value ? `${value} °C` : '—', mapLevelStyle[level].label].join(' ')
+		);
+		if (expected && JSON.stringify(rows) !== JSON.stringify(expected))
+			mismatches.push(`regions ${JSON.stringify(rows)}, expected ${JSON.stringify(expected)}`);
+		await section.screenshot({ path: join(out, 'regions.png') });
+		writeFileSync(join(out, 'charts.aria.yml'), await section.ariaSnapshot());
+		return { ok: mismatches.length === 0, pinned: Boolean(expected), regions: rows, mismatches };
 	},
 
 	async health({ page }) {

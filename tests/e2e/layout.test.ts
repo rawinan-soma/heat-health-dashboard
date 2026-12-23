@@ -5,6 +5,7 @@ import {
 	ADVICE_PUBLIC,
 	adviceCardText,
 	boxOf,
+	everyProvinceButton,
 	EDGE_PROVINCES,
 	expectedAdvice,
 	expectedFooterLines,
@@ -47,13 +48,15 @@ test('puts the cards on top, the map beside the ranking and the forecast beside 
 });
 
 for (const width of [320, 360, 761, 768, 1024, 1280]) {
-	test(`keeps the ranking table inside its card, at ${width} px`, async ({ page }) => {
+	test(`keeps the ranking table and its button inside their card, at ${width} px`, async ({
+		page
+	}) => {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/');
 		await page.evaluate(() => document.fonts.ready);
 		const { ranking } = pageSections(page);
-		const table = (await boxOf(ranking.getByRole('table')))!;
-		expect(inside(table, (await boxOf(ranking))!)).toBe(true);
+		for (const part of [ranking.getByRole('table'), everyProvinceButton(page)])
+			expect(inside((await boxOf(part))!, (await boxOf(ranking))!)).toBe(true);
 	});
 }
 
@@ -98,7 +101,7 @@ test.describe('on a 360 px phone', () => {
 test.describe('on a wide screen', () => {
 	test.use({ viewport: DESKTOP });
 
-	test('puts the map on the left, the cards over the forecast and the trend, and the Regions and the ranking under them', async ({
+	test('puts the map on the left, the cards over the forecast and the trend, and the Regions, the counts and the ranking under them', async ({
 		page
 	}) => {
 		await page.goto('/');

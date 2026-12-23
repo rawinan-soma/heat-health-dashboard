@@ -30,10 +30,13 @@ export async function expectNoForecastPage(page: Page, stamp: string | null) {
 	expect(await todayCards(page)).toEqual(NO_DATA_TODAY_CARDS);
 	await expect(page.locator('.forecast li .value')).toHaveText(['—', '—']);
 	await expect(page.locator('.forecast li').last()).toContainText(WEATHERAPI_SOURCE);
-	const { ranking, regions } = pageSections(page);
+	const { ranking, regions, counts } = pageSections(page);
 	await expect(ranking.getByText('ไม่มีข้อมูล', { exact: true })).toBeVisible();
 	await expect(ranking.getByRole('table')).toHaveCount(0);
 	await expect(ranking.getByRole('button')).toHaveCount(0);
 	const bars = await barsOf(regions);
 	expect(bars.map(({ text, level }) => [text, level])).toEqual(Array(6).fill(['ไม่มีข้อมูล', null]));
+	await expect(counts.getByRole('paragraph')).toHaveText(['ไม่มีข้อมูล']);
+	await expect(counts.locator('.chart')).toHaveCount(0);
+	await expect(counts.getByRole('table')).toHaveCount(0);
 }

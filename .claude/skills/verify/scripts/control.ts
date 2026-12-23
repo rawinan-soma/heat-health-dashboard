@@ -251,6 +251,16 @@ const scenarios: Record<string, Scenario> = {
 			tooltip: recordedTooltip
 		}
 	},
+	'absurd-hour': {
+		description:
+			'Narathiwat answers 500 °C at 13:00 on 12-13 and the recorded hours otherwise (#89), so the run is ok with 77 Points and only that Province has no data',
+		fetch: () =>
+			provincesAnswer(['96'], {
+				kind: 'sample',
+				data: (time) => (time === '2026-12-13T13:00:00+07:00' ? { tc: 500 } : undefined)
+			}),
+		pinned: pinnedNoData(['96'])
+	},
 	malformed: {
 		description:
 			'Yala and Narathiwat answer without a list of hours on every attempt, so three partial attempts and two Provinces with no data',

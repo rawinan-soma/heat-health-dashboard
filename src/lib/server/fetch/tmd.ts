@@ -11,7 +11,9 @@ import { createRateLimiter, type RateLimit } from './rate-limit.ts';
 import {
 	field,
 	getJson,
+	isHumidity,
 	isNumber,
+	isTempC,
 	malformed,
 	NOT_SENT,
 	retryAfterMs,
@@ -28,7 +30,10 @@ export type AvailableRange = { first: Date; last: Date };
 
 export type RangeAnswer = { kind: 'range'; range: AvailableRange } | RequestProblem;
 
-/** `hours` holds the requested hours TMD has, which may be none. */
+/**
+ * `hours` holds the requested hours TMD has, which may be none. An hour whose temperature or humidity
+ * is none that weather has is left out, as an hour TMD does not have.
+ */
 export type HoursAnswer = { kind: 'hours'; hours: TmdHour[] } | RequestProblem;
 
 /** One or two whole Asia/Bangkok days from 00:00 of `date` (YYYY-MM-DD): TMD allows 48 hours. */
@@ -133,7 +138,11 @@ export function createTmdApi(options: {
 			if (!hours.every((hour) => asked.includes(dateBkk(new Date(hour.timeEpoch * 1000))))) {
 				return malformed('an hour outside the requested days');
 			}
-			return { kind: 'hours', hours };
+			// Only now, so that an hour outside the requested days fails the answer whatever its values.
+			return {
+				kind: 'hours',
+				hours: hours.filter((hour) => isTempC(hour.tempC) && isHumidity(hour.humidity))
+			};
 		}
 	};
 }

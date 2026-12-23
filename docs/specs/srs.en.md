@@ -329,7 +329,8 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 - **HTTP 401: TMD refuses the token** → the attempt and the job stop at once, with no retry and a non-zero exit code (C6).
 - **An answer does not have the expected shape, has an hour without a valid time, or has an hour outside the requested days** → the whole answer is refused and that Point counts as failed (#61).
 - **An hour of an answer has no temperature or humidity that is a number, such as the `"data":[]` TMD sends for the last hours of its range** → that hour is left out, as an hour TMD does not have, and the other hours are kept (#81).
-- **TMD has no hour at all for a Point** → that Point counts as failed (#64).
+- **An hour of an answer has a temperature outside −50 to 60 °C or a humidity outside 0 to 100 %** → that hour is left out in the same way, because no weather has such a value (#89). The limits themselves are allowed. The Point still counts as fetched, and no retry asks for the hour. It keeps the value it had for that hour, if any. With none, a missing hour from 10:00 to 18:00 leaves its Province without a value today (FR-08).
+- **TMD has no hour at all for a Point, or every hour is left out** → that Point counts as failed (#64, #89).
 
 **The day after tomorrow, from WeatherAPI (#87; ADR 0008):**
 
@@ -538,7 +539,7 @@ Each requirement below carries **Actor · Purpose · Pre-conditions · Post-cond
 
 **Exception conditions:**
 
-- **`temp_c` or `humidity` is missing for an hour** → The Point has no value for that hour. A TMD hour with a value that is not a number is left out, so the Point keeps the value it had for that hour, if any (FR-01, FR-05, #81). FR-08 says what a missing hour does to the day (OQ-26).
+- **`temp_c` or `humidity` is missing for an hour** → The Point has no value for that hour. A TMD hour with a value that is not a number, or that no weather has, is left out, so the Point keeps the value it had for that hour, if any (FR-01, FR-05, #81, #89). FR-08 says what a missing hour does to the day (OQ-26).
 
 **Alternate conditions:**
 

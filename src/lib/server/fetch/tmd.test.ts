@@ -197,6 +197,36 @@ describe('hourly', () => {
 	});
 
 	it.each([
+		['tc', '60.1'],
+		['tc', '-50.1'],
+		['tc', '1e200'],
+		['tc', '1e999'],
+		['rh', '100.1'],
+		['rh', '-0.1']
+	])('leaves out an hour whose %s is %s, which no weather has', async (name, value) => {
+		const hour12 = { time: '2026-12-17T12:00:00+07:00', data: { ...hour13.data, [name]: 'X' } };
+		const body = JSON.stringify(forecasts(hour12, hour13)).replace('"X"', value);
+		const { api } = await tmd({ answer: { kind: 'body', body } });
+		expect(await api.hourly(at, { date: '2026-12-17', days: 1 })).toEqual({
+			kind: 'hours',
+			hours: [{ timeEpoch: Date.parse(hour13.time) / 1000, tempC: 33.1, humidity: 47 }]
+		});
+	});
+
+	it.each([
+		{ tc: -50, rh: 47 },
+		{ tc: 60, rh: 47 },
+		{ tc: 33.1, rh: 0 },
+		{ tc: 33.1, rh: 100 }
+	])('keeps an hour at the limit: %o', async (data) => {
+		const { api } = await tmd({ answer: { kind: 'body', body: forecasts({ ...hour13, data }) } });
+		expect(await api.hourly(at, { date: '2026-12-17', days: 1 })).toEqual({
+			kind: 'hours',
+			hours: [{ timeEpoch: Date.parse(hour13.time) / 1000, tempC: data.tc, humidity: data.rh }]
+		});
+	});
+
+	it.each([
 		['before the first day', { date: '2026-12-15', days: 1 }, at],
 		['after the last day', { date: '2026-12-20', days: 1 }, at],
 		['outside the area', { date: '2026-12-16', days: 1 }, { lat: 51.5, lon: -0.1 }]
@@ -219,6 +249,13 @@ describe('hourly', () => {
 		[
 			'an empty hour without a time',
 			{ kind: 'body', body: forecasts({ time: '', data: [] }, hour13) }
+		],
+		[
+			'an absurd hour of a day after the requested one',
+			{
+				kind: 'body',
+				body: forecasts({ time: '2026-12-18T00:00:00+07:00', data: { tc: 500, rh: 47 } }, hour13)
+			}
 		],
 		[
 			'an hour whose time does not name its offset',

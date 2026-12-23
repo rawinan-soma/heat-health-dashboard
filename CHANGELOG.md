@@ -4,6 +4,32 @@
 
 ## Unreleased
 
+### 2026-12-24 · #PR · ปิด / closes #96
+
+**ภาษาไทย**
+
+Added
+
+- กราฟแท่ง "จำนวนจังหวัดจำแนกตามระดับความเสี่ยง" บอกว่าวันนี้แต่ละระดับมีกี่จังหวัด ตั้งแต่ปกติถึงอันตรายมาก ด้วยสีเดียวกับแผนที่ และโปรแกรมอ่านหน้าจออ่านจำนวนของทุกระดับได้
+- ถ้ามีจังหวัดที่ไม่มีข้อมูล บรรทัดใต้กราฟจะบอกจำนวน เช่น "ไม่มีข้อมูล 3 จังหวัด"
+- ภาพสำหรับบันทึก (Dashboard Image) มีกราฟนี้ด้วย
+
+Changed
+
+- บนจอใหญ่ กราฟรายภาค กราฟจำนวนจังหวัด และตารางอันดับจังหวัดอยู่แถวเดียวกันและกว้างเท่ากัน บนแท็บเล็ต กราฟทั้งสองอยู่ข้างกัน
+
+**English**
+
+Added
+
+- The bar chart "จำนวนจังหวัดจำแนกตามระดับความเสี่ยง" (number of Provinces at each risk level) shows how many Provinces are at each level today, from normal to extreme danger, in the colours of the map. A screen reader can read each level's number.
+- When Provinces have no data, a line under the chart says how many, for example "ไม่มีข้อมูล 3 จังหวัด" (3 Provinces without data).
+- The Dashboard Image has the chart too.
+
+Changed
+
+- On a wide screen the chart of the Regions, the chart of the Provinces and the ranking share one row, equally wide. On a tablet the two charts are side by side.
+
 ### 2026-12-24 · #PR · ปิด / closes #95
 
 **ภาษาไทย**

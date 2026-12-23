@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { steppedClock } from '../clock.ts';
 import { createRateLimiter } from './rate-limit.ts';
+import { TMD_RATE_LIMIT } from './tmd.ts';
 
 const start = new Date('2026-12-16T05:00:00Z');
 
@@ -14,7 +15,7 @@ function busiestMinute(arrivals: number[]): number {
 /** Sends requests whose arrival at TMD and answer each take as long as `travel` says. */
 function sender(travel: (nth: number) => { toArrive: number; toAnswer: number }) {
 	const clock = steppedClock(start);
-	const limited = createRateLimiter(clock);
+	const limited = createRateLimiter(clock, TMD_RATE_LIMIT);
 	const arrivals: number[] = [];
 	const send = () =>
 		limited(async () => {
@@ -74,7 +75,7 @@ describe('createRateLimiter', () => {
 
 	it('holds for requests started at once and for requests that fail', async () => {
 		const clock = steppedClock(start);
-		const limited = createRateLimiter(clock);
+		const limited = createRateLimiter(clock, TMD_RATE_LIMIT);
 		const arrivals: number[] = [];
 		const results = await Promise.allSettled(
 			Array.from({ length: 130 }, (_, n) =>
@@ -93,7 +94,7 @@ describe('createRateLimiter', () => {
 
 	it('sends nothing that could not start before its deadline, and does not wait for it', async () => {
 		const clock = steppedClock(start);
-		const limited = createRateLimiter(clock);
+		const limited = createRateLimiter(clock, TMD_RATE_LIMIT);
 		const at = (ms: number) => new Date(start.getTime() + ms);
 		const send = (deadline?: Date) => limited(async () => clock.now(), deadline);
 		expect(await send(at(0))).toBe(null);
@@ -106,10 +107,10 @@ describe('createRateLimiter', () => {
 
 	it('sends nothing when its own wait ends late, past the deadline', async () => {
 		const clock = steppedClock(start);
-		const limited = createRateLimiter({
-			now: clock.now,
-			sleep: (ms) => clock.sleep(ms + 5)
-		});
+		const limited = createRateLimiter(
+			{ now: clock.now, sleep: (ms) => clock.sleep(ms + 5) },
+			TMD_RATE_LIMIT
+		);
 		for (let i = 0; i < 60; i++) await limited(async () => {});
 		const send = (ms: number) => limited(async () => 'sent', new Date(start.getTime() + ms));
 		expect(await send(61_005)).toBe(null);

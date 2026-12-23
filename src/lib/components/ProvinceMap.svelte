@@ -87,7 +87,7 @@
 						/>
 					{/each}
 					{#if focusedShape}
-						<path class="outline" class:pinned={focus?.pinned} d={focusedShape.d} />
+						<path class="focus-line" class:pinned={focus?.pinned} d={focusedShape.d} />
 					{/if}
 				</svg>
 				{#if focus && focused}
@@ -209,13 +209,13 @@
 		stroke: #fff;
 		stroke-width: 0.5;
 	}
-	path.outline {
+	path.focus-line {
 		fill: none;
 		stroke: var(--color-primary);
 		stroke-width: 1.5;
 		pointer-events: none;
 	}
-	path.outline.pinned {
+	path.focus-line.pinned {
 		stroke-width: 2.5;
 	}
 	.tooltip {

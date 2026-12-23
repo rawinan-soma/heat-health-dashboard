@@ -1,9 +1,4 @@
-import {
-	heatIndexC,
-	type DangerousRiskLevel,
-	type RiskLevel,
-	type RoundedHeatIndex
-} from '../../../heat-index.ts';
+import { heatIndexC, type RiskLevel, type RoundedHeatIndex } from '../../../heat-index.ts';
 import { points, provinces } from '../../../reference/index.ts';
 import type { Dashboard } from '../../dashboard.ts';
 import Database from 'better-sqlite3';
@@ -15,8 +10,8 @@ import { DAY, HOUR } from './units.ts';
 import type { Health } from '../../health.ts';
 
 /**
- * The rules of #19, #20, #21, #48, #60, #62, #63, #65, #66, #82 and #87 for what the page and /health
- * show, written from the tickets and not from dashboard.ts: they read the rows straight from SQLite
+ * The rules of #19, #20, #48, #60, #62, #63, #65, #66, #82, #87 and #93 for what the page and
+ * /health show, written from the tickets and not from dashboard.ts: they read the rows straight from SQLite
  * and share no code with the read model except the Heat Index formula, the reference data and the
  * types. The rounding and the Risk Level bands are written again here from GLOSSARY.md.
  */
@@ -136,11 +131,13 @@ export function expectedDashboard(db: Db, now: number): Dashboard {
 		...fetchRuns(db),
 		firstExpiry: expiriesShown.length ? new Date(Math.min(...expiriesShown)) : null,
 		provinces: provincesToday,
-		// #21: the Provinces at each of the two highest levels, the highest Province Heat Index
-		// first and, at the same value, the lower province code first.
-		dangerousProvinces: {
-			'extreme-danger': listed(provincesToday, 'extreme-danger'),
-			danger: listed(provincesToday, 'danger')
+		ranking: ranked(provincesToday),
+		levelCounts: {
+			'extreme-danger': countAt(provincesToday, 'extreme-danger'),
+			danger: countAt(provincesToday, 'danger'),
+			warning: countAt(provincesToday, 'warning'),
+			watch: countAt(provincesToday, 'watch'),
+			normal: countAt(provincesToday, null)
 		},
 		national: { date: today, reading: national(todayPerProvince) },
 		forecast: [
@@ -183,18 +180,23 @@ function fetchRuns(db: Db): Pick<Dashboard, 'dataTime' | 'latestRun'> {
 	};
 }
 
-function listed(today: Dashboard['provinces'], at: DangerousRiskLevel) {
+/**
+ * #93: the Provinces with a reading, the highest Province Heat Index first and, at the same rounded
+ * value, the lower province code first.
+ */
+function ranked(today: Dashboard['provinces']): Dashboard['ranking'] {
 	return today
-		.filter((p) => p.reading?.riskLevel === at)
-		.map((p) => ({
-			provCode: p.provCode,
-			name: p.name,
-			provinceHeatIndex: p.reading!.provinceHeatIndex
-		}))
+		.flatMap(({ reading, ...province }) => (reading ? [{ ...province, reading }] : []))
 		.sort(
-			(a, b) => b.provinceHeatIndex - a.provinceHeatIndex || (a.provCode < b.provCode ? -1 : 1)
+			(a, b) =>
+				b.reading.provinceHeatIndex - a.reading.provinceHeatIndex ||
+				(a.provCode < b.provCode ? -1 : 1)
 		);
 }
+
+/** How many Provinces with a reading are at a Risk Level, or normal for null. */
+const countAt = (today: Dashboard['provinces'], at: RiskLevel | null) =>
+	today.filter((p) => p.reading && p.reading.riskLevel === at).length;
 
 /** The Asia/Bangkok midnight that starts `date`, in epoch ms. */
 const midnightOf = (date: string) => Date.parse(`${date}T00:00:00+07:00`);

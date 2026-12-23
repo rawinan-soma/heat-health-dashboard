@@ -18,7 +18,8 @@ const labels: Record<MapLevel, string> = {
 /**
  * Each level's colours, which mark levels only and are used for nothing else: `color` fills the map,
  * the legend swatch and the badge, `ink` is the badge's text on `color`, and `tint` is the
- * background of the level's row in the advice table and of its dangerous-Province list. DESIGN.md lists the same values.
+ * background of the level's row in the advice table and of its count card. DESIGN.md lists the same
+ * values.
  */
 const palette: Record<MapLevel, { color: string; ink: string; tint: string }> = {
 	'extreme-danger': { color: '#d32f2f', ink: '#ffffff', tint: '#fde4e2' },

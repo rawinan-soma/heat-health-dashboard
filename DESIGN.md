@@ -7,28 +7,28 @@ The page is light only: there is no dark mode.
 ## Type
 
 - **Font**: Kanit on the whole page, self-hosted from `@fontsource/kanit`, Thai and Latin subsets only, weights 400 (text) and 600 (headings, values, level names). There is no request to a font service. The font's licence (SIL OFL 1.1) is served with it at `/licenses/kanit-OFL.txt`.
-- **Numbers**: tabular figures everywhere (`font-variant-numeric: tabular-nums` on `html`), so values line up in cards, lists and the trend.
+- **Numbers**: tabular figures everywhere (`font-variant-numeric: tabular-nums` on `html`), so values line up in cards, the ranking and the trend.
 - Body text is 1rem. Section titles are 1rem at weight 600. Values on the cards are 1.375–1.875rem at weight 600.
 
 ## Colours
 
 The theme is the daisyUI 5 theme `heat` in `src/app.css`, on Tailwind v4. daisyUI's classes carry the prefix `d-`, so they never clash with the page's own class names.
 
-| Token                     | Value     | Use                                                                                                          |
-| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
-| `--color-primary`         | `#1e3f73` | น้ำเงินกรมท่า: section title bands, the table header, the page title, focus rings, the pinned Province          |
-| `--color-primary-content` | `#ffffff` | Text on the primary colour (10.43:1)                                                                         |
-| `--color-secondary`       | `#e8edf5` | The data-time pill, a pinned name in the list and the trend chart's today column, with primary text (8.87:1) |
-| `--color-base-100`        | `#ffffff` | Cards                                                                                                        |
-| `--color-base-200`        | `#f2f4f7` | Page background                                                                                              |
-| `--color-base-300`        | `#dde1e6` | Borders of buttons and the tooltip                                                                           |
-| `--color-line`            | `#dde1e6` | Card borders and chart grid lines                                                                            |
-| `--color-banner-line`     | `#f2d27a` | The line under the fetch-failed bar                                                                          |
-| `--color-base-content`    | `#1a1d21` | Text                                                                                                         |
-| `--color-muted`           | `#555d66` | Secondary text: 6.68:1 on white, 6.06:1 on the page background, at least 5.53:1 on every level tint          |
-| `--color-warning`         | `#fff4d6` | Background of the fetch-failed bar, with text `#1a1d21` (15.43:1)                                            |
-| `--color-error`           | `#b3261e` | The emergency line "กรณีฉุกเฉิน โทร 1669" on the page background (5.93:1). A red no Risk Level uses             |
-| `--color-success`         | `#2e7d32` | Not used on the page. Kept apart from the เฝ้าระวัง green so a daisyUI success class cannot show a level       |
+| Token                     | Value     | Use                                                                                                                                                     |
+| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--color-primary`         | `#1e3f73` | น้ำเงินกรมท่า: section title bands, the table header, the page title, focus rings, the pinned Province                                                     |
+| `--color-primary-content` | `#ffffff` | Text on the primary colour (10.43:1)                                                                                                                    |
+| `--color-secondary`       | `#e8edf5` | The data-time pill, the two average cards, the row of a pinned Province in the ranking and the trend chart's today column. Primary text on it is 8.87:1 |
+| `--color-base-100`        | `#ffffff` | Cards                                                                                                                                                   |
+| `--color-base-200`        | `#f2f4f7` | Page background                                                                                                                                         |
+| `--color-base-300`        | `#dde1e6` | Borders of buttons and the tooltip                                                                                                                      |
+| `--color-line`            | `#dde1e6` | Card borders and chart grid lines                                                                                                                       |
+| `--color-banner-line`     | `#f2d27a` | The line under the fetch-failed bar                                                                                                                     |
+| `--color-base-content`    | `#1a1d21` | Text                                                                                                                                                    |
+| `--color-muted`           | `#555d66` | Secondary text: 6.68:1 on white, 6.06:1 on the page background, at least 5.53:1 on every level tint                                                     |
+| `--color-warning`         | `#fff4d6` | Background of the fetch-failed bar, with text `#1a1d21` (15.43:1)                                                                                       |
+| `--color-error`           | `#b3261e` | The emergency line "กรณีฉุกเฉิน โทร 1669" on the page background (5.93:1). A red no Risk Level uses                                                        |
+| `--color-success`         | `#2e7d32` | Not used on the page. Kept apart from the เฝ้าระวัง green so a daisyUI success class cannot show a level                                                  |
 
 ### Risk Level colours
 
@@ -45,12 +45,12 @@ These colours mark Risk Levels and the two grey states only. Nothing else on the
 
 - **Fill** colours the map, the legend swatch, the badge, the trend's points and the face in the advice table. They are the vivid red, orange, yellow and green of the mockup.
 - **Badge text** is the text on the fill. The mockup puts white text on the orange อันตราย badge, which measures 2.70:1. The page uses dark text there instead, as on เตือนภัย and เฝ้าระวัง.
-- **Tint** is the background of the level's row in the advice table and of its dangerous-Province list.
+- **Tint** is the background of the level's row in the advice table and of its count card. The count card also has the fill as its border and icon colour. Its number and title are in the text colour, because the fills fail 4.5:1 on their tints.
 - Every badge names its level in words, so colour is never the only sign of a level.
 
 ## Icons
 
-One set: lucide line icons from `@lucide/svelte`, imported one by one, always `aria-hidden`. No coloured illustrations.
+One set: lucide line icons from `@lucide/svelte`, imported one by one, always `aria-hidden`. No coloured illustrations. Every forecast day has the same `thermometer`: the system has no data on clouds or rain, so no icon may suggest them.
 
 The advice table's faces fill a circle with the level's colour and draw the face over it in text colour: `face-slightly-smiling` (เฝ้าระวัง), `face-neutral` (เตือนภัย), `face-slightly-frowning` (อันตราย). Lucide has no face with crossed-out eyes for อันตรายมาก, so `LevelFace.svelte` draws one on lucide's 24-unit grid and stroke.
 
@@ -58,9 +58,10 @@ The advice table's faces fill a circle with the level's colour and draw the face
 
 The source order is the phone's reading order. The grid in `src/lib/components/DashboardPage.svelte` places the parts on wider screens. The breakpoints are in `src/lib/breakpoints.ts` and apply to the width of that component's `page` container: on `/` the width the page has, which is the viewport's less a classic scrollbar where the browser shows one (about 15 px on desktop Windows and Linux; phones and macOS overlay theirs), and a fixed 1280 px on the Dashboard Image's page `/dashboard-image`. CSS container queries cannot read it, so `DashboardPage.svelte`, `ProvinceMap.svelte`, `AdviceTable.svelte` and `+page.svelte` repeat 760, 761 and 1024.
 
-- **Phone (up to 760 px)**: one column. Title and data time, the two national cards side by side, the map with the legend under it at every phone width, the forecast, the dangerous-Province lists, the trend, the advice as one card per level, then the footer.
-- **Tablet (761–1023 px)**: two columns. The cards on top, the map beside the forecast and the trend (the legend beside the map when the card has room, otherwise under it), then the lists, the advice table and the footer.
-- **Wide (1024 px and up)**: four columns. The map with the legend beside it on the left, three rows high. The national cards and the forecast under them in the middle. The trend on the right. The dangerous-Province lists across the middle and right columns. The advice table at full width, then the footer.
+- **Phone (up to 760 px)**: one column. Title and data time, the four national cards two by two, the map with the legend under it at every phone width, the Province Ranking, the forecast, the trend, the advice as one card per level, then the footer.
+- **Tablet (761–1023 px)**: two columns. The four cards in one row on top, the map beside the Province Ranking (the legend beside the map when the card has room, otherwise under it), the forecast beside the trend, then the advice table and the footer.
+- **Wide (1024 px and up)**: the map on the left, two rows high, a third of the width, with the legend beside it when the card has room. The four cards in one row on the right. Under them the forecast, its days stacked, and the wider trend. Then the Province Ranking, the advice table and the footer, each at full width.
+- With `FORECAST_DAYS` 0 there is no forecast card, and the trend takes its place too.
 - The fetch-failed bar is at the very top, at full width, above the title.
 - The page is at most 90rem wide, with a 1rem gutter on each side. No part scrolls sideways at 360 px.
 - Cards have a 1px border, a 0.75rem radius and no shadow. A card with a title band has the band in primary across its top.

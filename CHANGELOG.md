@@ -4,6 +4,30 @@
 
 ## Unreleased
 
+### 2026-12-23 · [#99](https://github.com/rawinan-soma/heat-health-dashboard/pull/99) · ปิด / closes #93
+
+**ภาษาไทย**
+
+Changed
+
+- ตาราง "10 จังหวัดที่มีดัชนีความร้อนสูงสุด" แทนรายชื่อจังหวัดระดับอันตรายมากและอันตราย มีสิบจังหวัดเสมอเมื่อข้อมูลพอ แม้ในวันที่ไม่มีจังหวัดระดับอันตราย กดชื่อเพื่อปักหมุดจังหวัดบนแผนที่ได้เหมือนเดิม
+- การ์ดใหม่สองใบบอกจำนวนจังหวัดระดับอันตรายมากและอันตรายของวันนี้ ถ้าไม่มีจังหวัดใดมีข้อมูล การ์ดแสดง "—" ไม่ใช่ 0
+- การ์ดอุณหภูมิและดัชนีความร้อนของประเทศมีหัวข้อว่า "อุณหภูมิสูงสุดเฉลี่ย" และ "ดัชนีความร้อนสูงสุดเฉลี่ย"
+- จัดหน้าใหม่ บนโทรศัพท์ ตารางอันดับอยู่ถัดจากแผนที่ บนจอใหญ่ กราฟแนวโน้มกว้างขึ้น และตารางอันดับเต็มความกว้าง
+- การ์ดคาดการณ์ทุกวันใช้ไอคอนเทอร์โมมิเตอร์ เพราะระบบไม่มีข้อมูลเมฆหรือฝน
+- ภาพสำหรับบันทึก (Dashboard Image) เปลี่ยนเหมือนหน้าเว็บ
+
+**English**
+
+Changed
+
+- A table of the ten hottest Provinces, "10 จังหวัดที่มีดัชนีความร้อนสูงสุด", replaces the lists of Provinces at อันตรายมาก (extreme danger) and อันตราย (danger). It has ten rows whenever ten Provinces have data, also on a day with no dangerous Province. A press on a name still pins that Province on the map.
+- Two new cards show how many Provinces are at extreme danger and at danger today. When no Province has data they show "—", not 0.
+- The cards for the country's temperature and heat index are now titled "อุณหภูมิสูงสุดเฉลี่ย" (mean highest temperature) and "ดัชนีความร้อนสูงสุดเฉลี่ย" (mean highest heat index).
+- The page has a new layout. On a phone the ranking comes right after the map. On a wide screen the trend chart is wider and the ranking takes the full width.
+- Every forecast day has the thermometer icon, because the system has no data on clouds or rain.
+- The Dashboard Image changes in the same way as the page.
+
 ### 2026-12-23 · [#98](https://github.com/rawinan-soma/heat-health-dashboard/pull/98) · ปิด / closes #89
 
 **ภาษาไทย**

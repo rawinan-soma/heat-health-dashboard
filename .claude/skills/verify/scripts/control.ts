@@ -60,18 +60,22 @@ import {
 	expectedForecastCards,
 	expectedNational,
 	expectedProvinces,
+	expectedRanking,
 	expectedShortDays,
 	expectedTodayCards,
 	expectedTooltip,
 	expectedTrend,
 	legendColour,
+	NO_DATA_TODAY_CARDS,
 	PARTIAL_TREND_DAY,
 	provinceAt,
 	respond as e2eRespond,
 	SERVER_ERROR,
 	shortDaysRespond,
+	todayCards,
 	trendRespond,
-	WEATHERAPI_SOURCE
+	WEATHERAPI_SOURCE,
+	type TodayCards
 } from '../../../../tests/e2e/scenario.ts';
 
 const usage =
@@ -115,16 +119,14 @@ type Scenario = {
 		cards?(shown: number): PinnedCards;
 		/** The trend's days, oldest first, as `<date> <value or ->`. */
 		trend?: string[];
-		/** The dangerous-Province section: each level heading, then its names or its empty note. */
-		dangerous?: string[];
+		/** The Province Ranking's rows, or its one no-data line. */
+		ranking?: string[];
 	};
 };
 
-type PinnedCards = {
+type PinnedCards = TodayCards & {
 	stamp: string;
-	maxTemp: string;
-	heatIndex: string;
-	forecastHeading: string;
+	forecastHeading: string | null;
 	forecast: string[];
 };
 
@@ -146,7 +148,8 @@ function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 	};
 }
 
-const forecastHeading = (days: number) => `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`;
+const forecastHeading = (days: number) =>
+	days ? `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ` : null;
 
 /** The card of 2026-12-15 while the server's day is 12-13: WeatherAPI's recorded day, or none. */
 const DAY_AFTER = expectedForecastCards(2)[1];
@@ -154,11 +157,18 @@ const DAY_AFTER_NO_DATA = `15 ธ.ค. — ไม่มีข้อมูล ${W
 
 const MALFORMED_PROVINCES = ['95', '96'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
+const THREE_PROVINCES = ['50', '65', '96'];
 const DATA_TIME = `ข้อมูลล่าสุด: ${expectedNational.dataTime}`;
 /** A Province with the recorded hours of a fetch on 2026-12-13. */
 const RECORDED = expectedProvinces['65'];
 const recordedTooltip = (code: string) =>
 	`${provinceName(code)} ดัชนีความร้อน ${RECORDED.heatIndex} °C ระดับ ${RECORDED.label} อุณหภูมิสูงสุด ${RECORDED.maxTemp} °C`;
+
+/** The first ten rows of the ranking when these Provinces all have the recorded hours. */
+const recordedRanking = (codes: string[]) =>
+	codes
+		.slice(0, 10)
+		.map((code, i) => `${i + 1} ${provinceName(code)} ${RECORDED.heatIndex} °C ${RECORDED.label}`);
 
 const scenarios: Record<string, Scenario> = {
 	e2e: {
@@ -176,12 +186,7 @@ const scenarios: Record<string, Scenario> = {
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedForecastCards(shown)
 			}),
-			dangerous: [
-				'อันตรายมาก 1 จังหวัด',
-				`${expectedProvinces['10'].name} ${expectedProvinces['10'].heatIndex} °C`,
-				'อันตราย 1 จังหวัด',
-				`${expectedProvinces['20'].name} ${expectedProvinces['20'].heatIndex} °C`
-			]
+			ranking: expectedRanking
 		}
 	},
 	'weatherapi-fails': {
@@ -209,12 +214,7 @@ const scenarios: Record<string, Scenario> = {
 		pinned: {
 			levels: { '10': 'warning' },
 			tooltip: recordedTooltip,
-			dangerous: [
-				'อันตรายมาก 0 จังหวัด',
-				'ไม่มีจังหวัดระดับอันตรายมาก',
-				'อันตราย 0 จังหวัด',
-				'ไม่มีจังหวัดระดับอันตราย'
-			]
+			ranking: recordedRanking(provinces.map((p) => p.prov_code))
 		}
 	},
 	'all-fail': {
@@ -232,13 +232,12 @@ const scenarios: Record<string, Scenario> = {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
 				stamp: 'ข้อมูลล่าสุด: 12 ธ.ค. 2569 06:00 น.',
-				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
-				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				...NO_DATA_TODAY_CARDS,
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', DAY_AFTER_NO_DATA]
 			}),
 			trend: ['2026-12-08 -', '2026-12-09 -', '2026-12-10 -', '2026-12-11 -', '2026-12-12 38.2'],
-			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
+			ranking: ['ไม่มีข้อมูล']
 		}
 	},
 	'empty-hours': {
@@ -282,6 +281,20 @@ const scenarios: Record<string, Scenario> = {
 		fetch: () => provincesAnswer(MANY_MISSING_PROVINCES.slice(1), SERVER_ERROR),
 		pinned: pinnedNoData(MANY_MISSING_PROVINCES.slice(1))
 	},
+	'three-provinces': {
+		description:
+			'only Chiang Mai, Phitsanulok and Narathiwat answer, so the ranking has three rows and the slot sets no Data Time',
+		fetch: () =>
+			provincesAnswer(
+				provinces.map((p) => p.prov_code).filter((code) => !THREE_PROVINCES.includes(code)),
+				SERVER_ERROR
+			),
+		pinned: {
+			levels: Object.fromEntries(THREE_PROVINCES.map((code) => [code, 'warning'])),
+			tooltip: recordedTooltip,
+			ranking: recordedRanking(THREE_PROVINCES)
+		}
+	},
 	'chiang-mai-fails': {
 		description:
 			'only Chiang Mai answers HTTP 500, for a later run after e2e that must leave it the values it had',
@@ -321,12 +334,11 @@ const scenarios: Record<string, Scenario> = {
 			tooltip: (code) => expectedShortDays.tooltips[code as '20' | '50'],
 			cards: (shown) => ({
 				stamp: DATA_TIME,
-				maxTemp: expectedShortDays.maxTemp,
-				heatIndex: expectedShortDays.heatIndex,
+				...expectedShortDays.today,
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedShortDays.forecast
 			}),
-			dangerous: expectedShortDays.dangerous.toSpliced(1, 0, 'ไม่มีจังหวัดระดับอันตรายมาก')
+			ranking: expectedShortDays.ranking
 		}
 	},
 	'short-today': {
@@ -340,12 +352,11 @@ const scenarios: Record<string, Scenario> = {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
 				stamp: DATA_TIME,
-				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
-				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				...NO_DATA_TODAY_CARDS,
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', DAY_AFTER]
 			}),
-			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
+			ranking: ['ไม่มีข้อมูล']
 		}
 	},
 	trend: {
@@ -373,7 +384,7 @@ const scenarios: Record<string, Scenario> = {
 	empty: {
 		description: 'no fetch at all, as on a first deploy',
 		fetch: null,
-		pinned: { levels: {}, dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล'] }
+		pinned: { levels: {}, ranking: ['ไม่มีข้อมูล'] }
 	}
 };
 
@@ -953,13 +964,13 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		};
 	},
 
-	async layout({ page, out }) {
+	async layout({ page, run, out }) {
 		await page.goto('/', { waitUntil: 'networkidle' });
 		const width = page.viewportSize()!.width;
 		const phone = width <= PHONE_MAX_WIDTH;
 		const sections = pageSections(page);
 		const collapse = (texts: string[]) => texts.map((t) => t.replace(/\s+/g, ' ').trim());
-		const problems = layoutProblems(await layoutBoxes(page), width);
+		const problems = layoutProblems(await layoutBoxes(page), width, run.forecastDays);
 		const overflowX = await page.evaluate(
 			() => document.documentElement.scrollWidth > document.documentElement.clientWidth
 		);
@@ -1072,16 +1083,17 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 
 	async provinces({ page, run, out }) {
 		await page.goto('/', { waitUntil: 'networkidle' });
-		const section = page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
-		const lines = await section
-			.locator('h3, button, p.none')
-			.evaluateAll((nodes) =>
-				nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
-			);
+		const section = pageSections(page).ranking;
+		const buttons = section.getByRole('button');
+		const lines = await (
+			(await buttons.count()) ? section.locator('tbody tr') : section.locator('p')
+		).evaluateAll((nodes) =>
+			nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+		);
 		const mismatches: string[] = [];
-		const expected = scenarios[run.scenario].pinned?.dangerous;
+		const expected = scenarios[run.scenario].pinned?.ranking;
 		if (expected && JSON.stringify(lines) !== JSON.stringify(expected)) {
-			mismatches.push(`lists ${JSON.stringify(lines)}, expected ${JSON.stringify(expected)}`);
+			mismatches.push(`ranking ${JSON.stringify(lines)}, expected ${JSON.stringify(expected)}`);
 		}
 
 		const steps: { step: string; highlighted: (string | null)[]; tooltip: unknown; ok: boolean }[] =
@@ -1112,17 +1124,16 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			steps.push({ step, highlighted, tooltip, ok });
 		};
 
-		const buttons = section.getByRole('button');
 		const first = (await buttons.count()) ? buttons.first() : null;
 		const code = (first && (await first.getAttribute('data-prov-code'))) ?? '10';
 		if (first) {
 			await first.click();
 			await expectShown(
 				page,
-				`click the name ${code} in the list`,
+				`click the name ${code} in the ranking`,
 				code,
 				'true',
-				'list-pinned.png'
+				'ranking-pinned.png'
 			);
 			await first.click();
 			await expectShown(page, `click the name ${code} again`, null, null);
@@ -1216,8 +1227,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			(await locator.count()) ? (await locator.innerText()).replace(/\s+/g, ' ').trim() : null;
 		const shown = {
 			stamp: await text(page.getByText('ข้อมูลล่าสุด:')),
-			maxTemp: await text(page.locator('[data-card="max-temp"]')),
-			heatIndex: await text(page.locator('[data-card="heat-index"]')),
+			...(await todayCards(page)),
 			forecastHeading: await text(page.locator('#forecast-heading')),
 			forecast: await page
 				.locator('.forecast li')

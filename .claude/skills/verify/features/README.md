@@ -32,8 +32,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Risk Level map](./province-map.md) covers the 77 coloured Provinces and the legend.
 - [Province tooltip](./province-tooltip.md) covers the tooltip a click or tap on a Province opens.
-- [Dangerous Provinces and map interaction](./dangerous-provinces.md) covers the lists at อันตรายมาก and อันตราย, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
-- [National cards](./national-cards.md) covers the data time under the heading, today's national cards and the forecast cards.
+- [Province Ranking and map interaction](./province-ranking.md) covers the ten hottest Provinces, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
+- [National cards](./national-cards.md) covers the data time under the heading, today's four national cards, the count cards included, and the forecast cards.
 - [No-data banner](./no-data-banner.md) covers the page with no unexpired Point: first deploy, failed fetch, every Point expired.
 - [Health endpoint](./health.md) covers `/health` for uptime monitoring: no unexpired forecast, no Data Time, a Data Time over 3 hours old, missing Provinces.
 - [Trend](./trend.md) covers the National Heat Index chart: the 5-day Trend from the hours kept of past days (points, the gap of a day without them, labels and the table), then the 3-day Outlook from today's card and the forecast cards as a dashed line with hollow markers, the today highlight, the legend, and the dashes when every Point has expired.

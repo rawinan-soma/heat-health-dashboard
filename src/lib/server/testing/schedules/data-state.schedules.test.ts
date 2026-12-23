@@ -239,8 +239,8 @@ const situations: Record<string, (shown: Dashboard, state: State, now: number) =
 	...Object.fromEntries(
 		(['extreme-danger', 'danger'] as const).map((level) => [
 			`Provinces have values and none is ${level}`,
-			({ firstExpiry, dangerousProvinces, missingProvinces }: Dashboard) =>
-				firstExpiry !== null && missingProvinces < 77 && dangerousProvinces[level].length === 0
+			({ firstExpiry, levelCounts, missingProvinces }: Dashboard) =>
+				firstExpiry !== null && missingProvinces < 77 && levelCounts[level] === 0
 		])
 	)
 };

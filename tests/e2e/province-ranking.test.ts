@@ -3,7 +3,8 @@ import { provinces } from '../../src/lib/reference/index.ts';
 import { FETCHED_URL } from './database.ts';
 import { tabToProvince } from './keyboard.ts';
 import { pointInsideProvince } from './province-point.ts';
-import { expectedProvinces, expectedTooltip } from './scenario.ts';
+import { pageSections } from './page-layout.ts';
+import { expectedProvinces, expectedRanking, expectedTooltip } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
@@ -11,9 +12,8 @@ const BANGKOK = '10';
 const CHONBURI = '20';
 const PHITSANULOK = '65';
 
-const lists = (page: Page) => page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
-const listButton = (page: Page, provCode: string) =>
-	lists(page).getByRole('button', { name: expectedProvinces[provCode].name });
+const rankingButton = (page: Page, provCode: string) =>
+	pageSections(page).ranking.getByRole('button', { name: expectedProvinces[provCode].name });
 const highlighted = (page: Page) => page.locator('svg path[data-highlighted]');
 const tooltip = (page: Page) => page.getByRole('tooltip');
 
@@ -38,24 +38,13 @@ async function expectNothingShown(page: Page) {
 	await expect(tooltip(page)).toHaveCount(0);
 }
 
-test('lists today’s Provinces at อันตรายมาก and at อันตราย, with their Heat Index', async ({
+test('ranks today’s ten hottest Provinces with their Heat Index and level, ties in Province order', async ({
 	page
 }) => {
 	await open(page);
-	await expect(lists(page).getByRole('heading', { level: 3 })).toHaveText([
-		'อันตรายมาก 1 จังหวัด',
-		'อันตราย 1 จังหวัด'
-	]);
-	await expect(
-		lists(page)
-			.getByRole('list', { name: /อันตรายมาก/ })
-			.getByRole('button')
-	).toHaveText(['กรุงเทพมหานคร 59.5 °C']);
-	await expect(
-		lists(page)
-			.getByRole('list', { name: /^อันตราย / })
-			.getByRole('button')
-	).toHaveText(['ชลบุรี 46.8 °C']);
+	const table = pageSections(page).ranking.getByRole('table');
+	await expect(table.getByRole('columnheader')).toHaveText(['อันดับ', 'จังหวัด', 'ดัชนีความร้อน', 'ระดับ']);
+	await expect(table.locator('tbody tr')).toHaveText(expectedRanking, { useInnerText: true });
 });
 
 test('a tap on a name highlights that Province on the map and pins its tooltip; a second tap unpins', async ({
@@ -64,17 +53,17 @@ test('a tap on a name highlights that Province on the map and pins its tooltip; 
 	await open(page);
 	await expectNothingShown(page);
 
-	await listButton(page, CHONBURI).click();
+	await rankingButton(page, CHONBURI).click();
 	await expectPinned(page, CHONBURI);
-	await expect(listButton(page, CHONBURI)).toHaveAttribute('aria-pressed', 'true');
+	await expect(rankingButton(page, CHONBURI)).toHaveAttribute('aria-pressed', 'true');
 
-	await listButton(page, BANGKOK).click();
+	await rankingButton(page, BANGKOK).click();
 	await expectPinned(page, BANGKOK);
-	await expect(listButton(page, CHONBURI)).toHaveAttribute('aria-pressed', 'false');
+	await expect(rankingButton(page, CHONBURI)).toHaveAttribute('aria-pressed', 'false');
 
-	await listButton(page, BANGKOK).click();
+	await rankingButton(page, BANGKOK).click();
 	await expectNothingShown(page);
-	await expect(listButton(page, BANGKOK)).toHaveAttribute('aria-pressed', 'false');
+	await expect(rankingButton(page, BANGKOK)).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a mouse pins a hovered Province with a click, keeps it while moving on, and unpins with a second click', async ({
@@ -130,7 +119,7 @@ test('a touch shows a Province, a second touch pins its tooltip and a third unpi
 	await context.close();
 });
 
-test('the keyboard alone highlights, pins and unpins a Province from the list', async ({
+test('the keyboard alone highlights, pins and unpins a Province from the ranking', async ({
 	page
 }) => {
 	await open(page);

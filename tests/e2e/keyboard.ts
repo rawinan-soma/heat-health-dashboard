@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 /**
- * Presses Tab until the dangerous-Province list's button of `provCode` has the focus, at most
+ * Presses Tab until the Province Ranking's button of `provCode` has the focus, at most
  * `maxPresses` times. Returns whether it got there.
  */
 export async function tabToProvince(page: Page, provCode: string, maxPresses = 20) {

@@ -43,21 +43,27 @@
 		more?.focus();
 	}
 
-	/** The last press while the dialog was open. */
-	let dialogPress: MouseEvent | undefined;
+	/** The last press, and whether the dialog was open when it began. */
+	let press: { open: boolean; at: number; x: number; y: number } | undefined;
+	let stopping = false;
 
 	/**
-	 * The first click of a double click may close the dialog. The second must not reach what lies
-	 * behind it: another Province, or the button that opens the dialog again.
+	 * The first click of a double click may open or close the dialog. The second must not reach what
+	 * has come under the pointer: a Province nobody chose. A press is judged once, when it begins.
 	 */
 	function stopSecondPress(event: MouseEvent) {
-		if (dialog?.open) {
-			if (event.type === 'pointerdown') dialogPress = event;
-			return;
+		if (event.type === 'pointerdown') {
+			const { timeStamp: at, clientX: x, clientY: y } = event;
+			const open = dialog?.open ?? false;
+			stopping =
+				press !== undefined &&
+				press.open !== open &&
+				at - press.at <= 500 &&
+				Math.hypot(x - press.x, y - press.y) <= 24;
+			press = { open: stopping ? !open : open, at, x, y };
 		}
-		if (!dialogPress || event.timeStamp - dialogPress.timeStamp > 500) return;
-		const { clientX, clientY } = dialogPress;
-		if (Math.hypot(event.clientX - clientX, event.clientY - clientY) > 24) return;
+		const byKeyboard = event.type === 'click' && event.detail === 0;
+		if (!stopping || byKeyboard) return;
 		event.stopPropagation();
 		event.preventDefault();
 	}

@@ -29,36 +29,38 @@
 		<span>{SHOWN} จังหวัดที่มีดัชนีความร้อนสูงสุด</span>
 	</h2>
 	{#if ranking.length}
-		<table aria-labelledby="ranking-heading">
-			<thead>
-				<tr>
-					<th scope="col">อันดับ</th>
-					<th scope="col" class="name">จังหวัด</th>
-					<th scope="col">ดัชนีความร้อน</th>
-					<th scope="col">ระดับ</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each ranking.slice(0, SHOWN) as { provCode, name, reading }, index (provCode)}
-					<tr class:pinned={pinned === provCode}>
-						<td>{index + 1}</td>
-						<th scope="row" class="name">
-							<button
-								type="button"
-								data-prov-code={provCode}
-								aria-pressed={pinned === provCode}
-								onclick={() => onselect(provCode)}
-							>
-								<MapPin size={16} aria-hidden="true" />
-								<span>{name}</span>
-							</button>
-						</th>
-						<td class="value">{celsius(reading.provinceHeatIndex)}</td>
-						<td><LevelBadge {reading} /></td>
+		<div class="fit">
+			<table aria-labelledby="ranking-heading">
+				<thead>
+					<tr>
+						<th scope="col">อันดับ</th>
+						<th scope="col" class="name">จังหวัด</th>
+						<th scope="col">ดัชนีความร้อน</th>
+						<th scope="col">ระดับ</th>
 					</tr>
-				{/each}
-			</tbody>
-		</table>
+				</thead>
+				<tbody>
+					{#each ranking.slice(0, SHOWN) as { provCode, name, reading }, index (provCode)}
+						<tr class:pinned={pinned === provCode}>
+							<td>{index + 1}</td>
+							<th scope="row" class="name">
+								<button
+									type="button"
+									data-prov-code={provCode}
+									aria-pressed={pinned === provCode}
+									onclick={() => onselect(provCode)}
+								>
+									<MapPin size={16} aria-hidden="true" />
+									<span>{name}</span>
+								</button>
+							</th>
+							<td class="value">{celsius(reading.provinceHeatIndex)}</td>
+							<td><LevelBadge {reading} /></td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 		{#if hint}
 			<p class="note">แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด</p>
 		{/if}
@@ -68,6 +70,9 @@
 </Card>
 
 <style>
+	.fit {
+		container-type: inline-size;
+	}
 	table {
 		width: 100%;
 		border-collapse: collapse;
@@ -122,8 +127,8 @@
 	.pinned th {
 		font-weight: 600;
 	}
-	/* The widest name and badge fit side by side at 360 px. */
-	@container page (max-width: 760px) {
+	/* The card is narrow on a phone and also on a tablet, so its own width decides. */
+	@container (max-width: 22rem) {
 		table {
 			font-size: 0.875rem;
 		}

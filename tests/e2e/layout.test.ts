@@ -46,6 +46,17 @@ test('puts the cards on top, the map beside the ranking and the forecast beside 
 	expect(layoutProblems(await layoutBoxes(page), TABLET.width)).toEqual([]);
 });
 
+for (const width of [360, 761, 768, 1024, 1280]) {
+	test(`keeps the ranking table inside its card, at ${width} px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/');
+		await page.evaluate(() => document.fonts.ready);
+		const { ranking } = pageSections(page);
+		const table = (await boxOf(ranking.getByRole('table')))!;
+		expect(inside(table, (await boxOf(ranking))!)).toBe(true);
+	});
+}
+
 for (const width of [320, 360, 1024, 1280, 1440]) {
 	test(`breaks the trend heading only between its two phrases, at ${width} px`, async ({
 		page

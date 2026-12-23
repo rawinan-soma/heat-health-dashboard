@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { pageSections } from './page-layout.ts';
+import { barsOf, pageSections } from './page-layout.ts';
 import { legendColour, NO_DATA_TODAY_CARDS, todayCards, WEATHERAPI_SOURCE } from './scenario.ts';
 
 export const FETCH_FAILED_BANNER = 'ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้';
@@ -30,8 +30,10 @@ export async function expectNoForecastPage(page: Page, stamp: string | null) {
 	expect(await todayCards(page)).toEqual(NO_DATA_TODAY_CARDS);
 	await expect(page.locator('.forecast li .value')).toHaveText(['—', '—']);
 	await expect(page.locator('.forecast li').last()).toContainText(WEATHERAPI_SOURCE);
-	const { ranking } = pageSections(page);
+	const { ranking, regions } = pageSections(page);
 	await expect(ranking.getByText('ไม่มีข้อมูล', { exact: true })).toBeVisible();
 	await expect(ranking.getByRole('table')).toHaveCount(0);
 	await expect(ranking.getByRole('button')).toHaveCount(0);
+	const bars = await barsOf(regions);
+	expect(bars.map(({ text, level }) => [text, level])).toEqual(Array(6).fill(['ไม่มีข้อมูล', null]));
 }

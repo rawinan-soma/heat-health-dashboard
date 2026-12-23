@@ -11,6 +11,7 @@
 	import NationalCards from './NationalCards.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
 	import ProvinceRanking from './ProvinceRanking.svelte';
+	import RegionChart from './RegionChart.svelte';
 	import SiteFooter from './SiteFooter.svelte';
 	import TrendChart from './TrendChart.svelte';
 
@@ -90,6 +91,7 @@
 			<div class="area trend">
 				<TrendChart trend={data.trend} outlook={[data.national, ...data.forecast]} />
 			</div>
+			<div class="area regions"><RegionChart regions={data.regions} /></div>
 			<div class="area advice"><AdviceTable /></div>
 		</main>
 		<SiteFooter />
@@ -166,6 +168,7 @@
 				'cards cards'
 				'map ranking'
 				'forecast trend'
+				'regions regions'
 				'advice advice';
 		}
 		main.no-forecast {
@@ -173,6 +176,7 @@
 				'cards cards'
 				'map ranking'
 				'trend trend'
+				'regions regions'
 				'advice advice';
 		}
 	}
@@ -183,14 +187,14 @@
 			grid-template-areas:
 				'map cards cards'
 				'map forecast trend'
-				'ranking ranking ranking'
+				'regions ranking ranking'
 				'advice advice advice';
 		}
 		main.no-forecast {
 			grid-template-areas:
 				'map cards cards'
 				'map trend trend'
-				'ranking ranking ranking'
+				'regions ranking ranking'
 				'advice advice advice';
 		}
 	}
@@ -209,6 +213,9 @@
 		}
 		.trend {
 			grid-area: trend;
+		}
+		.regions {
+			grid-area: regions;
 		}
 		.advice {
 			grid-area: advice;

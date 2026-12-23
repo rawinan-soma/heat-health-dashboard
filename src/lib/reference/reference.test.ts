@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { POINTS_CSV, POINTS_JSON, pointsJson } from '../../../scripts/build-points.ts';
 import { points, provinces } from './index.ts';
+import { regionOf, regions } from './regions.ts';
 import topology from './provinces.topo.json' with { type: 'json' };
 
 const topoProvinces = topology.objects.provinces.geometries.map((g) => g.properties);
@@ -55,6 +56,49 @@ describe('reference data', () => {
 			expect(feature?.name_th, province.prov_code).toBe(province.prov_th);
 		}
 	});
+});
+
+describe('Regions', () => {
+	/** The Provinces of each Region as #92 lists them, in the order of the page. */
+	const expected = [
+		['เหนือ', 9, 'เชียงราย เชียงใหม่ น่าน พะเยา แพร่ แม่ฮ่องสอน ลำปาง ลำพูน อุตรดิตถ์'],
+		[
+			'กลาง',
+			22,
+			'กรุงเทพมหานคร กำแพงเพชร ชัยนาท นครนายก นครปฐม นครสวรรค์ นนทบุรี ปทุมธานี พระนครศรีอยุธยา พิจิตร พิษณุโลก เพชรบูรณ์ ลพบุรี สมุทรปราการ สมุทรสงคราม สมุทรสาคร สระบุรี สิงห์บุรี สุโขทัย สุพรรณบุรี อ่างทอง อุทัยธานี'
+		],
+		[
+			'อีสาน',
+			20,
+			'กาฬสินธุ์ ขอนแก่น ชัยภูมิ นครพนม นครราชสีมา บึงกาฬ บุรีรัมย์ มหาสารคาม มุกดาหาร ยโสธร ร้อยเอ็ด เลย ศรีสะเกษ สกลนคร สุรินทร์ หนองคาย หนองบัวลำภู อำนาจเจริญ อุดรธานี อุบลราชธานี'
+		],
+		['ตะวันออก', 7, 'จันทบุรี ฉะเชิงเทรา ชลบุรี ตราด ปราจีนบุรี ระยอง สระแก้ว'],
+		['ตะวันตก', 5, 'กาญจนบุรี ตาก ประจวบคีรีขันธ์ เพชรบุรี ราชบุรี'],
+		[
+			'ใต้',
+			14,
+			'กระบี่ ชุมพร ตรัง นครศรีธรรมราช นราธิวาส ปัตตานี พังงา พัทลุง ภูเก็ต ยะลา ระนอง สงขลา สตูล สุราษฎร์ธานี'
+		]
+	] as const;
+
+	it('puts every Province in exactly one Region', () => {
+		expect(regions.flatMap(({ provCodes }) => [...provCodes]).sort()).toEqual(
+			provinces.map((p) => p.prov_code)
+		);
+	});
+
+	it.each(expected.map((row, index) => [...row, index] as const))(
+		'gives %s its %i Provinces',
+		(name, size, names, index) => {
+			const { region } = regions[index];
+			expect(regions[index].name).toBe(name);
+			const members = provinces.filter((p) => regionOf.get(p.prov_code) === region);
+			expect(members).toHaveLength(size);
+			expect(members.map((p) => p.prov_th).sort()).toEqual(names.split(' ').sort());
+		}
+	);
+
+	it('has six Regions', () => expect(regions).toHaveLength(expected.length));
 });
 
 describe('building points.json', () => {

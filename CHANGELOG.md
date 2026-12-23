@@ -4,6 +4,32 @@
 
 ## Unreleased
 
+### 2026-12-24 · [#101](https://github.com/rawinan-soma/heat-health-dashboard/pull/101) · ปิด / closes #95
+
+**ภาษาไทย**
+
+Added
+
+- กราฟแท่ง "ดัชนีความร้อนเฉลี่ยรายภาค" เปรียบเทียบค่าเฉลี่ยของวันนี้ของทั้งหกภาค สีของแท่งบอกระดับความเสี่ยงเหมือนบนแผนที่ และโปรแกรมอ่านหน้าจออ่านค่าของทุกภาคได้
+- ภาคที่มีข้อมูลไม่ถึงครึ่งหนึ่งของจังหวัดแสดง "ไม่มีข้อมูล" แทนแท่ง
+- ภาพสำหรับบันทึก (Dashboard Image) มีกราฟนี้ด้วย
+
+Changed
+
+- บนจอใหญ่ ตารางอันดับจังหวัดอยู่ข้างกราฟรายภาค ไม่เต็มความกว้างแล้ว
+
+**English**
+
+Added
+
+- The bar chart "ดัชนีความร้อนเฉลี่ยรายภาค" (mean heat index by Region) compares today's mean of the six Regions. The colour of a bar is its risk level, as on the map, and a screen reader can read each Region's value.
+- A Region where fewer than half of the Provinces have data shows "ไม่มีข้อมูล" (no data) in place of a bar.
+- The Dashboard Image has the chart too.
+
+Changed
+
+- On a wide screen the ranking of Provinces is beside the chart of the Regions, no longer at full width.
+
 ### 2026-12-23 · [#100](https://github.com/rawinan-soma/heat-health-dashboard/pull/100) · ปิด / closes #94
 
 **ภาษาไทย**

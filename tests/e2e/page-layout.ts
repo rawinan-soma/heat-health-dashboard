@@ -12,6 +12,7 @@ export const pageSections = (page: Page) => ({
 	ranking: page.getByRole('region', { name: '10 จังหวัดที่มีดัชนีความร้อนสูงสุด' }),
 	forecast: page.getByRole('region', { name: /^การคาดการณ์/ }),
 	trend: page.getByRole('region', { name: /^แนวโน้ม/ }),
+	regions: page.getByRole('region', { name: /^ดัชนีความร้อนเฉลี่ยรายภาค/ }),
 	advice: page.getByRole('region', { name: 'คำแนะนำการป้องกันผลกระทบต่อสุขภาพจากความร้อน' }),
 	footer: page.getByRole('contentinfo')
 });
@@ -21,6 +22,35 @@ export const everyProvinceButton = (page: Page) =>
 	pageSections(page).ranking.getByRole('button', { name: 'ดูเพิ่มเติม' });
 export const everyProvinceDialog = (page: Page) =>
 	page.getByRole('dialog', { name: 'ดัชนีความร้อนครบ 77 จังหวัด' });
+
+/** What a bar chart in `section` draws, left to right. `level` is null where there is no bar. */
+export const barsOf = (section: Locator) =>
+	section.locator('.chart').evaluate((chart) => {
+		const labels = [...chart.querySelectorAll('.labels span')];
+		return [...chart.querySelectorAll('.slot')].map((slot, i) => {
+			const bar = slot.querySelector<HTMLElement>('.bar');
+			return {
+				label: labels[i].textContent!.replaceAll('\u200b', ''),
+				text: slot.textContent!.trim(),
+				level: bar?.dataset.level ?? null,
+				colour: bar && getComputedStyle(bar).backgroundColor,
+				height: bar?.getBoundingClientRect().height ?? 0
+			};
+		});
+	});
+
+/** The texts of a bar chart that are wider than their own bar's column, where they would collide. */
+export const textOutsideItsColumn = (section: Locator) =>
+	section.locator('.chart').evaluate((chart) =>
+		[...chart.querySelectorAll('.labels span, .slot span')].flatMap((node) => {
+			const column = (node.closest('.slot') ?? node).getBoundingClientRect();
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			const text = range.getBoundingClientRect();
+			const fits = text.left >= column.left - 0.5 && text.right <= column.right + 0.5;
+			return fits ? [] : [node.textContent];
+		})
+	);
 
 export type SectionName = keyof ReturnType<typeof pageSections>;
 export type Box = { left: number; top: number; right: number; bottom: number };
@@ -65,6 +95,7 @@ const READING_ORDER: SectionName[] = [
 	'ranking',
 	'forecast',
 	'trend',
+	'regions',
 	'advice',
 	'footer'
 ];
@@ -76,9 +107,10 @@ const MAX_GAP = 20;
  * What breaks the layout of #92 at this viewport width, as sentences; empty when it holds. A phone
  * stacks the parts in reading order, the four national cards two by two and the legend under the
  * map. A tablet has the cards in one row on top, the map beside the ranking, the forecast beside the
- * trend, then the advice and the footer. A wide screen has the map and its legend on the left, two
- * rows high, the cards in one row on the right over the forecast and the wider trend, the ranking
- * at full width, then the advice and the footer. With `forecastDays` 0 there is no forecast card and
+ * trend, the Regions' chart at full width, then the advice and the footer. A wide screen has the map
+ * and its legend on the left, two rows high, the cards in one row on the right over the forecast and
+ * the wider trend, the Regions' chart under the map with the ranking beside it, then the advice and
+ * the footer. With `forecastDays` 0 there is no forecast card and
  * the trend takes its place too.
  */
 export function layoutProblems(
@@ -139,7 +171,9 @@ export function layoutProblems(
 		}
 		check(under(b.trend, b.ranking), 'the trend is not under the ranking');
 		check(spans(b.cards, forecast ?? b.trend, b.trend), 'the trend leaves a hole in its row');
-		check(under(b.advice, b.trend), 'the advice is not under the trend');
+		check(under(b.regions, b.trend), 'the Regions are not under the trend');
+		check(spans(b.regions, b.map, b.ranking), 'the Regions leave a hole in their row');
+		check(under(b.advice, b.regions), 'the advice is not under the Regions');
 		check(spans(b.advice, b.map, b.ranking), 'the advice is not full width');
 		check(b.footer.top >= b.advice.bottom, 'the footer is not last');
 		return problems;
@@ -161,8 +195,10 @@ export function layoutProblems(
 	check(under(b.trend, b.cards), 'the trend is not under the cards');
 	check(spans(b.cards, forecast ?? b.trend, b.trend), 'the trend leaves a hole in its row');
 	check(near(b.map.bottom, b.trend.bottom), 'the map does not span down to the trend');
-	check(under(b.ranking, b.map), 'the ranking is not under the map');
-	check(spans(b.ranking, b.map, b.trend), 'the ranking is not full width');
+	check(under(b.regions, b.map), 'the Regions are not under the map');
+	check(spans(b.regions, b.map, b.map), 'the Regions are not as wide as the map');
+	check(beside(b.ranking, b.regions), 'the ranking does not fill the space beside the Regions');
+	check(near(b.ranking.right, b.trend.right), 'the ranking leaves a hole in its row');
 	check(under(b.advice, b.ranking), 'the advice is not under the ranking');
 	check(spans(b.advice, b.map, b.trend), 'the advice is not full width');
 	check(b.footer.top >= b.advice.bottom, 'the footer is not last');

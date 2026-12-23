@@ -232,15 +232,15 @@ const mutants = [
 	{
 		name: 'the National Heat Index averages rounded Province Heat Indexes',
 		file: dashboard,
-		find: 'roundHeatIndex(mean((day) => day.dailyMaxHeatIndex))',
-		replace: 'roundHeatIndex(mean((day) => roundHeatIndex(day.dailyMaxHeatIndex)))',
+		find: 'roundHeatIndex(mean(days, (day) => day.dailyMaxHeatIndex))',
+		replace: 'roundHeatIndex(mean(days, (day) => roundHeatIndex(day.dailyMaxHeatIndex)))',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"nationalHeatIndex"/
 	},
 	{
 		name: 'a Province without a reading counts as zero in the national means',
 		file: dashboard,
-		find: 'const read = days.filter((day): day is PointDay => day !== null);',
+		find: 'const read = withReading(days);\n\tif (read.length === 0) return null;',
 		replace:
 			'const read = days.map((day) => day ?? { dailyMaxHeatIndex: 0, maxTempC: 0 });\n\tif (days.every((day) => day === null)) return null;',
 		check: data,
@@ -249,7 +249,7 @@ const mutants = [
 	{
 		name: 'the temperature card shows the highest Province temperature, not the mean',
 		file: dashboard,
-		find: 'maxTempC: roundTenth(mean((day) => day.maxTempC))',
+		find: 'maxTempC: roundTenth(mean(read, (day) => day.maxTempC))',
 		replace: 'maxTempC: Math.max(...read.map((day) => day.maxTempC))',
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"maxTempC"/
@@ -439,6 +439,39 @@ const mutants = [
 			"{ counts[reading.riskLevel ?? 'normal']++; if (reading.riskLevel === 'extreme-danger') counts.danger++; }",
 		check: data,
 		expect: /AssertionError: .*now[\s\S]*"danger"/
+	},
+	{
+		name: 'the Region Heat Index averages rounded Province Heat Indexes',
+		file: dashboard,
+		find: 'const regionHeatIndex = meanHeatIndex(read);',
+		replace:
+			'const regionHeatIndex = roundHeatIndex(mean(read, (day) => roundHeatIndex(day.dailyMaxHeatIndex)));',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"regionHeatIndex"/
+	},
+	{
+		name: 'a Region with less than half of its Provinces keeps its value',
+		file: dashboard,
+		find: 'read.length * 2 < days.length',
+		replace: 'read.length * 2 < days.length - 1',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"regionHeatIndex"/
+	},
+	{
+		name: 'a Region with exactly half of its Provinces has no value',
+		file: dashboard,
+		find: 'read.length * 2 < days.length',
+		replace: 'read.length * 2 <= days.length',
+		check: dashboardTest,
+		expect: /FAIL .*at least half of its Provinces/
+	},
+	{
+		name: 'the Regions come in another order',
+		file: dashboard,
+		find: 'regions: regions.map(',
+		replace: 'regions: regions.toReversed().map(',
+		check: data,
+		expect: /AssertionError: .*now[\s\S]*"region"/
 	},
 	{
 		name: '/health calls a Data Time of exactly 3 h stale',

@@ -18,7 +18,7 @@ After the map, the page shows today's ten hottest Provinces as a table: rank, na
 
 ## How to get to it (user POV)
 
-- Open `/`. The section `10 จังหวัดที่มีดัชนีความร้อนสูงสุด` comes after the map on a phone (360 px), beside the map on a tablet, and at full width under the map at 1280 px (see `layout.md`).
+- Open `/`. The section `10 จังหวัดที่มีดัชนีความร้อนสูงสุด` comes after the map on a phone (360 px), beside the map on a tablet, and beside the chart of the Regions at 1280 px (see `layout.md`).
 - Press a name, or point at, click or tap a Province on the map.
 - With a keyboard, press Tab until a name is focused, then Enter or Space.
 

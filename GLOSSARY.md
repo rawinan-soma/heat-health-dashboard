@@ -14,6 +14,10 @@ _Avoid_: Station, location, site
 One of the 77 provinces of Thailand, including Bangkok. Each has exactly one Point.
 _Avoid_: Region, area
 
+**Region** (ภาค):
+One of the six geographic groups of Provinces: เหนือ (9), กลาง (22, with Bangkok, สุโขทัย, พิษณุโลก and นครสวรรค์), อีสาน (20), ตะวันออก (7), ตะวันตก (5) and ใต้ (14). Every Province is in exactly one. It is neither กรมอุตุนิยมวิทยา's forecast region nor a health region (เขตสุขภาพ).
+_Avoid_: Zone, area, เขต
+
 ### Heat measures
 
 **Heat Index** (ดัชนีความร้อน):
@@ -29,6 +33,10 @@ A Province's Daily Max Heat Index: the value at its Point. It describes that Poi
 **National Heat Index** (ค่าเฉลี่ยทั้งประเทศ):
 The mean of the Province Heat Indexes for one day, over the Provinces that have a reading that day (all 77 when none is missing). It averages the unrounded values, then rounds half up to one decimal place and is classified like a Province Heat Index. A Province with no reading is left out, never counted as zero.
 _Avoid_: National max, country heat index
+
+**Region Heat Index** (ค่าเฉลี่ยรายภาค):
+The mean of today's Province Heat Indexes in one Region, over its Provinces with a reading, averaged, rounded and classified as for the National Heat Index. A Region has a value only when at least half of its Provinces have a reading; otherwise it has no value.
+_Avoid_: Regional max, zone average
 
 **Trend** (แนวโน้ม 5 วัน):
 The National Heat Index of each of the five days before today, from History only, over the Provinces with a reading that day (unrounded values averaged, then rounded, as for the National Heat Index). A day has a value only when at most 10 Provinces lack a reading for it; otherwise it has no value and no point on the chart.
@@ -53,8 +61,12 @@ The Department of Health category a Province Heat Index falls into: เฝ้า
 _Avoid_: Alert level, severity, danger level
 
 **Dangerous Province** (จังหวัดระดับอันตรายมากและอันตราย):
-A Province whose Risk Level today is อันตรายมาก or อันตราย. The page lists them per Risk Level, the highest Province Heat Index first, and a Risk Level no Province reaches has an empty list.
+A Province whose Risk Level today is อันตรายมาก or อันตราย. The page counts them per Risk Level, and names them in the Province Ranking.
 _Avoid_: Hot province, alert province
+
+**Province Ranking** (อันดับจังหวัด):
+The Provinces with a reading today, the highest Province Heat Index first. The page shows the first ten, whatever their Risk Level, and the whole ranking on request.
+_Avoid_: Top list, hottest provinces
 
 ### Fetching
 

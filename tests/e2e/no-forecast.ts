@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test';
-import { legendColour, WEATHERAPI_SOURCE } from './scenario.ts';
+import { pageSections } from './page-layout.ts';
+import { legendColour, NO_DATA_TODAY_CARDS, todayCards, WEATHERAPI_SOURCE } from './scenario.ts';
 
 export const FETCH_FAILED_BANNER = 'ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้';
 
 /**
  * The page with no forecast to show: the banner above the heading, 77 grey Provinces, no data on the
- * national and forecast cards, and no data for the lists of dangerous Provinces. `stamp` is the line
+ * national and forecast cards, and no data for the Province Ranking. `stamp` is the line
  * with the Data Time, or null when the page must have none.
  */
 export async function expectNoForecastPage(page: Page, stamp: string | null) {
@@ -26,20 +27,11 @@ export async function expectNoForecastPage(page: Page, stamp: string | null) {
 	}
 
 	await expect(page.getByText('ข้อมูลล่าสุด')).toHaveText(stamp === null ? [] : [stamp]);
-	await expect(page.locator('[data-card="heat-index"]')).toHaveText(
-		'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
-		{ useInnerText: true }
-	);
-	await expect(page.locator('[data-card="max-temp"]')).toHaveText(
-		'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
-		{ useInnerText: true }
-	);
+	expect(await todayCards(page)).toEqual(NO_DATA_TODAY_CARDS);
 	await expect(page.locator('.forecast li .value')).toHaveText(['—', '—']);
 	await expect(page.locator('.forecast li').last()).toContainText(WEATHERAPI_SOURCE);
-	const lists = page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
-	await expect(lists.getByRole('heading', { level: 3 })).toHaveText([
-		'อันตรายมาก ไม่มีข้อมูล',
-		'อันตราย ไม่มีข้อมูล'
-	]);
-	await expect(lists.getByRole('button')).toHaveCount(0);
+	const { ranking } = pageSections(page);
+	await expect(ranking.getByText('ไม่มีข้อมูล', { exact: true })).toBeVisible();
+	await expect(ranking.getByRole('table')).toHaveCount(0);
+	await expect(ranking.getByRole('button')).toHaveCount(0);
 }

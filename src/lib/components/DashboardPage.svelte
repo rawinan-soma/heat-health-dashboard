@@ -7,10 +7,10 @@
 	import { provinceShape } from '../province-shapes.ts';
 	import { thaiDateTime } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
-	import DangerousProvinces from './DangerousProvinces.svelte';
 	import ForecastCards from './ForecastCards.svelte';
 	import NationalCards from './NationalCards.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
+	import ProvinceRanking from './ProvinceRanking.svelte';
 	import SiteFooter from './SiteFooter.svelte';
 	import TrendChart from './TrendChart.svelte';
 
@@ -65,23 +65,24 @@
 			{@render headerEnd?.()}
 		</header>
 		<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
-		<main>
-			<div class="area cards"><NationalCards national={data.national} /></div>
+		<main class:no-forecast={!data.forecast.length}>
+			<div class="area cards">
+				<NationalCards national={data.national} levelCounts={data.levelCounts} />
+			</div>
 			<div class="area map">
 				<ProvinceMap provinces={data.provinces} {focus} {onfocus} />
 			</div>
-			{#if data.forecast.length}
-				<div class="area forecast"><ForecastCards forecast={data.forecast} /></div>
-			{/if}
-			<div class="area dangerous">
-				<DangerousProvinces
-					lists={data.dangerousProvinces}
-					hasReadings={data.missingProvinces < data.provinces.length}
+			<div class="area ranking">
+				<ProvinceRanking
+					ranking={data.ranking}
 					pinned={focus?.pinned ? focus.anchor.provCode : null}
 					hint={!image}
 					onselect={select}
 				/>
 			</div>
+			{#if data.forecast.length}
+				<div class="area forecast"><ForecastCards forecast={data.forecast} /></div>
+			{/if}
 			<div class="area trend">
 				<TrendChart trend={data.trend} outlook={[data.national, ...data.forecast]} />
 			</div>
@@ -159,21 +160,34 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			grid-template-areas:
 				'cards cards'
-				'map forecast'
-				'map trend'
-				'dangerous dangerous'
+				'map ranking'
+				'forecast trend'
+				'advice advice';
+		}
+		main.no-forecast {
+			grid-template-areas:
+				'cards cards'
+				'map ranking'
+				'trend trend'
 				'advice advice';
 		}
 	}
 	@container page (min-width: 1024px) {
 		main {
-			grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr);
-			grid-template-rows: auto auto 1fr auto;
+			grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 5fr);
+			grid-template-rows: auto 1fr auto auto;
 			grid-template-areas:
-				'map cards cards trend'
-				'map forecast forecast trend'
-				'map dangerous dangerous dangerous'
-				'advice advice advice advice';
+				'map cards cards'
+				'map forecast trend'
+				'ranking ranking ranking'
+				'advice advice advice';
+		}
+		main.no-forecast {
+			grid-template-areas:
+				'map cards cards'
+				'map trend trend'
+				'ranking ranking ranking'
+				'advice advice advice';
 		}
 	}
 	@container page (min-width: 761px) {
@@ -186,8 +200,8 @@
 		.forecast {
 			grid-area: forecast;
 		}
-		.dangerous {
-			grid-area: dangerous;
+		.ranking {
+			grid-area: ranking;
 		}
 		.trend {
 			grid-area: trend;

@@ -4,13 +4,13 @@ import { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH } from '../../src/lib/breakpoints.ts';
 
 export { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH };
 
-/** The page's parts in the phone's reading order (#14), which is also their source order. */
+/** The page's parts in the phone's reading order (#92), which is also their source order. */
 export const pageSections = (page: Page) => ({
 	heading: page.getByRole('heading', { level: 1 }),
 	cards: page.getByRole('region', { name: 'ภาพรวมทั้งประเทศวันนี้' }),
 	map: page.getByRole('region', { name: /^ระดับความเสี่ยงจากความร้อนรายจังหวัด/ }),
+	ranking: page.getByRole('region', { name: '10 จังหวัดที่มีดัชนีความร้อนสูงสุด' }),
 	forecast: page.getByRole('region', { name: /^การคาดการณ์/ }),
-	dangerous: page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' }),
 	trend: page.getByRole('region', { name: /^แนวโน้ม/ }),
 	advice: page.getByRole('region', { name: 'คำแนะนำการป้องกันผลกระทบต่อสุขภาพจากความร้อน' }),
 	footer: page.getByRole('contentinfo')
@@ -20,6 +20,7 @@ export type SectionName = keyof ReturnType<typeof pageSections>;
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 export async function boxOf(locator: Locator): Promise<Box | null> {
+	if (!(await locator.count())) return null;
 	const b = await locator.boundingBox();
 	return b && { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height };
 }
@@ -27,7 +28,14 @@ export async function boxOf(locator: Locator): Promise<Box | null> {
 /** The map drawing, where the Provinces and their tooltip are, without its legend. */
 export const mapCanvas = (page: Page) => page.locator('[data-map-canvas]');
 
-type Part = SectionName | 'mapDrawing' | 'legend' | 'maxTempCard' | 'heatIndexCard';
+type Part =
+	| SectionName
+	| 'mapDrawing'
+	| 'legend'
+	| 'maxTempCard'
+	| 'heatIndexCard'
+	| 'extremeDangerCard'
+	| 'dangerCard';
 
 /** Every part's box, plus the map drawing, its legend and each national card. Null when missing. */
 export async function layoutBoxes(page: Page) {
@@ -39,6 +47,8 @@ export async function layoutBoxes(page: Page) {
 	boxes.legend = await boxOf(page.getByRole('list', { name: 'ระดับความเสี่ยง' }));
 	boxes.maxTempCard = await boxOf(page.locator('[data-card="max-temp"]'));
 	boxes.heatIndexCard = await boxOf(page.locator('[data-card="heat-index"]'));
+	boxes.extremeDangerCard = await boxOf(page.locator('[data-card="extreme-danger"]'));
+	boxes.dangerCard = await boxOf(page.locator('[data-card="danger"]'));
 	return boxes;
 }
 
@@ -46,86 +56,109 @@ const READING_ORDER: SectionName[] = [
 	'heading',
 	'cards',
 	'map',
+	'ranking',
 	'forecast',
-	'dangerous',
 	'trend',
 	'advice',
 	'footer'
 ];
 
+/** The widest space between two parts that still reads as the grid's gap, not as a hole. */
+const MAX_GAP = 20;
+
 /**
- * What breaks the layout of #14 at this viewport width, as sentences; empty when it holds. The two
- * national cards are side by side at every width. A phone stacks the parts in reading order with
- * the legend under the map. A tablet puts the cards on top, the map beside the forecast and the
- * trend, then the lists, the advice and the footer. A wide screen puts the map and
- * legend on the left three rows high, the cards then the forecast in the middle, the trend on the
- * right, the lists under the middle and right, then the advice at full width and the footer.
+ * What breaks the layout of #92 at this viewport width, as sentences; empty when it holds. A phone
+ * stacks the parts in reading order, the four national cards two by two and the legend under the
+ * map. A tablet has the cards in one row on top, the map beside the ranking, the forecast beside the
+ * trend, then the advice and the footer. A wide screen has the map and its legend on the left, two
+ * rows high, the cards in one row on the right over the forecast and the wider trend, the ranking
+ * at full width, then the advice and the footer. With `forecastDays` 0 there is no forecast card and
+ * the trend takes its place too.
  */
 export function layoutProblems(
 	boxes: Awaited<ReturnType<typeof layoutBoxes>>,
-	width: number
+	width: number,
+	forecastDays = 2
 ): string[] {
 	const problems: string[] = [];
-	const missing = Object.entries(boxes).filter(([, b]) => !b);
+	const { forecast, ...always } = boxes;
+	const missing = Object.entries(always).filter(([, b]) => !b);
 	if (missing.length) return missing.map(([name]) => `${name} is not on the page`);
-	const b = boxes as Record<keyof typeof boxes, Box>;
+	if (Boolean(forecast) !== forecastDays > 0)
+		return [`the forecast card ${forecast ? 'shows' : 'is missing'} with ${forecastDays} days`];
+	const b = always as Record<keyof typeof always, Box>;
 	const near = (x: number, y: number) => Math.abs(x - y) < 2;
 	const check = (ok: boolean, problem: string) => ok || problems.push(problem);
+	const under = (lower: Box, upper: Box) =>
+		lower.top >= upper.bottom && lower.top - upper.bottom <= MAX_GAP;
+	const beside = (right: Box, left: Box) =>
+		right.left >= left.right &&
+		right.left - left.right <= MAX_GAP &&
+		near(right.top, left.top) &&
+		near(right.bottom, left.bottom);
+	const spans = (part: Box, left: Box, right: Box) =>
+		near(part.left, left.left) && near(part.right, right.right);
 
-	check(
-		near(b.maxTempCard.top, b.heatIndexCard.top) && b.heatIndexCard.left >= b.maxTempCard.right,
-		'the two national cards are not side by side'
-	);
+	check(beside(b.heatIndexCard, b.maxTempCard), 'the first two cards are not side by side');
+	check(beside(b.dangerCard, b.extremeDangerCard), 'the count cards are not side by side');
 	if (width <= PHONE_MAX_WIDTH) {
-		READING_ORDER.slice(1).forEach((name, i) => {
-			const before = READING_ORDER[i];
-			check(b[name].top >= b[before].bottom - 1, `${name} does not start below ${before}`);
+		check(
+			under(b.extremeDangerCard, b.maxTempCard) &&
+				spans(b.cards, b.extremeDangerCard, b.heatIndexCard),
+			'the cards are not two by two'
+		);
+		const order = READING_ORDER.flatMap((name) => {
+			const box = boxes[name];
+			return box ? [{ name, box }] : [];
 		});
-		for (const name of READING_ORDER) {
-			check(b[name].left >= 0 && b[name].right <= width, `${name} leaves the screen`);
+		order.slice(1).forEach(({ name, box }, i) => {
+			const before = order[i];
+			check(box.top >= before.box.bottom - 1, `${name} does not start below ${before.name}`);
+		});
+		for (const { name, box } of order) {
+			check(box.left >= 0 && box.right <= width, `${name} leaves the screen`);
 		}
 		check(b.legend.top >= b.mapDrawing.bottom, 'the legend is not under the map');
 		return problems;
 	}
+
+	check(beside(b.extremeDangerCard, b.heatIndexCard), 'the four cards are not in one row');
 	if (width < WIDE_MIN_WIDTH) {
-		check(b.map.top >= b.cards.bottom, 'the map is not under the cards');
-		check(b.map.right <= b.forecast.left, 'the map is not left of the forecast');
-		check(near(b.map.top, b.forecast.top), 'the forecast does not start on the map row');
-		check(b.trend.top >= b.forecast.bottom, 'the trend is not under the forecast');
-		check(near(b.trend.left, b.forecast.left), 'the trend is not in the forecast column');
-		check(
-			b.dangerous.top >= Math.max(b.map.bottom, b.trend.bottom),
-			'the lists are not under the map and the trend'
-		);
-		check(
-			near(b.dangerous.left, b.map.left) && near(b.dangerous.right, b.trend.right),
-			'the lists are not full width'
-		);
-		check(b.advice.top >= b.dangerous.bottom, 'the advice is not under the lists');
+		check(under(b.map, b.cards), 'the map is not under the cards');
+		check(beside(b.ranking, b.map), 'the ranking does not fill the space beside the map');
+		check(spans(b.cards, b.map, b.ranking), 'the cards are not full width');
+		if (forecast) {
+			check(under(forecast, b.map), 'the forecast is not under the map');
+			check(beside(b.trend, forecast), 'the trend does not fill the space beside the forecast');
+		}
+		check(under(b.trend, b.ranking), 'the trend is not under the ranking');
+		check(spans(b.cards, forecast ?? b.trend, b.trend), 'the trend leaves a hole in its row');
+		check(under(b.advice, b.trend), 'the advice is not under the trend');
+		check(spans(b.advice, b.map, b.ranking), 'the advice is not full width');
 		check(b.footer.top >= b.advice.bottom, 'the footer is not last');
 		return problems;
 	}
 
-	check(b.map.right <= b.cards.left, 'the map is not left of the cards');
+	check(
+		b.cards.left >= b.map.right && b.cards.left - b.map.right <= MAX_GAP,
+		'the map is not left of the cards'
+	);
 	check(near(b.map.top, b.cards.top), 'the map does not start on the cards row');
-	check(near(b.map.bottom, b.dangerous.bottom), 'the map does not span down to the lists');
-	check(b.forecast.top >= b.cards.bottom, 'the forecast is not under the cards');
-	check(near(b.forecast.left, b.cards.left), 'the forecast is not in the cards column');
-	check(b.trend.left >= Math.max(b.cards.right, b.forecast.right), 'the trend is not on the right');
-	check(near(b.trend.top, b.cards.top), 'the trend does not start on the cards row');
-	check(
-		b.dangerous.top >= Math.max(b.forecast.bottom, b.trend.bottom),
-		'the lists are not under the forecast and the trend'
-	);
-	check(
-		near(b.dangerous.left, b.cards.left) && near(b.dangerous.right, b.trend.right),
-		'the lists do not span the middle and right columns'
-	);
-	check(b.advice.top >= b.dangerous.bottom, 'the advice is not under the lists');
-	check(
-		near(b.advice.left, b.map.left) && near(b.advice.right, b.trend.right),
-		'the advice is not full width'
-	);
+	if (forecast) {
+		check(under(forecast, b.cards), 'the forecast is not under the cards');
+		check(beside(b.trend, forecast), 'the trend does not fill the space beside the forecast');
+		check(
+			forecast.right - forecast.left < b.trend.right - b.trend.left,
+			'the forecast is not narrower than the trend'
+		);
+	}
+	check(under(b.trend, b.cards), 'the trend is not under the cards');
+	check(spans(b.cards, forecast ?? b.trend, b.trend), 'the trend leaves a hole in its row');
+	check(near(b.map.bottom, b.trend.bottom), 'the map does not span down to the trend');
+	check(under(b.ranking, b.map), 'the ranking is not under the map');
+	check(spans(b.ranking, b.map, b.trend), 'the ranking is not full width');
+	check(under(b.advice, b.ranking), 'the advice is not under the ranking');
+	check(spans(b.advice, b.map, b.trend), 'the advice is not full width');
 	check(b.footer.top >= b.advice.bottom, 'the footer is not last');
 	check(b.legend.left >= b.mapDrawing.right, 'the legend is not beside the map');
 	return problems;

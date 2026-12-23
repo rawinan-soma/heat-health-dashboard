@@ -13,7 +13,7 @@ export type MapEvent =
 	| { kind: 'leave' }
 	/** A press on a Province. A mouse has already shown it by hovering; a touch shows it first. */
 	| { kind: 'tap'; anchor: Anchor; pointer: 'mouse' | 'touch' }
-	/** A Province chosen from the list of dangerous Provinces, by tap, click or keyboard. */
+	/** A Province chosen from the Province Ranking, by tap, click or keyboard. */
 	| { kind: 'select'; anchor: Anchor }
 	| { kind: 'dismiss' };
 

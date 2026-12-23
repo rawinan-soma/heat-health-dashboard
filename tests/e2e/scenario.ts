@@ -55,14 +55,68 @@ export function expectedForecastCards(shown: number): string[] {
 		);
 }
 
-/** Today's two national card texts, whitespace collapsed. */
-export function expectedTodayCards(): { maxTemp: string; heatIndex: string } {
+/** Today's four national card texts, whitespace collapsed. */
+export type TodayCards = {
+	maxTemp: string;
+	heatIndex: string;
+	extremeDanger: string;
+	danger: string;
+};
+
+export function expectedTodayCards(): TodayCards {
 	const { maxTemp, heatIndex, label } = expectedNational.today;
 	return {
-		maxTemp: `อุณหภูมิสูงสุด ${maxTemp} °C (เฉลี่ยทั้งประเทศ)`,
-		heatIndex: `ดัชนีความร้อนสูงสุด ${heatIndex} °C (เฉลี่ยทั้งประเทศ) ${label}`
+		maxTemp: `อุณหภูมิสูงสุดเฉลี่ย ${maxTemp} °C`,
+		heatIndex: `ดัชนีความร้อนสูงสุดเฉลี่ย ${heatIndex} °C ${label}`,
+		extremeDanger: 'จังหวัดระดับอันตรายมาก 1 จังหวัด',
+		danger: 'จังหวัดระดับอันตราย 1 จังหวัด'
 	};
 }
+
+/** The same cards when no Province has a reading today. */
+export const NO_DATA_TODAY_CARDS: TodayCards = {
+	maxTemp: 'อุณหภูมิสูงสุดเฉลี่ย — ไม่มีข้อมูล',
+	heatIndex: 'ดัชนีความร้อนสูงสุดเฉลี่ย — ไม่มีข้อมูล',
+	extremeDanger: 'จังหวัดระดับอันตรายมาก — ไม่มีข้อมูล',
+	danger: 'จังหวัดระดับอันตราย — ไม่มีข้อมูล'
+};
+
+/** Each card's `data-card`. */
+const cardId: Record<keyof TodayCards, string> = {
+	maxTemp: 'max-temp',
+	heatIndex: 'heat-index',
+	extremeDanger: 'extreme-danger',
+	danger: 'danger'
+};
+
+/** The texts of today's four national cards on the page, whitespace collapsed. */
+export async function todayCards(page: Page): Promise<TodayCards> {
+	const text = async (card: keyof TodayCards) =>
+		(await page.locator(`[data-card="${cardId[card]}"]`).innerText()).replace(/\s+/g, ' ').trim();
+	return {
+		maxTemp: await text('maxTemp'),
+		heatIndex: await text('heatIndex'),
+		extremeDanger: await text('extremeDanger'),
+		danger: await text('danger')
+	};
+}
+
+/**
+ * The Province Ranking's rows for that answer. The Provinces of the recorded hours all read 38.2, so
+ * they come in Province order.
+ */
+export const expectedRanking = [
+	'1 กรุงเทพมหานคร 59.5 °C อันตรายมาก',
+	'2 ชลบุรี 46.8 °C อันตราย',
+	'3 สมุทรปราการ 38.2 °C เตือนภัย',
+	'4 นนทบุรี 38.2 °C เตือนภัย',
+	'5 ปทุมธานี 38.2 °C เตือนภัย',
+	'6 พระนครศรีอยุธยา 38.2 °C เตือนภัย',
+	'7 อ่างทอง 38.2 °C เตือนภัย',
+	'8 ลพบุรี 38.2 °C เตือนภัย',
+	'9 สิงห์บุรี 38.2 °C เตือนภัย',
+	'10 ชัยนาท 38.2 °C เตือนภัย'
+];
 
 export const SERVER_ERROR: FakeTmdAnswer = {
 	kind: 'error',
@@ -209,9 +263,24 @@ export const expectedShortDays = {
 		'50': 'เชียงใหม่ ดัชนีความร้อน 46.8 °C ระดับ อันตราย อุณหภูมิสูงสุด 34.0 °C'
 	},
 	levels: { '20': 'no-data', '50': 'danger' } satisfies Record<string, MapLevel>,
-	dangerous: ['อันตรายมาก 0 จังหวัด', 'อันตราย 1 จังหวัด', 'เชียงใหม่ 46.8 °C'],
-	maxTemp: 'อุณหภูมิสูงสุด 34.1 °C (เฉลี่ยทั้งประเทศ)',
-	heatIndex: 'ดัชนีความร้อนสูงสุด 38.3 °C (เฉลี่ยทั้งประเทศ) เตือนภัย',
+	ranking: [
+		'1 เชียงใหม่ 46.8 °C อันตราย',
+		'2 กรุงเทพมหานคร 38.2 °C เตือนภัย',
+		'3 สมุทรปราการ 38.2 °C เตือนภัย',
+		'4 นนทบุรี 38.2 °C เตือนภัย',
+		'5 ปทุมธานี 38.2 °C เตือนภัย',
+		'6 พระนครศรีอยุธยา 38.2 °C เตือนภัย',
+		'7 อ่างทอง 38.2 °C เตือนภัย',
+		'8 ลพบุรี 38.2 °C เตือนภัย',
+		'9 สิงห์บุรี 38.2 °C เตือนภัย',
+		'10 ชัยนาท 38.2 °C เตือนภัย'
+	],
+	today: {
+		maxTemp: 'อุณหภูมิสูงสุดเฉลี่ย 34.1 °C',
+		heatIndex: 'ดัชนีความร้อนสูงสุดเฉลี่ย 38.3 °C เตือนภัย',
+		extremeDanger: 'จังหวัดระดับอันตรายมาก 0 จังหวัด',
+		danger: 'จังหวัดระดับอันตราย 1 จังหวัด'
+	} satisfies TodayCards,
 	forecast: [
 		'พรุ่งนี้ 14 ธ.ค. 36.3 °C เตือนภัย ข้อมูลถึง 11:00 น.',
 		`15 ธ.ค. 36.4 °C เตือนภัย ${WEATHERAPI_SOURCE}`

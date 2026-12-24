@@ -103,6 +103,18 @@ export const SHORT_DAYS_PORT = 4182;
 export const SHORT_DAYS_URL = `http://127.0.0.1:${SHORT_DAYS_PORT}`;
 
 /**
+ * The global setup fills this database with a fetch at FETCH_AT that gives each Region its own
+ * weather and fails three of the five Provinces of ตะวันตก (regionsRespond). Its server runs at
+ * FETCHED_NOW.
+ */
+export const REGIONS_DATABASE_PATH = resolve('.e2e/regions.db');
+export const REGIONS_PORT = 4184;
+export const REGIONS_URL = `http://127.0.0.1:${REGIONS_PORT}`;
+
+/** forecast-days.test.ts serves the fetched database here with fewer forecast days. */
+export const FEWER_DAYS_PORT = 4183;
+
+/**
  * A copy of the full database with a year of older hours, which the render-time gate makes and
  * starts its own servers on, one at a time.
  */

@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { axeViolations } from '../gates/measure.ts';
 import { SHORT_DAYS_URL } from './database.ts';
+import { pageSections } from './page-layout.ts';
 import { pointInsideProvince } from './province-point.ts';
-import { expectedShortDays, legendColour } from './scenario.ts';
+import { expectedShortDays, legendColour, todayCards } from './scenario.ts';
 
 test.use({ baseURL: SHORT_DAYS_URL });
 
@@ -40,20 +41,15 @@ test('a Province whose day lacks 18:00 has no data, and one that lacks only morn
 	}
 });
 
-test('the Province without data stays out of the national means and the dangerous-Province lists', async ({
+test('the Province without data stays out of the national cards and the Province Ranking', async ({
 	page
 }) => {
 	await page.goto('/');
-	await expect(page.locator('[data-card="max-temp"]')).toHaveText(expectedShortDays.maxTemp, {
-		useInnerText: true
-	});
-	await expect(page.locator('[data-card="heat-index"]')).toHaveText(expectedShortDays.heatIndex, {
-		useInnerText: true
-	});
-	const lists = page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
-	await expect(lists.locator('h3, button')).toHaveText(expectedShortDays.dangerous, {
-		useInnerText: true
-	});
+	expect(await todayCards(page)).toEqual(expectedShortDays.today);
+	await expect(pageSections(page).ranking.locator('tbody tr')).toHaveText(
+		expectedShortDays.ranking,
+		{ useInnerText: true }
+	);
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 

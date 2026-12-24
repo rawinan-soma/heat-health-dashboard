@@ -3,12 +3,11 @@ import {
 	riskLevel,
 	roundHeatIndex,
 	roundTenth,
-	dangerousRiskLevels,
-	type DangerousRiskLevel,
 	type RiskLevel,
 	type RoundedHeatIndex
 } from '../heat-index.ts';
 import { points, provinces } from '../reference/index.ts';
+import { regionOf, regions, type Region } from '../reference/regions.ts';
 import { addDays, dateBkk, hourBkk } from './bangkok-time.ts';
 import type { Db } from './db/client.ts';
 import {
@@ -45,11 +44,18 @@ export type ProvinceToday = {
 	reading: ProvinceReading | null;
 };
 
-export type DangerousProvince = {
-	provCode: string;
-	name: string;
-	provinceHeatIndex: RoundedHeatIndex;
+/** A Province in the Province Ranking, which holds only Provinces with a reading. */
+export type RankedProvince = ProvinceToday & { reading: ProvinceReading };
+
+/** Today's Region Heat Index, over the Region's Provinces with a reading. */
+export type RegionReading = {
+	regionHeatIndex: RoundedHeatIndex;
+	/** null below 27.0 °C. */
+	riskLevel: RiskLevel | null;
 };
+
+/** A Region with fewer than half of its Provinces with a reading has none itself. */
+export type RegionToday = { region: Region; name: string; reading: RegionReading | null };
 
 /**
  * A day's national values over the Provinces with a reading that day; a Province with no reading
@@ -109,10 +115,14 @@ export type Dashboard = {
 	latestRun: { id: number; scheduledSlot: Date } | null;
 	provinces: ProvinceToday[];
 	/**
-	 * Today's Provinces at each listed Risk Level, hottest first, Provinces with the same Province
-	 * Heat Index in the order of `provinces`. A level with no Province has an empty list.
+	 * The Province Ranking: today's Provinces with a reading, hottest first, Provinces with the same
+	 * Province Heat Index in the order of `provinces`.
 	 */
-	dangerousProvinces: Record<DangerousRiskLevel, DangerousProvince[]>;
+	ranking: RankedProvince[];
+	/** How many Provinces are at each level today. With `missingProvinces` they add up to all 77. */
+	levelCounts: Record<RiskLevel | 'normal', number>;
+	/** The six Regions, in the order of `regions` in the reference data. */
+	regions: RegionToday[];
 	national: NationalDay;
 	/** The configured number of days after today, in order. */
 	forecast: ForecastDay[];
@@ -336,6 +346,9 @@ function forecastAndTrend(
 		name: province.prov_th,
 		reading: todayDays[index] && provinceReading(todayDays[index])
 	}));
+	const ranking = provincesToday
+		.filter((province): province is RankedProvince => province.reading !== null)
+		.sort((a, b) => b.reading.provinceHeatIndex - a.reading.provinceHeatIndex);
 	const withTmdValue = provinces.filter((_, i) =>
 		[todayDays, ...tmdLaterDays].some((days) => days[i])
 	);
@@ -345,7 +358,15 @@ function forecastAndTrend(
 			...expiriesOf((weatherApiDays ?? []).filter((day) => day !== null))
 		]),
 		provinces: provincesToday,
-		dangerousProvinces: dangerousProvinces(provincesToday),
+		ranking,
+		levelCounts: levelCounts(ranking),
+		regions: regions.map(({ region, name }) => ({
+			region,
+			name,
+			reading: regionReading(
+				todayDays.filter((_, i) => regionOf.get(provinces[i].prov_code) === region)
+			)
+		})),
 		national: { date: today, reading: nationalReading(todayDays) },
 		forecast: laterDays.map(({ days, source }, index) => ({
 			date: shownDates[index + 1],
@@ -357,21 +378,10 @@ function forecastAndTrend(
 	};
 }
 
-function dangerousProvinces(
-	provincesToday: ProvinceToday[]
-): Record<DangerousRiskLevel, DangerousProvince[]> {
-	const at = (level: DangerousRiskLevel) =>
-		provincesToday
-			.flatMap(({ provCode, name, reading }) =>
-				reading?.riskLevel === level
-					? [{ provCode, name, provinceHeatIndex: reading.provinceHeatIndex }]
-					: []
-			)
-			.sort((a, b) => b.provinceHeatIndex - a.provinceHeatIndex);
-	return Object.fromEntries(dangerousRiskLevels.map((level) => [level, at(level)])) as Record<
-		DangerousRiskLevel,
-		DangerousProvince[]
-	>;
+function levelCounts(ranking: RankedProvince[]): Dashboard['levelCounts'] {
+	const counts = { 'extreme-danger': 0, danger: 0, warning: 0, watch: 0, normal: 0 };
+	for (const { reading } of ranking) counts[reading.riskLevel ?? 'normal']++;
+	return counts;
 }
 
 function provinceReading(day: PointDay): ProvinceReading {
@@ -393,18 +403,31 @@ function trendReading(days: (PointDay | null)[]): NationalReading | null {
 	return missing > MAX_MISSING_PROVINCES ? null : nationalReading(days);
 }
 
-/** The National Heat Index averages the unrounded Province Heat Indexes, then rounds. */
+const withReading = (days: (PointDay | null)[]) => days.filter((day) => day !== null);
+
+const mean = (days: PointDay[], value: (day: PointDay) => number) =>
+	days.reduce((sum, day) => sum + value(day), 0) / days.length;
+
+/** The National and Region Heat Indexes average the unrounded Province Heat Indexes, then round. */
+const meanHeatIndex = (days: PointDay[]) =>
+	roundHeatIndex(mean(days, (day) => day.dailyMaxHeatIndex));
+
+function regionReading(days: (PointDay | null)[]): RegionReading | null {
+	const read = withReading(days);
+	if (read.length * 2 < days.length) return null;
+	const regionHeatIndex = meanHeatIndex(read);
+	return { regionHeatIndex, riskLevel: riskLevel(regionHeatIndex) };
+}
+
 function nationalReading(days: (PointDay | null)[]): NationalReading | null {
-	const read = days.filter((day): day is PointDay => day !== null);
+	const read = withReading(days);
 	if (read.length === 0) return null;
-	const mean = (value: (day: PointDay) => number) =>
-		read.reduce((sum, day) => sum + value(day), 0) / read.length;
-	const nationalHeatIndex = roundHeatIndex(mean((day) => day.dailyMaxHeatIndex));
+	const nationalHeatIndex = meanHeatIndex(read);
 	const coveredUntils = read.flatMap((day) => day.coveredUntil ?? []);
 	return {
 		nationalHeatIndex,
 		riskLevel: riskLevel(nationalHeatIndex),
-		maxTempC: roundTenth(mean((day) => day.maxTempC)),
+		maxTempC: roundTenth(mean(read, (day) => day.maxTempC)),
 		...(coveredUntils.length > 0 && { coveredUntil: Math.min(...coveredUntils) })
 	};
 }

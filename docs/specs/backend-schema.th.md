@@ -7,7 +7,7 @@
 | **เวอร์ชัน** | 0.6 |
 | **วันที่** | 2026-12-23 |
 | **สถานะ** | Draft |
-| **มาจาก** | [SRS](srs.th.md) v0.7 (Draft) และ [TRD](trd.th.md) v0.7 (Draft); คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft นอกจากนี้ยังมาจาก [`GLOSSARY.md`](../../GLOSSARY.md), ADR [0001](../adr/0001-compute-heat-index-with-nws.md), [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md) และ [0008](../adr/0008-day-after-tomorrow-from-weatherapi.md) และ issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9), [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60), [#64](https://github.com/rawinan-soma/heat-health-dashboard/issues/64), [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68) และ [#87](https://github.com/rawinan-soma/heat-health-dashboard/issues/87) |
+| **มาจาก** | [SRS](srs.th.md) v0.8 (Draft) และ [TRD](trd.th.md) v0.8 (Draft); คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft นอกจากนี้ยังมาจาก [`GLOSSARY.md`](../../GLOSSARY.md), ADR [0001](../adr/0001-compute-heat-index-with-nws.md), [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md) และ [0008](../adr/0008-day-after-tomorrow-from-weatherapi.md) และ issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9), [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60), [#64](https://github.com/rawinan-soma/heat-health-dashboard/issues/64), [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68) และ [#87](https://github.com/rawinan-soma/heat-health-dashboard/issues/87) |
 
 > **เอกสารนี้เป็นเจ้าของแบบจำลองข้อมูลทั้งหมด:** ER diagram, ตาราง, คอลัมน์, ความสัมพันธ์, enum, การเข้าถึง, การเก็บรักษา และ migration ความต้องการด้านความเป็นส่วนตัวและการเก็บรักษามาจาก SRS §5.3 และ §5.4 เอกสารนี้แสดงเพียงว่าโครงสร้างข้อมูลตอบความต้องการเหล่านั้นอย่างไร
 
@@ -58,7 +58,7 @@
 | temp_c | REAL | ไม่ | | | General | อุณหภูมิอากาศเป็น °C คือ `tc` ของ TMD เป็นข้อมูลนำเข้าของดัชนีความร้อน (FR-07) |
 | humidity | REAL | ไม่ | | | General | ความชื้นสัมพัทธ์เป็น % คือ `rh` ของ TMD เป็นข้อมูลนำเข้าของดัชนีความร้อน (FR-07) |
 
-- **Check constraint:** ไม่มี ก่อนจะเขียนสิ่งใด TMD client ไม่รับคำตอบที่รูปแบบผิด มีชั่วโมงที่เวลาไม่ถูกต้อง หรือมีชั่วโมงนอกวันที่ขอ (#61) และข้ามชั่วโมงที่อุณหภูมิหรือความชื้นไม่ใช่ตัวเลข (#81) ทั้ง client และฐานข้อมูลไม่ได้ตรวจว่าตัวเลขอยู่ในช่วงที่เป็นไปได้หรือไม่
+- **Check constraint:** ไม่มี ก่อนจะเขียนสิ่งใด TMD client ไม่รับคำตอบที่รูปแบบผิด มีชั่วโมงที่เวลาไม่ถูกต้อง หรือมีชั่วโมงนอกวันที่ขอ (#61) และข้ามชั่วโมงที่อุณหภูมิหรือความชื้นไม่ใช่ตัวเลข (#81) หรืออยู่นอกช่วง −50 ถึง 60 °C หรือ 0 ถึง 100 % (#89) WeatherAPI client ข้ามชั่วโมงเช่นนั้นด้วยการตรวจเดียวกัน (#87) ส่วนฐานข้อมูลเองไม่ตรวจช่วงของค่า
 - **ค่าที่ขาด:** ชั่วโมงที่ TMD ไม่ได้ส่งมาไม่มีแถว ทั้งสองค่าเป็น NOT NULL จึงเก็บชั่วโมงที่มีเพียงค่าเดียวไม่ได้
 - **ไม่เก็บ:** ค่า heat index ของผู้ให้บริการใด (ADR 0001) และค่าที่การดึงครั้งใหม่แทนที่ไปแล้ว
 

@@ -5,6 +5,7 @@ import {
 	ADVICE_PUBLIC,
 	adviceCardText,
 	boxOf,
+	everyProvinceButton,
 	EDGE_PROVINCES,
 	expectedAdvice,
 	expectedFooterLines,
@@ -12,7 +13,8 @@ import {
 	layoutBoxes,
 	layoutProblems,
 	mapCanvas,
-	pageSections
+	pageSections,
+	WIDE_MIN_WIDTH
 } from './page-layout.ts';
 import { pointInsideProvince } from './province-point.ts';
 
@@ -24,7 +26,7 @@ const TABLET = { width: 900, height: 1000 };
 const DESKTOP = { width: 1280, height: 900 };
 
 for (const viewport of [PHONE, WIDE_PHONE]) {
-	test(`stacks the parts in one column in the order of #14 with the legend under the map, at ${viewport.width} px`, async ({
+	test(`stacks the parts in one column in the order of #92 with the legend under the map, at ${viewport.width} px`, async ({
 		page
 	}) => {
 		await page.setViewportSize(viewport);
@@ -37,13 +39,26 @@ for (const viewport of [PHONE, WIDE_PHONE]) {
 	});
 }
 
-test('puts the cards on top and the map beside the forecast and the trend, at 900 px', async ({
+test('puts the cards on top, the map beside the ranking and the forecast beside the trend, at 900 px', async ({
 	page
 }) => {
 	await page.setViewportSize(TABLET);
 	await page.goto('/');
 	expect(layoutProblems(await layoutBoxes(page), TABLET.width)).toEqual([]);
 });
+
+for (const width of [320, 360, 761, 768, 1024, 1280]) {
+	test(`keeps the ranking table and its button inside their card, at ${width} px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/');
+		await page.evaluate(() => document.fonts.ready);
+		const { ranking } = pageSections(page);
+		for (const part of [ranking.getByRole('table'), everyProvinceButton(page)])
+			expect(inside((await boxOf(part))!, (await boxOf(ranking))!)).toBe(true);
+	});
+}
 
 for (const width of [320, 360, 1024, 1280, 1440]) {
 	test(`breaks the trend heading only between its two phrases, at ${width} px`, async ({
@@ -60,7 +75,10 @@ for (const width of [320, 360, 1024, 1280, 1440]) {
 			expect(await phrase.evaluate((node) => node.getClientRects().length)).toBe(1);
 			expect(inside((await boxOf(phrase))!, (await boxOf(heading))!)).toBe(true);
 		}
-		expect((await boxOf(coming))!.top).toBeGreaterThan((await boxOf(past))!.top);
+		const [first, second] = [(await boxOf(past))!, (await boxOf(coming))!];
+		// The wide screen's trend card has room for both phrases on one line since #92.
+		if (width < WIDE_MIN_WIDTH) expect(second.top).toBeGreaterThan(first.top);
+		else expect(second.left).toBeGreaterThanOrEqual(first.right);
 	});
 }
 
@@ -83,9 +101,20 @@ test.describe('on a 360 px phone', () => {
 test.describe('on a wide screen', () => {
 	test.use({ viewport: DESKTOP });
 
-	test('lays the parts out on the four-column grid of #14', async ({ page }) => {
+	test('puts the map on the left, the cards over the forecast and the trend, and the Regions, the counts and the ranking under them', async ({
+		page
+	}) => {
 		await page.goto('/');
 		expect(layoutProblems(await layoutBoxes(page), DESKTOP.width)).toEqual([]);
+	});
+
+	test('stacks the two forecast days', async ({ page }) => {
+		await page.goto('/');
+		const days = pageSections(page).forecast.getByRole('listitem');
+		await expect(days).toHaveCount(2);
+		const [tomorrow, dayAfter] = [await boxOf(days.first()), await boxOf(days.last())];
+		expect(dayAfter!.top).toBeGreaterThanOrEqual(tomorrow!.bottom);
+		expect(dayAfter!.left).toBe(tomorrow!.left);
 	});
 
 	test('shows the advice as a table with one row per level, lowest first', async ({ page }) => {

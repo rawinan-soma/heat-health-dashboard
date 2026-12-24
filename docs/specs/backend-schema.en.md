@@ -7,7 +7,7 @@
 | **Version** | 0.6 |
 | **Date** | 2026-12-23 |
 | **Status** | Draft |
-| **Derived from** | [SRS](srs.en.md) v0.7 (Draft), [TRD](trd.en.md) v0.7 (Draft). The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Also [`GLOSSARY.md`](../../GLOSSARY.md), ADRs [0001](../adr/0001-compute-heat-index-with-nws.md), [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md) and [0008](../adr/0008-day-after-tomorrow-from-weatherapi.md), and issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9), [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60), [#64](https://github.com/rawinan-soma/heat-health-dashboard/issues/64), [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68) and [#87](https://github.com/rawinan-soma/heat-health-dashboard/issues/87) |
+| **Derived from** | [SRS](srs.en.md) v0.8 (Draft), [TRD](trd.en.md) v0.8 (Draft). The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Also [`GLOSSARY.md`](../../GLOSSARY.md), ADRs [0001](../adr/0001-compute-heat-index-with-nws.md), [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md) and [0008](../adr/0008-day-after-tomorrow-from-weatherapi.md), and issues [#9](https://github.com/rawinan-soma/heat-health-dashboard/issues/9), [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60), [#64](https://github.com/rawinan-soma/heat-health-dashboard/issues/64), [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68) and [#87](https://github.com/rawinan-soma/heat-health-dashboard/issues/87) |
 
 > **This document owns the whole data model:** the ER diagram, tables, columns, relationships, enums, access, retention and migration. Privacy and retention requirements come from SRS §5.3 and §5.4; this document only shows how the data structure meets them.
 
@@ -58,7 +58,7 @@ The hourly values of each Point (FR-04). A fetch replaces each hour it brings an
 | temp_c | REAL | No | | | General | Air temperature in °C, TMD's `tc`. Input to the Heat Index (FR-07) |
 | humidity | REAL | No | | | General | Relative humidity in %, TMD's `rh`. Input to the Heat Index (FR-07) |
 
-- **Check constraints:** none. Before anything is written, the TMD client refuses an answer with a wrong shape, an hour without a valid time or an hour outside the requested days (#61), and leaves out an hour whose temperature or humidity is not a number (#81). Neither the client nor the database checks that a number is in a plausible range.
+- **Check constraints:** none. Before anything is written, the TMD client refuses an answer with a wrong shape, an hour without a valid time or an hour outside the requested days (#61), and leaves out an hour whose temperature or humidity is not a number (#81) or is outside −50 to 60 °C or 0 to 100 % (#89). The WeatherAPI client leaves out such hours by the same check (#87). The database itself checks no range.
 - **Missing values:** an hour TMD did not send has no row. Both values are NOT NULL, so an hour with only one of them cannot be stored.
 - **Not stored:** any heat index from a provider (ADR 0001), and the value that a newer fetch replaced.
 

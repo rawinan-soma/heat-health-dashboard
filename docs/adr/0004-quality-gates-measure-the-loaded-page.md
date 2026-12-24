@@ -4,7 +4,7 @@
 
 - **Size** is the sum of every resource Chromium loads for `/` on a database with all 77 Points, each gzipped at level 9 as the Node server precompresses its assets. That counts the HTML with its inline map, the JavaScript (the TopoJSON is inside it), the CSS and the Kanit font files the page uses. A KB is 1,000 bytes, the stricter reading.
 - **Render time** is the time from request to the last byte of `GET /` over loopback, on a database with all 77 Points and the hours and Fetch Runs of a year, because no past hour is ever deleted (ADR 0006). The test starts three fresh servers and times the first request of each, which also computes the page's read model, then times 20 more requests on the last one. The median of each series must be at most 500 ms.
-- **Accessibility** runs axe-core with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` at 1280 px and 360 px: with data at every Risk Level, with all 77 Points, with a Province pinned from the list by the keyboard, and with the fetch-failed banner on an empty and on an expired database.
+- **Accessibility** runs axe-core with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` at 1280 px and 360 px: with data at every Risk Level, with all 77 Points, with a Province pinned from the list by the keyboard, with the dialog of all 77 Provinces open (#94), and with the fetch-failed banner on an empty and on an expired database.
 
 ## Considered options
 

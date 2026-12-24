@@ -17,7 +17,7 @@ import {
 	STALE_URL
 } from './database.ts';
 import { copyImage, runDashboardImage } from './image-job.ts';
-import { layoutBoxes, layoutProblems } from './page-layout.ts';
+import { layoutBoxes, layoutProblems, regionSelect, zoomProblems } from './page-layout.ts';
 import { expectedForecastCards } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
@@ -81,6 +81,10 @@ test('renders the image page in the wide-screen layout with its Data Time, addre
 	await expect(page.getByRole('link', { name: /บันทึกเป็นภาพ/ })).toHaveCount(0);
 	await expect(page.getByRole('tooltip')).toHaveCount(0);
 	await expect(page.getByText(TAP_HINT), 'nothing can be tapped in an image').toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'ดูเพิ่มเติม' })).toHaveCount(0);
+	await expect(page.locator('dialog')).toHaveCount(0);
+	await expect(regionSelect(page)).toHaveCount(0);
+	expect(await zoomProblems(page, null), 'the whole country').toEqual([]);
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
 });
 

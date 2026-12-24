@@ -15,8 +15,9 @@ import {
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { mapLevels } from '../../../../src/lib/map-level.ts';
+import { mapLevels, mapLevelStyle, type MapLevel } from '../../../../src/lib/map-level.ts';
 import { provinces } from '../../../../src/lib/reference/index.ts';
+import { regionOf, regions, type Region } from '../../../../src/lib/reference/regions.ts';
 import { dateBkk, hourlySlotAt } from '../../../../src/lib/server/bangkok-time.ts';
 import { forecastDaysFromEnv } from '../../../../src/lib/server/forecast-days.ts';
 import {
@@ -37,8 +38,11 @@ import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts'
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
 	adviceCardText,
+	barsOf,
 	boxOf,
 	EDGE_PROVINCES,
+	everyProvinceButton,
+	everyProvinceDialog,
 	expectedAdvice,
 	expectedFooterLines,
 	inside,
@@ -46,7 +50,11 @@ import {
 	layoutProblems,
 	mapCanvas,
 	pageSections,
-	PHONE_MAX_WIDTH
+	PHONE_MAX_WIDTH,
+	regionSelect,
+	textOutsideItsColumn,
+	tooltipProblems,
+	zoomProblems
 } from '../../../../tests/e2e/page-layout.ts';
 import { tabToProvince } from '../../../../tests/e2e/keyboard.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
@@ -60,18 +68,29 @@ import {
 	expectedForecastCards,
 	expectedNational,
 	expectedProvinces,
+	expectedRanking,
+	expectedCounts,
+	expectedCountsApart,
+	expectedRegions,
+	expectedRegionsApart,
 	expectedShortDays,
 	expectedTodayCards,
 	expectedTooltip,
 	expectedTrend,
 	legendColour,
+	MISSING_WEST_PROVINCES,
+	NO_DATA_TODAY_CARDS,
 	PARTIAL_TREND_DAY,
 	provinceAt,
+	regionsRespond,
 	respond as e2eRespond,
 	SERVER_ERROR,
 	shortDaysRespond,
+	todayCards,
 	trendRespond,
-	WEATHERAPI_SOURCE
+	WEATHERAPI_SOURCE,
+	type RegionBar,
+	type TodayCards
 } from '../../../../tests/e2e/scenario.ts';
 
 const usage =
@@ -82,7 +101,7 @@ const usage =
   image   --run <id> [--url <url>]   (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run; --url is for a node run)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
-  drive   <page|layout|map|tooltip|provinces|cards|trend|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|layout|map|tooltip|zoom|provinces|dialog|cards|trend|charts|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -115,16 +134,18 @@ type Scenario = {
 		cards?(shown: number): PinnedCards;
 		/** The trend's days, oldest first, as `<date> <value or ->`. */
 		trend?: string[];
-		/** The dangerous-Province section: each level heading, then its names or its empty note. */
-		dangerous?: string[];
+		/** The Province Ranking's rows, or its one no-data line. */
+		ranking?: string[];
+		/** What the chart of the Regions shows, in its order. */
+		regions?: RegionBar[];
+		/** What the chart of the counts shows, as `<level> <count>`, and the line under it. */
+		counts?: string[];
 	};
 };
 
-type PinnedCards = {
+type PinnedCards = TodayCards & {
 	stamp: string;
-	maxTemp: string;
-	heatIndex: string;
-	forecastHeading: string;
+	forecastHeading: string | null;
 	forecast: string[];
 };
 
@@ -146,7 +167,8 @@ function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 	};
 }
 
-const forecastHeading = (days: number) => `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ`;
+const forecastHeading = (days: number) =>
+	days ? `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ` : null;
 
 /** The card of 2026-12-15 while the server's day is 12-13: WeatherAPI's recorded day, or none. */
 const DAY_AFTER = expectedForecastCards(2)[1];
@@ -154,11 +176,18 @@ const DAY_AFTER_NO_DATA = `15 ธ.ค. — ไม่มีข้อมูล ${W
 
 const MALFORMED_PROVINCES = ['95', '96'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
+const THREE_PROVINCES = ['50', '65', '96'];
 const DATA_TIME = `ข้อมูลล่าสุด: ${expectedNational.dataTime}`;
 /** A Province with the recorded hours of a fetch on 2026-12-13. */
 const RECORDED = expectedProvinces['65'];
 const recordedTooltip = (code: string) =>
 	`${provinceName(code)} ดัชนีความร้อน ${RECORDED.heatIndex} °C ระดับ ${RECORDED.label} อุณหภูมิสูงสุด ${RECORDED.maxTemp} °C`;
+
+/** The first ten rows of the ranking when these Provinces all have the recorded hours. */
+const recordedRanking = (codes: string[]) =>
+	codes
+		.slice(0, 10)
+		.map((code, i) => `${i + 1} ${provinceName(code)} ${RECORDED.heatIndex} °C ${RECORDED.label}`);
 
 const scenarios: Record<string, Scenario> = {
 	e2e: {
@@ -176,12 +205,19 @@ const scenarios: Record<string, Scenario> = {
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedForecastCards(shown)
 			}),
-			dangerous: [
-				'อันตรายมาก 1 จังหวัด',
-				`${expectedProvinces['10'].name} ${expectedProvinces['10'].heatIndex} °C`,
-				'อันตราย 1 จังหวัด',
-				`${expectedProvinces['20'].name} ${expectedProvinces['20'].heatIndex} °C`
-			]
+			ranking: expectedRanking,
+			regions: expectedRegions,
+			counts: [...expectedCounts, 'ไม่มีข้อมูล 1 จังหวัด']
+		}
+	},
+	regions: {
+		description:
+			'each Region at a level of its own, and three of the five Provinces of ตะวันตก answer HTTP 500, so that Region has no value (tests/e2e/scenario.ts)',
+		fetch: () => regionsRespond,
+		pinned: {
+			...pinnedNoData(MISSING_WEST_PROVINCES),
+			regions: expectedRegionsApart,
+			counts: [...expectedCountsApart, 'ไม่มีข้อมูล 3 จังหวัด']
 		}
 	},
 	'weatherapi-fails': {
@@ -209,12 +245,8 @@ const scenarios: Record<string, Scenario> = {
 		pinned: {
 			levels: { '10': 'warning' },
 			tooltip: recordedTooltip,
-			dangerous: [
-				'อันตรายมาก 0 จังหวัด',
-				'ไม่มีจังหวัดระดับอันตรายมาก',
-				'อันตราย 0 จังหวัด',
-				'ไม่มีจังหวัดระดับอันตราย'
-			]
+			ranking: recordedRanking(provinces.map((p) => p.prov_code)),
+			counts: ['ปกติ 0', 'เฝ้าระวัง 0', 'เตือนภัย 77', 'อันตราย 0', 'อันตรายมาก 0']
 		}
 	},
 	'all-fail': {
@@ -232,13 +264,13 @@ const scenarios: Record<string, Scenario> = {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
 				stamp: 'ข้อมูลล่าสุด: 12 ธ.ค. 2569 06:00 น.',
-				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
-				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				...NO_DATA_TODAY_CARDS,
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', DAY_AFTER_NO_DATA]
 			}),
 			trend: ['2026-12-08 -', '2026-12-09 -', '2026-12-10 -', '2026-12-11 -', '2026-12-12 38.2'],
-			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
+			ranking: ['ไม่มีข้อมูล'],
+			counts: ['ไม่มีข้อมูล']
 		}
 	},
 	'empty-hours': {
@@ -249,6 +281,16 @@ const scenarios: Record<string, Scenario> = {
 			levels: { '10': 'warning' },
 			tooltip: recordedTooltip
 		}
+	},
+	'absurd-hour': {
+		description:
+			'Narathiwat answers 500 °C at 13:00 on 12-13 and the recorded hours otherwise (#89), so the run is ok with 77 Points and only that Province has no data',
+		fetch: () =>
+			provincesAnswer(['96'], {
+				kind: 'sample',
+				data: (time) => (time === '2026-12-13T13:00:00+07:00' ? { tc: 500 } : undefined)
+			}),
+		pinned: pinnedNoData(['96'])
 	},
 	malformed: {
 		description:
@@ -271,6 +313,20 @@ const scenarios: Record<string, Scenario> = {
 			'10 Provinces answer HTTP 500, so the slot has 67 Points, the fewest that set the Data Time',
 		fetch: () => provincesAnswer(MANY_MISSING_PROVINCES.slice(1), SERVER_ERROR),
 		pinned: pinnedNoData(MANY_MISSING_PROVINCES.slice(1))
+	},
+	'three-provinces': {
+		description:
+			'only Chiang Mai, Phitsanulok and Narathiwat answer, so the ranking has three rows and the slot sets no Data Time',
+		fetch: () =>
+			provincesAnswer(
+				provinces.map((p) => p.prov_code).filter((code) => !THREE_PROVINCES.includes(code)),
+				SERVER_ERROR
+			),
+		pinned: {
+			levels: Object.fromEntries(THREE_PROVINCES.map((code) => [code, 'warning'])),
+			tooltip: recordedTooltip,
+			ranking: recordedRanking(THREE_PROVINCES)
+		}
 	},
 	'chiang-mai-fails': {
 		description:
@@ -311,12 +367,11 @@ const scenarios: Record<string, Scenario> = {
 			tooltip: (code) => expectedShortDays.tooltips[code as '20' | '50'],
 			cards: (shown) => ({
 				stamp: DATA_TIME,
-				maxTemp: expectedShortDays.maxTemp,
-				heatIndex: expectedShortDays.heatIndex,
+				...expectedShortDays.today,
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedShortDays.forecast
 			}),
-			dangerous: expectedShortDays.dangerous.toSpliced(1, 0, 'ไม่มีจังหวัดระดับอันตรายมาก')
+			ranking: expectedShortDays.ranking
 		}
 	},
 	'short-today': {
@@ -330,12 +385,12 @@ const scenarios: Record<string, Scenario> = {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
 				stamp: DATA_TIME,
-				maxTemp: 'อุณหภูมิสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
-				heatIndex: 'ดัชนีความร้อนสูงสุด — (เฉลี่ยทั้งประเทศ) ไม่มีข้อมูล',
+				...NO_DATA_TODAY_CARDS,
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', DAY_AFTER]
 			}),
-			dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล']
+			ranking: ['ไม่มีข้อมูล'],
+			counts: ['ไม่มีข้อมูล']
 		}
 	},
 	trend: {
@@ -363,7 +418,7 @@ const scenarios: Record<string, Scenario> = {
 	empty: {
 		description: 'no fetch at all, as on a first deploy',
 		fetch: null,
-		pinned: { levels: {}, dangerous: ['อันตรายมาก ไม่มีข้อมูล', 'อันตราย ไม่มีข้อมูล'] }
+		pinned: { levels: {}, ranking: ['ไม่มีข้อมูล'] }
 	}
 };
 
@@ -943,13 +998,13 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		};
 	},
 
-	async layout({ page, out }) {
+	async layout({ page, run, out }) {
 		await page.goto('/', { waitUntil: 'networkidle' });
 		const width = page.viewportSize()!.width;
 		const phone = width <= PHONE_MAX_WIDTH;
 		const sections = pageSections(page);
 		const collapse = (texts: string[]) => texts.map((t) => t.replace(/\s+/g, ' ').trim());
-		const problems = layoutProblems(await layoutBoxes(page), width);
+		const problems = layoutProblems(await layoutBoxes(page), width, run.forecastDays);
 		const overflowX = await page.evaluate(
 			() => document.documentElement.scrollWidth > document.documentElement.clientWidth
 		);
@@ -1060,18 +1115,82 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		return { ok: tooltips.every((t) => t.ok), tooltips };
 	},
 
+	async zoom({ page, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const mismatches: string[] = [];
+		const select = regionSelect(page);
+		const card = pageSections(page).map;
+		const size = async () => {
+			const { left, top, right, bottom } = (await boxOf(mapCanvas(page)))!;
+			return `${Math.round(right - left)}x${Math.round(bottom - top)}`;
+		};
+		const mapSize = await size();
+		const check = async (region: Region | null) => {
+			for (const problem of await zoomProblems(page, region))
+				mismatches.push(`${region ?? 'whole country'}: ${problem}`);
+			if ((await size()) !== mapSize) mismatches.push(`${region}: the map is ${await size()}`);
+		};
+		const pins = () =>
+			page
+				.locator('svg path[data-highlighted]')
+				.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-prov-code')).join());
+
+		await check(null);
+		await card.screenshot({ path: join(out, 'zoom-whole-country.png') });
+		for (const { region, name, provCodes } of regions) {
+			await page.mouse.move(1, 1);
+			await select.selectOption({ label: name });
+			await check(region);
+			await card.screenshot({ path: join(out, `zoom-${region}.png`) });
+			for (const code of provCodes) {
+				const point = await pointInsideProvince(page, code);
+				if (!point) {
+					mismatches.push(`${region}: no clickable point inside ${code}`);
+					continue;
+				}
+				await page.mouse.click(point.x, point.y);
+				await page.getByRole('tooltip').waitFor();
+				for (const problem of await tooltipProblems(page, point))
+					mismatches.push(`${region}: ${code}: ${problem}`);
+				if (code === provCodes[0])
+					await card.screenshot({ path: join(out, `zoom-${region}-pinned.png`) });
+				await page.keyboard.press('Escape');
+			}
+		}
+
+		const ranked = pageSections(page).ranking.locator('button[data-prov-code]').first();
+		const code = (await ranked.count()) ? await ranked.getAttribute('data-prov-code') : null;
+		if (code) {
+			const own = regionOf.get(code)!;
+			const other = regions.find(({ region }) => region !== own)!;
+			await select.selectOption({ label: regions.find(({ region }) => region === own)!.name });
+			await ranked.click();
+			await check(own);
+			if ((await pins()) !== code) mismatches.push(`${code} is not pinned in its own Region`);
+			await select.selectOption({ label: other.name });
+			await check(other.region);
+			if (await pins()) mismatches.push(`${code} stays pinned outside ${other.region}`);
+			await ranked.click();
+			await check(null);
+			if ((await pins()) !== code) mismatches.push(`${code} is not pinned over the whole country`);
+			await card.screenshot({ path: join(out, 'zoom-back.png') });
+		}
+		return { ok: mismatches.length === 0, mapSize, rankedProvince: code, mismatches };
+	},
+
 	async provinces({ page, run, out }) {
 		await page.goto('/', { waitUntil: 'networkidle' });
-		const section = page.getByRole('region', { name: 'จังหวัดระดับอันตรายมากและอันตราย' });
-		const lines = await section
-			.locator('h3, button, p.none')
-			.evaluateAll((nodes) =>
-				nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
-			);
+		const section = pageSections(page).ranking;
+		const buttons = section.getByRole('button');
+		const lines = await (
+			(await buttons.count()) ? section.locator('tbody tr') : section.locator('p')
+		).evaluateAll((nodes) =>
+			nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+		);
 		const mismatches: string[] = [];
-		const expected = scenarios[run.scenario].pinned?.dangerous;
+		const expected = scenarios[run.scenario].pinned?.ranking;
 		if (expected && JSON.stringify(lines) !== JSON.stringify(expected)) {
-			mismatches.push(`lists ${JSON.stringify(lines)}, expected ${JSON.stringify(expected)}`);
+			mismatches.push(`ranking ${JSON.stringify(lines)}, expected ${JSON.stringify(expected)}`);
 		}
 
 		const steps: { step: string; highlighted: (string | null)[]; tooltip: unknown; ok: boolean }[] =
@@ -1102,17 +1221,16 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			steps.push({ step, highlighted, tooltip, ok });
 		};
 
-		const buttons = section.getByRole('button');
 		const first = (await buttons.count()) ? buttons.first() : null;
 		const code = (first && (await first.getAttribute('data-prov-code'))) ?? '10';
 		if (first) {
 			await first.click();
 			await expectShown(
 				page,
-				`click the name ${code} in the list`,
+				`click the name ${code} in the ranking`,
 				code,
 				'true',
-				'list-pinned.png'
+				'ranking-pinned.png'
 			);
 			await first.click();
 			await expectShown(page, `click the name ${code} again`, null, null);
@@ -1206,8 +1324,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			(await locator.count()) ? (await locator.innerText()).replace(/\s+/g, ' ').trim() : null;
 		const shown = {
 			stamp: await text(page.getByText('ข้อมูลล่าสุด:')),
-			maxTemp: await text(page.locator('[data-card="max-temp"]')),
-			heatIndex: await text(page.locator('[data-card="heat-index"]')),
+			...(await todayCards(page)),
 			forecastHeading: await text(page.locator('#forecast-heading')),
 			forecast: await page
 				.locator('.forecast li')
@@ -1342,9 +1459,146 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		};
 	},
 
+	async charts({ page, run, out }) {
+		await page.goto('/');
+		await page.evaluate(() => document.fonts.ready);
+		const { regions, counts } = pageSections(page);
+		const mismatches: string[] = [];
+		const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+		const same = (what: string, got: string[], expected: string[]) => {
+			if (JSON.stringify(got) !== JSON.stringify(expected))
+				mismatches.push(`${what} ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
+		};
+		/** The rows of a chart's table, after checking them, the colours and the labels. */
+		const read = async (
+			section: typeof regions,
+			row: (bar: Awaited<ReturnType<typeof barsOf>>[number]) => string
+		) => {
+			const bars = await barsOf(section);
+			const rows = (await section.locator('tbody tr').allInnerTexts()).map(collapse);
+			same('the table reads', rows, bars.map(row));
+			for (const { label, level, colour } of bars) {
+				if (level && colour !== (await legendColour(page, level)))
+					mismatches.push(`the bar of ${label} is not in the colour of ${level}`);
+			}
+			for (const text of await textOutsideItsColumn(section))
+				mismatches.push(`${text} is wider than its column`);
+			return rows;
+		};
+
+		const pinned = scenarios[run.scenario].pinned;
+		const regionRows = await read(regions, ({ label, text, level }) =>
+			level ? `${label} ${text} °C ${mapLevelStyle[level as MapLevel].label}` : `${label} — ไม่มีข้อมูล`
+		);
+		if (pinned?.regions)
+			same(
+				'the Regions show',
+				regionRows,
+				pinned.regions.map(({ name, value, level }) =>
+					[name, value ? `${value} °C` : '—', mapLevelStyle[level].label].join(' ')
+				)
+			);
+		const countRows = [
+			...((await counts.locator('.chart').count())
+				? await read(counts, ({ label, text }) => `${label} ${text}`)
+				: []),
+			...(await counts.getByRole('paragraph').allInnerTexts())
+		];
+		if (pinned?.counts) same('the counts show', countRows, pinned.counts);
+
+		await regions.screenshot({ path: join(out, 'regions.png') });
+		await counts.screenshot({ path: join(out, 'counts.png') });
+		writeFileSync(
+			join(out, 'charts.aria.yml'),
+			`${await regions.ariaSnapshot()}\n${await counts.ariaSnapshot()}\n`
+		);
+		return {
+			ok: mismatches.length === 0,
+			pinned: { regions: Boolean(pinned?.regions), counts: Boolean(pinned?.counts) },
+			regions: regionRows,
+			counts: countRows,
+			mismatches
+		};
+	},
+
 	async health({ page }) {
 		const response = await page.request.get('/health');
 		return { ok: true, status: response.status(), body: await response.json() };
+	},
+
+	async dialog({ page, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const more = everyProvinceButton(page);
+		if (!(await more.count())) {
+			const text = await pageSections(page).ranking.locator('p').innerText();
+			return { ok: text === 'ไม่มีข้อมูล', button: false, text };
+		}
+		const dialog = everyProvinceDialog(page);
+		const table = dialog.getByRole('table');
+		const pinned = () =>
+			page.locator('[role="tooltip"][data-pinned="true"]').innerText({ timeout: 2000 });
+		const problems: string[] = [];
+		const check = (ok: boolean, problem: string) => ok || problems.push(problem);
+
+		await more.click();
+		const lines = await table
+			.locator('tbody tr')
+			.evaluateAll((nodes) =>
+				nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+			);
+		const ranked = lines.filter((line) => !line.startsWith('— '));
+		const missing = lines.slice(ranked.length);
+		check(lines.length === provinces.length, `${lines.length} rows`);
+		check(
+			ranked.every((line, index) => line.startsWith(`${index + 1} `)),
+			'the ranks are not 1, 2, 3 and so on'
+		);
+		const heat = ranked.map((line) => Number(line.split(' ')[2]));
+		check(
+			heat.every((value, index) => index === 0 || value <= heat[index - 1]),
+			'a hotter Province comes after a cooler one'
+		);
+		const missingNames = new Set(missing.map((line) => line.split(' ')[1]));
+		check(
+			JSON.stringify(missing) ===
+				JSON.stringify(
+					provinces
+						.filter((p) => missingNames.has(p.prov_th))
+						.map((p) => `— ${p.prov_th} — ไม่มีข้อมูล`)
+				),
+			'the Provinces without data are not last, in Province order'
+		);
+		await page.screenshot({ path: join(out, 'dialog.png') });
+		writeFileSync(join(out, 'dialog.aria.yml'), await dialog.ariaSnapshot());
+		const violations = await axeViolations(page);
+		check(violations.length === 0, 'axe found a WCAG 2.2 AA violation');
+
+		const last = dialog.locator('button[data-prov-code]').last();
+		const name = (await last.innerText()).trim();
+		await last.focus();
+		await page.screenshot({ path: join(out, 'dialog-end.png') });
+		await page.keyboard.press('Enter');
+		await dialog.waitFor({ state: 'detached' });
+		check((await pinned()).startsWith(name), `Enter on ${name} did not pin it`);
+		await page.screenshot({ path: join(out, 'dialog-pinned.png'), fullPage: true });
+
+		await more.click();
+		await page.keyboard.press('Escape');
+		await dialog.waitFor({ state: 'detached' });
+		check((await pinned()).startsWith(name), `Escape in the dialog unpinned ${name}`);
+		check(
+			await more.evaluate((node) => node === document.activeElement),
+			'the focus is not back on the button'
+		);
+		return {
+			ok: problems.length === 0,
+			button: true,
+			problems,
+			ranked: ranked.length,
+			missing: missing.length,
+			violations,
+			lines
+		};
 	},
 
 	async weight({ page }) {

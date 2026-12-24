@@ -37,7 +37,7 @@
     <mxCell id="u5" value="View 5-day trend&lt;br&gt;FR-17" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="360" width="230" height="56" as="geometry" />
     </mxCell>
-    <mxCell id="u6" value="Find the most dangerous&lt;br&gt;Provinces, locate one&lt;br&gt;on the map FR-18" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+    <mxCell id="u6" value="Find the hottest&lt;br&gt;Provinces, locate one&lt;br&gt;on the map FR-18" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="430" width="230" height="64" as="geometry" />
     </mxCell>
     <mxCell id="u7" value="Read Department of Health&lt;br&gt;criteria and advice&lt;br&gt;FR-19" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">

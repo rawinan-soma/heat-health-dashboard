@@ -4,6 +4,142 @@
 
 ## Unreleased
 
+### 2026-12-24 · [#103](https://github.com/rawinan-soma/heat-health-dashboard/pull/103) · ปิด / closes #97
+
+**ภาษาไทย**
+
+Added
+
+- หัวการ์ดแผนที่มีตัวเลือก "ทั่วประเทศ" และหกภาค เมื่อเลือกภาค แผนที่ซูมไปที่ภาคนั้น จังหวัดเล็กจึงดูและแตะได้ง่ายขึ้น จังหวัดนอกภาคยังเห็นแบบจาง และส่วนอื่นของหน้าไม่เปลี่ยน
+- ถ้าเลือกภาคที่ไม่มีจังหวัดที่ปักหมุดอยู่ หมุดจะหายไป ถ้าปักหมุดจังหวัดนอกภาคจากรายชื่อ แผนที่จะกลับมาแสดงทั่วประเทศ
+
+Fixed
+
+- จังหวัดที่ชี้หรือปักหมุดมีแค่เส้นตามรูปจังหวัด ไม่มีกรอบสี่เหลี่ยมล้อมรอบแล้ว
+
+**English**
+
+Added
+
+- The title of the map card has a choice of "ทั่วประเทศ" (the whole country) and the six Regions. The map zooms to the chosen Region, so small Provinces are easier to see and tap. The other Provinces stay visible but faded, and the rest of the page does not change.
+- Choosing a Region without the pinned Province removes the pin. Pinning a Province outside the Region from a list brings the whole country back.
+
+Fixed
+
+- A Province that is pointed at or pinned has only a line along its shape. The box around it is gone.
+
+### 2026-12-24 · [#102](https://github.com/rawinan-soma/heat-health-dashboard/pull/102) · ปิด / closes #96
+
+**ภาษาไทย**
+
+Added
+
+- กราฟแท่ง "จำนวนจังหวัดจำแนกตามระดับความเสี่ยง" บอกว่าวันนี้แต่ละระดับมีกี่จังหวัด ตั้งแต่ปกติถึงอันตรายมาก ด้วยสีเดียวกับแผนที่ และโปรแกรมอ่านหน้าจออ่านจำนวนของทุกระดับได้
+- ถ้ามีจังหวัดที่ไม่มีข้อมูล บรรทัดใต้กราฟจะบอกจำนวน เช่น "ไม่มีข้อมูล 3 จังหวัด"
+- ภาพสำหรับบันทึก (Dashboard Image) มีกราฟนี้ด้วย
+
+Changed
+
+- บนจอใหญ่ กราฟรายภาค กราฟจำนวนจังหวัด และตารางอันดับจังหวัดอยู่แถวเดียวกันและกว้างเท่ากัน บนแท็บเล็ต กราฟทั้งสองอยู่ข้างกัน
+
+**English**
+
+Added
+
+- The bar chart "จำนวนจังหวัดจำแนกตามระดับความเสี่ยง" (number of Provinces at each risk level) shows how many Provinces are at each level today, from normal to extreme danger, in the colours of the map. A screen reader can read each level's number.
+- When Provinces have no data, a line under the chart says how many, for example "ไม่มีข้อมูล 3 จังหวัด" (3 Provinces without data).
+- The Dashboard Image has the chart too.
+
+Changed
+
+- On a wide screen the chart of the Regions, the chart of the Provinces and the ranking share one row, equally wide. On a tablet the two charts are side by side.
+
+### 2026-12-24 · [#101](https://github.com/rawinan-soma/heat-health-dashboard/pull/101) · ปิด / closes #95
+
+**ภาษาไทย**
+
+Added
+
+- กราฟแท่ง "ดัชนีความร้อนเฉลี่ยรายภาค" เปรียบเทียบค่าเฉลี่ยของวันนี้ของทั้งหกภาค สีของแท่งบอกระดับความเสี่ยงเหมือนบนแผนที่ และโปรแกรมอ่านหน้าจออ่านค่าของทุกภาคได้
+- ภาคที่มีข้อมูลไม่ถึงครึ่งหนึ่งของจังหวัดแสดง "ไม่มีข้อมูล" แทนแท่ง
+- ภาพสำหรับบันทึก (Dashboard Image) มีกราฟนี้ด้วย
+
+Changed
+
+- บนจอใหญ่ ตารางอันดับจังหวัดอยู่ข้างกราฟรายภาค ไม่เต็มความกว้างแล้ว
+
+**English**
+
+Added
+
+- The bar chart "ดัชนีความร้อนเฉลี่ยรายภาค" (mean heat index by Region) compares today's mean of the six Regions. The colour of a bar is its risk level, as on the map, and a screen reader can read each Region's value.
+- A Region where fewer than half of the Provinces have data shows "ไม่มีข้อมูล" (no data) in place of a bar.
+- The Dashboard Image has the chart too.
+
+Changed
+
+- On a wide screen the ranking of Provinces is beside the chart of the Regions, no longer at full width.
+
+### 2026-12-23 · [#100](https://github.com/rawinan-soma/heat-health-dashboard/pull/100) · ปิด / closes #94
+
+**ภาษาไทย**
+
+Added
+
+- ปุ่ม "ดูเพิ่มเติม" ใต้ตาราง 10 จังหวัด เปิดรายชื่อครบ 77 จังหวัดเรียงตามดัชนีความร้อน จังหวัดที่ไม่มีข้อมูลอยู่ท้ายรายชื่อโดยไม่มีอันดับ
+- เลือกจังหวัดในรายชื่อแล้วรายชื่อปิดและปักหมุดจังหวัดนั้นบนแผนที่ ปิดรายชื่อด้วยปุ่มปิดหรือ Escape โดยหมุดเดิมยังอยู่
+- ภาพสำหรับบันทึก (Dashboard Image) ไม่มีปุ่มนี้
+
+**English**
+
+Added
+
+- The button "ดูเพิ่มเติม" (see more) under the table of ten Provinces opens a list of all 77, hottest first. Provinces without data come last, without a rank.
+- Choosing a Province in the list closes it and pins that Province on the map. The close button and Escape close the list and keep the pin that was there.
+- The Dashboard Image does not have this button.
+
+### 2026-12-23 · [#99](https://github.com/rawinan-soma/heat-health-dashboard/pull/99) · ปิด / closes #93
+
+**ภาษาไทย**
+
+Changed
+
+- ตาราง "10 จังหวัดที่มีดัชนีความร้อนสูงสุด" แทนรายชื่อจังหวัดระดับอันตรายมากและอันตราย มีสิบจังหวัดเสมอเมื่อข้อมูลพอ แม้ในวันที่ไม่มีจังหวัดระดับอันตราย กดชื่อเพื่อปักหมุดจังหวัดบนแผนที่ได้เหมือนเดิม
+- การ์ดใหม่สองใบบอกจำนวนจังหวัดระดับอันตรายมากและอันตรายของวันนี้ ถ้าไม่มีจังหวัดใดมีข้อมูล การ์ดแสดง "—" ไม่ใช่ 0
+- การ์ดอุณหภูมิและดัชนีความร้อนของประเทศมีหัวข้อว่า "อุณหภูมิสูงสุดเฉลี่ย" และ "ดัชนีความร้อนสูงสุดเฉลี่ย"
+- จัดหน้าใหม่ บนโทรศัพท์ ตารางอันดับอยู่ถัดจากแผนที่ บนจอใหญ่ กราฟแนวโน้มกว้างขึ้น และตารางอันดับเต็มความกว้าง
+- การ์ดคาดการณ์ทุกวันใช้ไอคอนเทอร์โมมิเตอร์ เพราะระบบไม่มีข้อมูลเมฆหรือฝน
+- ภาพสำหรับบันทึก (Dashboard Image) เปลี่ยนเหมือนหน้าเว็บ
+
+**English**
+
+Changed
+
+- A table of the ten hottest Provinces, "10 จังหวัดที่มีดัชนีความร้อนสูงสุด", replaces the lists of Provinces at อันตรายมาก (extreme danger) and อันตราย (danger). It has ten rows whenever ten Provinces have data, also on a day with no dangerous Province. A press on a name still pins that Province on the map.
+- Two new cards show how many Provinces are at extreme danger and at danger today. When no Province has data they show "—", not 0.
+- The cards for the country's temperature and heat index are now titled "อุณหภูมิสูงสุดเฉลี่ย" (mean highest temperature) and "ดัชนีความร้อนสูงสุดเฉลี่ย" (mean highest heat index).
+- The page has a new layout. On a phone the ranking comes right after the map. On a wide screen the trend chart is wider and the ranking takes the full width.
+- Every forecast day has the thermometer icon, because the system has no data on clouds or rain.
+- The Dashboard Image changes in the same way as the page.
+
+### 2026-12-23 · [#98](https://github.com/rawinan-soma/heat-health-dashboard/pull/98) · ปิด / closes #89
+
+**ภาษาไทย**
+
+Fixed
+
+- ตัวเลขผิดปกติเพียงชั่วโมงเดียวจาก TMD ไม่กลายเป็นค่าสูงสุดของจังหวัดและไม่ทำให้ค่าเฉลี่ยทั้งประเทศเพี้ยนอีกแล้ว ระบบข้ามชั่วโมงที่อุณหภูมิอยู่นอกช่วง −50 ถึง 60 °C หรือความชื้นอยู่นอกช่วง 0 ถึง 100 % เหมือนที่ทำกับ WeatherAPI.com อยู่แล้ว ยังไม่เคยพบว่า TMD ส่งค่าเช่นนี้มา
+- ชั่วโมงอื่นของจุดนั้นยังเก็บตามปกติ และชั่วโมงที่ข้ามไปใช้ค่าเดิมต่อ ถ้ามี ถ้าไม่มี และเป็นชั่วโมงตั้งแต่ 10:00 ถึง 18:00 น. จังหวัดนั้นขึ้น "ไม่มีข้อมูล" ของวันนี้
+- จุดที่ทุกชั่วโมงผิดปกตินับว่าล้ม และใช้ค่าเดิมต่อจนหมดอายุ
+
+**English**
+
+Fixed
+
+- One absurd hour from TMD no longer becomes a Province's highest value or distorts the national value. An hour with a temperature outside −50 to 60 °C or a humidity outside 0 to 100 % is left out, as already happens with WeatherAPI.com. TMD has not been seen to send such a value.
+- The point's other hours are stored as usual, and the hour left out keeps the value it had, if any. If it had none and the hour is from 10:00 to 18:00, the Province says "ไม่มีข้อมูล" (no data) for today.
+- A point whose every hour is absurd fails, and keeps its old values until they expire.
+
 ### 2026-12-23 · [#88](https://github.com/rawinan-soma/heat-health-dashboard/pull/88) · ปิด / closes #87
 
 **ภาษาไทย**

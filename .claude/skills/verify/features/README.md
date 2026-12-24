@@ -30,15 +30,16 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Risk Level map](./province-map.md) covers the 77 coloured Provinces and the legend.
+- [Risk Level map](./province-map.md) covers the 77 coloured Provinces, the legend and the zoom to a Region.
 - [Province tooltip](./province-tooltip.md) covers the tooltip a click or tap on a Province opens.
-- [Dangerous Provinces and map interaction](./dangerous-provinces.md) covers the lists at อันตรายมาก and อันตราย, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
-- [National cards](./national-cards.md) covers the data time under the heading, today's national cards and the forecast cards.
+- [Province Ranking and map interaction](./province-ranking.md) covers the ten hottest Provinces, the dialog of all 77, the highlight and pin from a name, pin and unpin on the map by mouse and touch, keyboard use and the hidden table a screen reader reads.
+- [National cards](./national-cards.md) covers the data time under the heading, today's four national cards, the count cards included, and the forecast cards.
 - [No-data banner](./no-data-banner.md) covers the page with no unexpired Point: first deploy, failed fetch, every Point expired.
 - [Health endpoint](./health.md) covers `/health` for uptime monitoring: no unexpired forecast, no Data Time, a Data Time over 3 hours old, missing Provinces.
 - [Trend](./trend.md) covers the National Heat Index chart: the 5-day Trend from the hours kept of past days (points, the gap of a day without them, labels and the table), then the 3-day Outlook from today's card and the forecast cards as a dashed line with hollow markers, the today highlight, the legend, and the dashes when every Point has expired.
+- [Charts of today](./charts.md) covers the charts of the Region Heat Index and of the Provinces at each level: the bars, the Region without a value, the Provinces without data, and the tables a screen reader reads.
 - [Layout, advice and footer](./layout.md) covers where each part sits at 360 px and on a wide screen, the Department of Health advice as a table or as cards, the footer lines, the absence of links, and tooltips at the map's edges.
 - [Dashboard Image](./dashboard-image.md) covers the header button that downloads the JPG of the page and its disabled `ภาพยังไม่พร้อม` state, the download route and its 404, the render page `/dashboard-image`, and the job that photographs it, removes an image once a Point on it has expired and leaves a failed render's image in place.
-- [Fetch job](./fetch-job.md) covers the hourly TMD fetch that fills the database as the page shows it: a failed Province keeps its values, an evening run keeps today's highest value, 66 and 67 Points, malformed answers, hours TMD sends empty, a WeatherAPI that fails while TMD's data stays, and a manual run beside an unfinished attempt.
+- [Fetch job](./fetch-job.md) covers the hourly TMD fetch that fills the database as the page shows it: a failed Province keeps its values, an evening run keeps today's highest value, 66 and 67 Points, malformed answers, hours TMD sends empty, an hour with a value no weather has, a WeatherAPI that fails while TMD's data stays, and a manual run beside an unfinished attempt.
 - [Deploy](./deploy.md) covers the production Compose project: the fetch container writing the volume web serves, a refused manual fetch, the backup while writing and the restore, a copy without WeatherAPI's values, the refused copy from before the switch to TMD, the timers and the secret scan.
 - [Quality gates](./quality-gates.md) covers the CI gates of #24: the page's gzip size, the render time of `/` on all 77 Points and axe-core's WCAG 2.2 AA rules.

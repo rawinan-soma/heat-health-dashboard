@@ -2,17 +2,27 @@
 	import MapIcon from '@lucide/svelte/icons/map';
 	import type { ProvinceToday } from '../server/dashboard.ts';
 	import { celsius, mapLevelOf, mapLevels, mapLevelStyle } from '../map-level.ts';
-	import type { MapEvent, MapFocus } from '../map-focus.ts';
-	import { MAP_HEIGHT, MAP_WIDTH, provinceShape, provinceShapes } from '../province-shapes.ts';
+	import { inView, type MapEvent, type MapView } from '../map-focus.ts';
+	import { provinceShape, provinceShapes, regionFrames, wholeCountry } from '../province-shapes.ts';
+	import { regions } from '../reference/regions.ts';
 	import { placeTooltip } from '../tooltip-placement.ts';
 	import Card from './Card.svelte';
 
 	let {
 		provinces,
-		focus,
-		onfocus
-	}: { provinces: ProvinceToday[]; focus: MapFocus; onfocus: (event: MapEvent) => void } = $props();
+		view,
+		interactive,
+		onmap
+	}: {
+		provinces: ProvinceToday[];
+		view: MapView;
+		/** False in the Dashboard Image, which has no Region to choose. */
+		interactive: boolean;
+		onmap: (event: MapEvent) => void;
+	} = $props();
 
+	const focus = $derived(view.focus);
+	const frame = $derived(view.region ? regionFrames[view.region] : wholeCountry);
 	const byCode = $derived(new Map(provinces.map((p) => [p.provCode, p])));
 	const focused = $derived(focus ? byCode.get(focus.anchor.provCode) : undefined);
 	const focusedShape = $derived(focus ? provinceShape.get(focus.anchor.provCode) : undefined);
@@ -28,8 +38,8 @@
 		const box = { width: canvas.clientWidth, height: canvas.clientHeight };
 		const { left, top } = placeTooltip(
 			{
-				x: (focus.anchor.x / MAP_WIDTH) * box.width,
-				y: (focus.anchor.y / MAP_HEIGHT) * box.height
+				x: ((focus.anchor.x - frame.x) / frame.width) * box.width,
+				y: ((focus.anchor.y - frame.y) / frame.height) * box.height
 			},
 			{ width: tooltip.offsetWidth, height: tooltip.offsetHeight },
 			box
@@ -41,33 +51,46 @@
 		const box = (event.currentTarget as SVGElement).ownerSVGElement!.getBoundingClientRect();
 		return {
 			provCode,
-			x: ((event.clientX - box.left) / box.width) * MAP_WIDTH,
-			y: ((event.clientY - box.top) / box.height) * MAP_HEIGHT
+			x: frame.x + ((event.clientX - box.left) / box.width) * frame.width,
+			y: frame.y + ((event.clientY - box.top) / box.height) * frame.height
 		};
 	}
 
 	/** Touch has no hover: a touch shows the tooltip through its tap. */
 	function hover(provCode: string, event: PointerEvent) {
-		if (event.pointerType === 'mouse')
-			onfocus({ kind: 'hover', anchor: anchorAt(provCode, event) });
+		if (event.pointerType === 'mouse') onmap({ kind: 'hover', anchor: anchorAt(provCode, event) });
 	}
 </script>
 
 <Card tag="section" class="map-card" aria-labelledby="map-heading">
-	<h2 id="map-heading" class="band">
+	<div class="band">
 		<MapIcon size={22} aria-hidden="true" />
-		<span>ระดับความเสี่ยงจากความร้อนรายจังหวัด <small>วันนี้</small></span>
-	</h2>
+		<h2 id="map-heading">ระดับความเสี่ยงจากความร้อนรายจังหวัด <small>วันนี้</small></h2>
+		{#if interactive}
+			<!-- A browser may put a form's old value back after a reload, but not with autocomplete off. -->
+			<select
+				aria-label="ภาคบนแผนที่"
+				autocomplete="off"
+				bind:value={() => view.region, (region) => onmap({ kind: 'zoom', region })}
+			>
+				<option value={null}>ทั่วประเทศ</option>
+				{#each regions as { region, name } (region)}
+					<option value={region}>{name}</option>
+				{/each}
+			</select>
+		{/if}
+	</div>
 	<div class="map-box">
 		<figure class="map">
 			<div class="canvas" data-map-canvas bind:this={canvas}>
-				<svg viewBox="0 0 {MAP_WIDTH} {MAP_HEIGHT}" aria-hidden="true">
+				<svg viewBox="{frame.x} {frame.y} {frame.width} {frame.height}" aria-hidden="true">
 					{#each provinceShapes as shape (shape.provCode)}
 						{@const level = mapLevelOf(byCode.get(shape.provCode)?.reading ?? null)}
 						<path
 							role="presentation"
 							d={shape.d}
 							fill={mapLevelStyle[level].color}
+							class:faded={!inView(view.region, shape.provCode)}
 							data-prov-code={shape.provCode}
 							data-level={level}
 							data-highlighted={focus?.anchor.provCode === shape.provCode ? 'true' : undefined}
@@ -75,19 +98,19 @@
 							onpointermove={(event) => hover(shape.provCode, event)}
 							onpointerdown={(event) => {
 								if (event.button !== 0) return;
-								onfocus({
+								onmap({
 									kind: 'tap',
 									anchor: anchorAt(shape.provCode, event),
 									pointer: event.pointerType === 'mouse' ? 'mouse' : 'touch'
 								});
 							}}
 							onpointerleave={(event) => {
-								if (event.pointerType === 'mouse') onfocus({ kind: 'leave' });
+								if (event.pointerType === 'mouse') onmap({ kind: 'leave' });
 							}}
 						/>
 					{/each}
 					{#if focusedShape}
-						<path class="outline" class:pinned={focus?.pinned} d={focusedShape.d} />
+						<path class="focus-line" class:pinned={focus?.pinned} d={focusedShape.d} />
 					{/if}
 				</svg>
 				{#if focus && focused}
@@ -152,6 +175,23 @@
 </Card>
 
 <style>
+	h2 {
+		flex: 1;
+	}
+	/* 1rem keeps iOS from zooming the page into the field. */
+	select {
+		flex: none;
+		min-height: 2.75rem;
+		padding: 0 0.75rem;
+		border: 1px solid rgb(255 255 255 / 0.6);
+		border-radius: 999px;
+		background: var(--color-primary);
+		font-size: 1rem;
+		cursor: pointer;
+	}
+	select:focus-visible {
+		outline-color: var(--color-primary-content);
+	}
 	/*
 	 * On a phone (760 px or less) the legend is always under the map (#14). On a wider screen it sits
 	 * beside the map when the card has room for both.
@@ -208,14 +248,18 @@
 	path {
 		stroke: #fff;
 		stroke-width: 0.5;
+		vector-effect: non-scaling-stroke;
 	}
-	path.outline {
+	path.faded {
+		opacity: 0.25;
+	}
+	path.focus-line {
 		fill: none;
 		stroke: var(--color-primary);
 		stroke-width: 1.5;
 		pointer-events: none;
 	}
-	path.outline.pinned {
+	path.focus-line.pinned {
 		stroke-width: 2.5;
 	}
 	.tooltip {

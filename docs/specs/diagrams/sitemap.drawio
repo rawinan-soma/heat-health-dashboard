@@ -16,7 +16,7 @@
     <mxCell id="sc2" value="SC-02 · /health (machine route, not a screen)&lt;br&gt;UptimeRobot every 5 minutes (FR-24)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="700" y="110" width="360" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="grp" value="Sections of SC-01, in phone order (≤ 760 px, single column; #7, #22)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+    <mxCell id="grp" value="Sections of SC-01, in phone order (≤ 760 px, single column; #22, #92)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;spacingLeft=8;fontStyle=1;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="20" y="200" width="440" height="660" as="geometry" />
     </mxCell>
     <mxCell id="w" value="0 · Warning bar, full width at the top: only when&lt;br&gt;every Point has expired (FR-22)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
@@ -25,19 +25,19 @@
     <mxCell id="t" value="1 · Title and time of the data (FR-21)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="308" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="c" value="2 · Two national cards side by side: maximum temperature and National Heat Index (FR-15)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+    <mxCell id="c" value="2 · Four national cards, two by two: maximum temperature, National Heat Index, Provinces at อันตรายมาก and at อันตราย (FR-15)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="376" width="400" height="60" as="geometry" />
     </mxCell>
     <mxCell id="m" value="3 · Risk Level map with Province details (tooltip, pin, highlight); legend under the map on phones (FR-13, FR-14)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="444" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="f" value="4 · Forecast cards, one per configured day (FR-16, FR-25)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+    <mxCell id="f" value="4 · Province Ranking, the ten hottest; text alternative to the map: OQ-49 (FR-18, FR-26)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="512" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="l" value="5 · Most dangerous Provinces, grouped by Risk Level; text alternative to the map: OQ-49 (FR-18, FR-26)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+    <mxCell id="l" value="5 · Forecast cards, one per configured day (FR-16, FR-25)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="580" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="r" value="6 · 5-day trend (FR-17)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+    <mxCell id="r" value="6 · 5-day trend (FR-17), then the bar charts of the Regions (FR-28) and of the Provinces at each level (FR-29)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="648" width="400" height="60" as="geometry" />
     </mxCell>
     <mxCell id="a" value="7 · Department of Health criteria and advice: table on large screens, cards on phones (FR-19)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
@@ -46,7 +46,7 @@
     <mxCell id="o" value="8 · Footer: producer, sources, disclaimer and &amp;quot;กรณีฉุกเฉิน โทร 1669&amp;quot; (FR-23, FR-20)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="784" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="lg" value="Large screens (#7): 4-column grid. Map with legend on the left, 3 rows tall; in the middle the two national cards, then the forecast; the trend on the right. Next row: the dangerous-Province lists. Then the advice table, full width. Footer last." style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#ffffff;strokeColor=#999999;fontSize=11;align=left;spacingLeft=6;" vertex="1" parent="1">
+    <mxCell id="lg" value="Large screens (#92): map with legend on the left, 2 rows tall; on the right the four national cards in a row, then the forecast beside the wider trend. Next row: the chart of the Regions, the chart of the Provinces at each level and the Province Ranking, equally wide. Then the advice table, full width. Footer last." style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#ffffff;strokeColor=#999999;fontSize=11;align=left;spacingLeft=6;" vertex="1" parent="1">
      <mxGeometry x="500" y="300" width="360" height="130" as="geometry" />
     </mxCell>
     <mxCell id="op" value="System operator&lt;br&gt;email from UptimeRobot on an alert (CI4)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">

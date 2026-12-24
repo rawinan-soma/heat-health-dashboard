@@ -80,6 +80,13 @@ export function parseJson(text: string): unknown {
 
 export const isNumber = (value: unknown): value is number => Number.isFinite(value);
 
+const isWithin = (value: unknown, min: number, max: number): value is number =>
+	isNumber(value) && value >= min && value <= max;
+
+/** False for a number no weather has. One such number would otherwise set a day's highest value. */
+export const isTempC = (value: unknown): value is number => isWithin(value, -50, 60);
+export const isHumidity = (value: unknown): value is number => isWithin(value, 0, 100);
+
 export function field(value: unknown, name: string): unknown {
 	return typeof value === 'object' && value !== null
 		? (value as Record<string, unknown>)[name]

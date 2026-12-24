@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { points } from '../reference/index.ts';
+import { regions, type Region } from '../reference/regions.ts';
 import { loadDashboard, type Dashboard } from './dashboard.ts';
 import { openDb, type Db } from './db/client.ts';
 import { hourlyFetchRun } from './db/schema.ts';
@@ -58,6 +59,12 @@ function seedHistory(db: Db, hours: Hour[], options: { exactHours?: boolean } = 
 const province = (dashboard: Dashboard, provCode: string) =>
 	dashboard.provinces.find((p) => p.provCode === provCode);
 
+/** The Province Ranking as [province code, Province Heat Index]. */
+const rankingOf = (dashboard: Dashboard) =>
+	dashboard.ranking.map(({ provCode, reading }) => [provCode, reading.provinceHeatIndex]);
+
+const NO_PROVINCES = { 'extreme-danger': 0, danger: 0, warning: 0, watch: 0, normal: 0 };
+
 const today = '2026-12-13';
 const PHITSANULOK = '6501';
 const CHIANG_MAI = '5001';
@@ -107,10 +114,8 @@ describe('a day needs every hour from 10:00 to 18:00', () => {
 		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(province(dashboard, '65')?.reading).toBeNull();
 		expect(dashboard.missingProvinces).toBe(76);
-		expect(dashboard.dangerousProvinces).toEqual({
-			'extreme-danger': [],
-			danger: [{ provCode: '50', name: 'เชียงใหม่', provinceHeatIndex: 46.8 }]
-		});
+		expect(rankingOf(dashboard)).toEqual([['50', 46.8]]);
+		expect(dashboard.levelCounts).toEqual({ ...NO_PROVINCES, danger: 1 });
 		const chiangMaiOnly = { nationalHeatIndex: 46.8, riskLevel: 'danger', maxTempC: 34 };
 		expect(dashboard.national.reading).toEqual(chiangMaiOnly);
 		expect(dashboard.forecast[0].reading).toEqual(chiangMaiOnly);
@@ -147,7 +152,8 @@ describe('a day needs every hour from 10:00 to 18:00', () => {
 		expect(dashboard.fetchFailedBanner).toBe(false);
 		expect(dashboard.missingProvinces).toBe(77);
 		expect(dashboard.national.reading).toBeNull();
-		expect(dashboard.dangerousProvinces).toEqual({ 'extreme-danger': [], danger: [] });
+		expect(dashboard.ranking).toEqual([]);
+		expect(dashboard.levelCounts).toEqual(NO_PROVINCES);
 		expect(healthOf(dashboard, now)).toMatchObject({
 			httpStatus: 503,
 			body: { problems: ['missing-provinces'], missingProvinces: 77 }
@@ -291,7 +297,8 @@ describe('tomorrow from part of a day', () => {
 		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
 		expect(dashboard.provinces.every(({ reading }) => reading === null)).toBe(true);
 		expect(dashboard.missingProvinces).toBe(77);
-		expect(dashboard.dangerousProvinces).toEqual({ 'extreme-danger': [], danger: [] });
+		expect(dashboard.ranking).toEqual([]);
+		expect(dashboard.levelCounts).toEqual(NO_PROVINCES);
 		expect(dashboard.national).toEqual({ date: today, reading: null });
 	});
 
@@ -427,47 +434,55 @@ describe('loadDashboard', () => {
 		expect(dashboard.provinces).toHaveLength(77);
 	});
 
-	it('lists today’s Provinces at อันตรายมาก and at อันตราย, hottest first, ties in Province order', () => {
+	it('ranks today’s Provinces with a reading, hottest first, ties in Province order, and counts each level', () => {
 		const db = openDb(tempDbPath());
 		seed(db, [
 			{ pointId: CHIANG_MAI, day: today, hour: 14, tempC: 37, humidity: 70 },
 			{ pointId: PHRA_NAKHON, day: today, hour: 14, tempC: 36, humidity: 75 },
-			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 },
-			{ pointId: NARATHIWAT, day: today, hour: 14, tempC: 35, humidity: 60 },
+			// 46.81 and 46.78 before rounding: the tie is on the value shown.
+			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34.01, humidity: 70 },
 			{ pointId: CHONBURI, day: today, hour: 14, tempC: 34, humidity: 70 },
+			{ pointId: NARATHIWAT, day: today, hour: 14, tempC: 25, humidity: 50 },
 			{ pointId: NAKHON_RATCHASIMA, day: today, hour: 14, tempC: 33, humidity: 65 },
-			{ pointId: CHONBURI, day: '2026-12-14', hour: 14, tempC: 40, humidity: 70 }
+			{ pointId: NARATHIWAT, day: '2026-12-14', hour: 14, tempC: 40, humidity: 70 }
 		]);
-		expect(loadDashboard(db, () => now, FORECAST_DAYS).dangerousProvinces).toEqual({
-			'extreme-danger': [
-				{ provCode: '50', name: 'เชียงใหม่', provinceHeatIndex: 58.2 },
-				{ provCode: '10', name: 'กรุงเทพมหานคร', provinceHeatIndex: 57.5 }
-			],
-			danger: [
-				{ provCode: '20', name: 'ชลบุรี', provinceHeatIndex: 46.8 },
-				{ provCode: '65', name: 'พิษณุโลก', provinceHeatIndex: 46.8 },
-				{ provCode: '96', name: 'นราธิวาส', provinceHeatIndex: 45.1 }
-			]
+		const dashboard = loadDashboard(db, () => now, FORECAST_DAYS);
+		expect(rankingOf(dashboard)).toEqual([
+			['50', 58.2],
+			['10', 57.5],
+			['20', 46.8],
+			['65', 46.8],
+			['30', 41.4],
+			['96', 24.9]
+		]);
+		expect(dashboard.ranking[0]).toEqual(province(dashboard, '50'));
+		expect(dashboard.levelCounts).toEqual({
+			'extreme-danger': 2,
+			danger: 2,
+			warning: 1,
+			watch: 0,
+			normal: 1
 		});
+		expect(dashboard.missingProvinces).toBe(71);
 	});
 
-	it('gives a level no Province reaches an empty list', () => {
+	it('leaves a Province out of the ranking and the counts once its Point expires', () => {
 		const db = openDb(tempDbPath());
-		seed(db, [
-			{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 34, humidity: 70 },
-			{ pointId: NAKHON_RATCHASIMA, day: today, hour: 14, tempC: 33, humidity: 65 }
-		]);
-		expect(loadDashboard(db, () => now, FORECAST_DAYS).dangerousProvinces).toEqual({
-			'extreme-danger': [],
-			danger: [{ provCode: '65', name: 'พิษณุโลก', provinceHeatIndex: 46.8 }]
+		const later = new Date(fetchedAt.getTime() + HOUR);
+		seed(db, countryHistory(today, 34, 70, ['65']));
+		seed(db, [{ pointId: PHITSANULOK, day: today, hour: 14, tempC: 37, humidity: 70 }], {
+			slot: new Date(slot.getTime() - 23 * HOUR),
+			fetchedAt: new Date(later.getTime() - 24 * HOUR)
 		});
+		const before = loadDashboard(db, () => later, FORECAST_DAYS);
+		expect(rankingOf(before)[0]).toEqual(['65', 58.2]);
+		expect(before.levelCounts).toEqual({ ...NO_PROVINCES, 'extreme-danger': 1, danger: 76 });
 
-		const cool = openDb(tempDbPath());
-		seed(cool, [{ pointId: NAKHON_RATCHASIMA, day: today, hour: 14, tempC: 33, humidity: 65 }]);
-		expect(loadDashboard(cool, () => now, FORECAST_DAYS).dangerousProvinces).toEqual({
-			'extreme-danger': [],
-			danger: []
-		});
+		const after = loadDashboard(db, () => new Date(later.getTime() + 1), FORECAST_DAYS);
+		expect(rankingOf(after)).toHaveLength(76);
+		expect(rankingOf(after)).not.toContainEqual(['65', 58.2]);
+		expect(after.levelCounts).toEqual({ ...NO_PROVINCES, danger: 76 });
+		expect(after.missingProvinces).toBe(1);
 	});
 
 	it('takes today as the Asia/Bangkok day, whatever the machine time zone', () => {
@@ -517,7 +532,8 @@ describe('loadDashboard', () => {
 		expect(dashboard).toMatchObject({ dataTime: null, firstExpiry: null, latestRun: null });
 		expect(dashboard.provinces.every((p) => p.reading === null)).toBe(true);
 		expect(dashboard.missingProvinces).toBe(77);
-		expect(dashboard.dangerousProvinces).toEqual({ 'extreme-danger': [], danger: [] });
+		expect(dashboard.ranking).toEqual([]);
+		expect(dashboard.levelCounts).toEqual(NO_PROVINCES);
 		expect(dashboard.fetchFailedBanner).toBe(true);
 	});
 
@@ -699,6 +715,89 @@ const country = (days: string[], tempC: number, humidity: number, which = points
 	days.flatMap((day) => which.flatMap((p) => hoursOf(p.dist_code, day, MIDDAY, tempC, humidity)));
 const heatIndexOf = (dashboard: Dashboard, provCode: string) =>
 	province(dashboard, provCode)?.reading?.provinceHeatIndex ?? null;
+
+describe('the Region Heat Index', () => {
+	/** One hour today at the Points of the first `count` Provinces of a Region. */
+	const inRegion = (code: Region, count: number, tempC: number, humidity: number): Hour[] => {
+		const provCodes: readonly string[] = regions.find(({ region }) => region === code)!.provCodes;
+		return provCodes.slice(0, count).map((provCode) => ({
+			pointId: points.find((p) => p.prov_code === provCode)!.dist_code,
+			day: today,
+			hour: 14,
+			tempC,
+			humidity
+		}));
+	};
+	const regionsAfter = (hours: Hour[], at = now) => {
+		const db = openDb(tempDbPath());
+		seed(db, hours);
+		return loadDashboard(db, () => at, FORECAST_DAYS).regions;
+	};
+
+	it('gives the six Regions in order, each over its own Provinces', () => {
+		expect(
+			regionsAfter([
+				...inRegion('north', 9, 25, 50),
+				...inRegion('central', 22, 36, 75),
+				...inRegion('northeast', 20, 33, 65),
+				...inRegion('east', 7, 34, 70),
+				...inRegion('south', 14, 28, 60)
+			])
+		).toStrictEqual([
+			{ region: 'north', name: 'เหนือ', reading: { regionHeatIndex: 24.9, riskLevel: null } },
+			{
+				region: 'central',
+				name: 'กลาง',
+				reading: { regionHeatIndex: 57.5, riskLevel: 'extreme-danger' }
+			},
+			{
+				region: 'northeast',
+				name: 'อีสาน',
+				reading: { regionHeatIndex: 41.4, riskLevel: 'warning' }
+			},
+			{
+				region: 'east',
+				name: 'ตะวันออก',
+				reading: { regionHeatIndex: 46.8, riskLevel: 'danger' }
+			},
+			{ region: 'west', name: 'ตะวันตก', reading: null },
+			{ region: 'south', name: 'ใต้', reading: { regionHeatIndex: 29.4, riskLevel: 'watch' } }
+		]);
+	});
+
+	it('averages the unrounded Province Heat Indexes, then rounds and classifies', () => {
+		// 32.2775 three times and 33.7829 four times: 33.1377. Rounded first, 32.3 and 33.8 give 33.2.
+		const cooler = inRegion('east', 3, 32, 40);
+		const warmer = inRegion('east', 7, 33, 40).slice(3);
+		expect(regionsAfter([...cooler, ...warmer])[3].reading).toEqual({
+			regionHeatIndex: 33.1,
+			riskLevel: 'warning'
+		});
+	});
+
+	it.each([
+		['north', 5],
+		['central', 11],
+		['northeast', 10],
+		['east', 4],
+		['west', 3],
+		['south', 7]
+	] as const)(
+		'needs at least half of its Provinces: %s has a value with %i, over those alone, and none with one fewer',
+		(code, least) => {
+			const readingWith = (count: number) =>
+				regionsAfter(inRegion(code, count, 34, 70)).find(({ region }) => region === code)!.reading;
+			expect(readingWith(least)).toEqual({ regionHeatIndex: 46.8, riskLevel: 'danger' });
+			expect(readingWith(least - 1)).toBeNull();
+		}
+	);
+
+	it('loses its value once every Point has expired', () => {
+		const expired = new Date(fetchedAt.getTime() + 24 * HOUR + 1);
+		const readings = regionsAfter(countryHistory(today, 34, 70), expired).map((r) => r.reading);
+		expect(readings).toEqual([null, null, null, null, null, null]);
+	});
+});
 
 describe('what a later Fetch Run changes', () => {
 	const tomorrow = '2026-12-14';

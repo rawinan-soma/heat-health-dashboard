@@ -22,6 +22,9 @@ import {
 	NEXT_MORNING_NOW,
 	NEXT_MORNING_PORT,
 	NEXT_MORNING_URL,
+	REGIONS_DATABASE_PATH,
+	REGIONS_PORT,
+	REGIONS_URL,
 	SHORT_DAYS_DATABASE_PATH,
 	SHORT_DAYS_PORT,
 	SHORT_DAYS_URL,
@@ -65,7 +68,8 @@ export default defineConfig({
 	// days, for the trend; the sixth serves the full page the quality gates measure; the seventh
 	// serves the fetched database again the next morning, when the trend has its first day; the
 	// eighth serves a database fetched again after its Dashboard Image was made; the ninth serves
-	// days that lack hours. The first, third and eighth read an image folder too.
+	// days that lack hours; the tenth serves a different level in each Region. The first, third and
+	// eighth read an image folder too.
 	webServer: [
 		{
 			command: `rm -rf .e2e && mkdir .e2e && pnpm build && node build`,
@@ -187,6 +191,19 @@ export default defineConfig({
 				DATABASE_PATH: SHORT_DAYS_DATABASE_PATH,
 				FIXED_NOW: FETCHED_NOW.toISOString(),
 				SITE_URL
+			},
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe'
+		},
+		{
+			command: 'node build',
+			url: `${REGIONS_URL}/`,
+			env: {
+				HOST: '127.0.0.1',
+				PORT: String(REGIONS_PORT),
+				DATABASE_PATH: REGIONS_DATABASE_PATH,
+				FIXED_NOW: FETCHED_NOW.toISOString()
 			},
 			timeout: 60_000,
 			stdout: 'ignore',

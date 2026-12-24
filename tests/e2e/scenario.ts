@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { FakeTmdAnswer, RespondTmd } from '../../src/lib/server/testing/fake-tmd.ts';
-import { points } from '../../src/lib/reference/index.ts';
+import { points, provinces } from '../../src/lib/reference/index.ts';
+import { regionOf, type Region } from '../../src/lib/reference/regions.ts';
 import type { MapLevel } from '../../src/lib/map-level.ts';
 import type { Coordinates } from '../../src/lib/server/fetch/tmd.ts';
 
@@ -55,14 +56,84 @@ export function expectedForecastCards(shown: number): string[] {
 		);
 }
 
-/** Today's two national card texts, whitespace collapsed. */
-export function expectedTodayCards(): { maxTemp: string; heatIndex: string } {
+/** Today's four national card texts, whitespace collapsed. */
+export type TodayCards = {
+	maxTemp: string;
+	heatIndex: string;
+	extremeDanger: string;
+	danger: string;
+};
+
+export function expectedTodayCards(): TodayCards {
 	const { maxTemp, heatIndex, label } = expectedNational.today;
 	return {
-		maxTemp: `อุณหภูมิสูงสุด ${maxTemp} °C (เฉลี่ยทั้งประเทศ)`,
-		heatIndex: `ดัชนีความร้อนสูงสุด ${heatIndex} °C (เฉลี่ยทั้งประเทศ) ${label}`
+		maxTemp: `อุณหภูมิสูงสุดเฉลี่ย ${maxTemp} °C`,
+		heatIndex: `ดัชนีความร้อนสูงสุดเฉลี่ย ${heatIndex} °C ${label}`,
+		extremeDanger: 'จังหวัดระดับอันตรายมาก 1 จังหวัด',
+		danger: 'จังหวัดระดับอันตราย 1 จังหวัด'
 	};
 }
+
+/** The same cards when no Province has a reading today. */
+export const NO_DATA_TODAY_CARDS: TodayCards = {
+	maxTemp: 'อุณหภูมิสูงสุดเฉลี่ย — ไม่มีข้อมูล',
+	heatIndex: 'ดัชนีความร้อนสูงสุดเฉลี่ย — ไม่มีข้อมูล',
+	extremeDanger: 'จังหวัดระดับอันตรายมาก — ไม่มีข้อมูล',
+	danger: 'จังหวัดระดับอันตราย — ไม่มีข้อมูล'
+};
+
+/** Each card's `data-card`. */
+const cardId: Record<keyof TodayCards, string> = {
+	maxTemp: 'max-temp',
+	heatIndex: 'heat-index',
+	extremeDanger: 'extreme-danger',
+	danger: 'danger'
+};
+
+/** The texts of today's four national cards on the page, whitespace collapsed. */
+export async function todayCards(page: Page): Promise<TodayCards> {
+	const text = async (card: keyof TodayCards) =>
+		(await page.locator(`[data-card="${cardId[card]}"]`).innerText()).replace(/\s+/g, ' ').trim();
+	return {
+		maxTemp: await text('maxTemp'),
+		heatIndex: await text('heatIndex'),
+		extremeDanger: await text('extremeDanger'),
+		danger: await text('danger')
+	};
+}
+
+/**
+ * The Province Ranking's rows for that answer. The Provinces of the recorded hours all read 38.2, so
+ * they come in Province order.
+ */
+export const expectedRanking = [
+	'1 กรุงเทพมหานคร 59.5 °C อันตรายมาก',
+	'2 ชลบุรี 46.8 °C อันตราย',
+	'3 สมุทรปราการ 38.2 °C เตือนภัย',
+	'4 นนทบุรี 38.2 °C เตือนภัย',
+	'5 ปทุมธานี 38.2 °C เตือนภัย',
+	'6 พระนครศรีอยุธยา 38.2 °C เตือนภัย',
+	'7 อ่างทอง 38.2 °C เตือนภัย',
+	'8 ลพบุรี 38.2 °C เตือนภัย',
+	'9 สิงห์บุรี 38.2 °C เตือนภัย',
+	'10 ชัยนาท 38.2 °C เตือนภัย'
+];
+
+const provinceName = (provCode: string) => provinces.find((p) => p.prov_code === provCode)!.prov_th;
+
+/** The Provinces of the recorded hours, in Province order. */
+const recordedHours = provinces
+	.map((p) => p.prov_code)
+	.filter((provCode) => !['10', '20', '30', '50', '96'].includes(provCode));
+
+/** Every row of the dialog for that answer: the whole ranking, then Narathiwat without a rank. */
+export const expectedEveryProvince = [
+	...['10', '20', ...recordedHours, '30', '50'].map((provCode, index) => {
+		const { heatIndex, label } = expectedProvinces[provCode] ?? expectedProvinces['65'];
+		return `${index + 1} ${provinceName(provCode)} ${heatIndex} °C ${label}`;
+	}),
+	'— นราธิวาส — ไม่มีข้อมูล'
+];
 
 export const SERVER_ERROR: FakeTmdAnswer = {
 	kind: 'error',
@@ -124,6 +195,55 @@ export function legendColour(page: Page, level: string): Promise<string> {
 		.locator(`.legend li[data-level="${level}"] .swatch`)
 		.evaluate((node) => getComputedStyle(node).backgroundColor);
 }
+
+/** What a Region shows today in the chart of the Regions, in its order. */
+export type RegionBar = { name: string; value: string | null; level: MapLevel };
+
+/**
+ * The Region Heat Indexes for the answers of `respond`, worked out as expectedNational over the
+ * Provinces of each Region: ใต้ over 13, since Narathiwat has no reading.
+ */
+export const expectedRegions: RegionBar[] = [
+	{ name: 'เหนือ', value: '36.7', level: 'warning' },
+	{ name: 'กลาง', value: '39.2', level: 'warning' },
+	{ name: 'อีสาน', value: '37.8', level: 'warning' },
+	{ name: 'ตะวันออก', value: '39.4', level: 'warning' },
+	{ name: 'ตะวันตก', value: '38.2', level: 'warning' },
+	{ name: 'ใต้', value: '38.2', level: 'warning' }
+];
+
+/**
+ * How many Provinces the chart of the counts shows for the answers of `respond`, lowest level first.
+ * With Narathiwat, which has no reading, they add up to 77.
+ */
+export const expectedCounts = ['ปกติ 1', 'เฝ้าระวัง 1', 'เตือนภัย 72', 'อันตราย 1', 'อันตรายมาก 1'];
+
+/** Each Region at its own level, and ตะวันตก with two of its five Provinces, too few for a value. */
+const regionAnswers: Record<Region, FakeTmdAnswer> = {
+	north: answers['50'],
+	central: answers['10'],
+	northeast: answers['30'],
+	east: answers['20'],
+	west: { kind: 'sample' },
+	south: { kind: 'sample' }
+};
+export const MISSING_WEST_PROVINCES = ['63', '70', '71'];
+export const regionsRespond: RespondTmd = byProvince((provCode) =>
+	MISSING_WEST_PROVINCES.includes(provCode) ? SERVER_ERROR : regionAnswers[regionOf.get(provCode)!]
+);
+
+/** The Region Heat Indexes for those answers: every Province of a Region reads the same. */
+export const expectedRegionsApart: RegionBar[] = [
+	{ name: 'เหนือ', value: '24.6', level: 'normal' },
+	{ name: 'กลาง', value: '59.5', level: 'extreme-danger' },
+	{ name: 'อีสาน', value: '30.7', level: 'watch' },
+	{ name: 'ตะวันออก', value: '46.8', level: 'danger' },
+	{ name: 'ตะวันตก', value: null, level: 'no-data' },
+	{ name: 'ใต้', value: '38.2', level: 'warning' }
+];
+
+/** The counts for those answers: each Region's Provinces at its level, and 14 + 2 at เตือนภัย. */
+export const expectedCountsApart = ['ปกติ 9', 'เฝ้าระวัง 20', 'เตือนภัย 16', 'อันตราย 7', 'อันตรายมาก 22'];
 
 /** The recorded hours of `day` alone, moved by `tempOffsetC`. */
 const oneDay = (day: string, tempOffsetC = 0): FakeTmdAnswer => ({
@@ -209,9 +329,24 @@ export const expectedShortDays = {
 		'50': 'เชียงใหม่ ดัชนีความร้อน 46.8 °C ระดับ อันตราย อุณหภูมิสูงสุด 34.0 °C'
 	},
 	levels: { '20': 'no-data', '50': 'danger' } satisfies Record<string, MapLevel>,
-	dangerous: ['อันตรายมาก 0 จังหวัด', 'อันตราย 1 จังหวัด', 'เชียงใหม่ 46.8 °C'],
-	maxTemp: 'อุณหภูมิสูงสุด 34.1 °C (เฉลี่ยทั้งประเทศ)',
-	heatIndex: 'ดัชนีความร้อนสูงสุด 38.3 °C (เฉลี่ยทั้งประเทศ) เตือนภัย',
+	ranking: [
+		'1 เชียงใหม่ 46.8 °C อันตราย',
+		'2 กรุงเทพมหานคร 38.2 °C เตือนภัย',
+		'3 สมุทรปราการ 38.2 °C เตือนภัย',
+		'4 นนทบุรี 38.2 °C เตือนภัย',
+		'5 ปทุมธานี 38.2 °C เตือนภัย',
+		'6 พระนครศรีอยุธยา 38.2 °C เตือนภัย',
+		'7 อ่างทอง 38.2 °C เตือนภัย',
+		'8 ลพบุรี 38.2 °C เตือนภัย',
+		'9 สิงห์บุรี 38.2 °C เตือนภัย',
+		'10 ชัยนาท 38.2 °C เตือนภัย'
+	],
+	today: {
+		maxTemp: 'อุณหภูมิสูงสุดเฉลี่ย 34.1 °C',
+		heatIndex: 'ดัชนีความร้อนสูงสุดเฉลี่ย 38.3 °C เตือนภัย',
+		extremeDanger: 'จังหวัดระดับอันตรายมาก 0 จังหวัด',
+		danger: 'จังหวัดระดับอันตราย 1 จังหวัด'
+	} satisfies TodayCards,
 	forecast: [
 		'พรุ่งนี้ 14 ธ.ค. 36.3 °C เตือนภัย ข้อมูลถึง 11:00 น.',
 		`15 ธ.ค. 36.4 °C เตือนภัย ${WEATHERAPI_SOURCE}`

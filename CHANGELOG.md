@@ -4,6 +4,20 @@
 
 ## Unreleased
 
+### 2026-12-24 · [#106](https://github.com/rawinan-soma/heat-health-dashboard/pull/106)
+
+**ภาษาไทย**
+
+Fixed
+
+- หน้าเว็บไม่เลื่อนกระโดดเองบน WebKit ตอนคลิกจังหวัดบนแผนที่
+
+**English**
+
+Fixed
+
+- The page no longer jumps to another scroll position on WebKit when a Province on the map is clicked.
+
 ### 2026-12-24 · [#103](https://github.com/rawinan-soma/heat-health-dashboard/pull/103) · ปิด / closes #97
 
 **ภาษาไทย**

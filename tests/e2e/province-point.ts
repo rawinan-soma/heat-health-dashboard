@@ -6,8 +6,10 @@ import type { Page } from '@playwright/test';
  */
 export async function pointInsideProvince(page: Page, provCode: string) {
 	const province = page.locator(`path[data-prov-code="${provCode}"]`);
-	await province.scrollIntoViewIfNeeded();
 	return province.evaluate((node) => {
+		// Not Playwright's scrollIntoViewIfNeeded: after it, WebKit at times jumps back to the old
+		// scroll position on the next mouse press, however long the test waits, and the press misses.
+		node.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 		const path = node as SVGPathElement;
 		const svg = path.ownerSVGElement!;
 		const box = path.getBBox();

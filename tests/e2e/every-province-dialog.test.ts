@@ -141,8 +141,11 @@ test('a double click that opens it chooses no Province, however slow the second 
 	// On a phone the button is always under the names, wherever a wide screen puts the ranking.
 	await page.setViewportSize({ width: 360, height: 800 });
 	await page.goto('/', { waitUntil: 'networkidle' });
-	// The mouse, unlike a locator's click, does not scroll.
-	await button(page).scrollIntoViewIfNeeded();
+	// The mouse, unlike a locator's click, does not scroll. The page does it, not Playwright, for the
+	// reason in pointInsideProvince, and to the centre, where the dialog's names cover the button.
+	await button(page).evaluate((node) =>
+		node.scrollIntoView({ block: 'center', behavior: 'instant' })
+	);
 	const more = (await boxOf(button(page)))!;
 	// Near its left edge, where a name in the dialog comes to lie over the button.
 	const at = [more.left + 12, (more.top + more.bottom) / 2] as const;

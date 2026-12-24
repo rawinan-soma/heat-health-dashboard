@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Prepared for** | The project owner and the producing division named on the page |
-| **Prepared by** | Document-writer (AI agent), from the system on the `dev` branch |
-| **Date** | 2026-12-23 |
-| **Version** | Version 1.0.0 of the system, with the changes of #87, #93, #95 and #96 |
+| **Prepared by** | Document-writer (AI agent), from the system on the `main` branch |
+| **Date** | 2026-12-24 |
+| **Version** | Version 1.0.0 of the system, with the changes of #87, #89 and #93 to #97 |
 | **Full documentation** | Product and technical specifications in `docs/specs/`, operator runbook in `docs/runbook.md`, change history in `CHANGELOG.md` |
 
 ---
@@ -51,7 +51,7 @@ Operators keep it running.
 
 | Type | Benefit | Evidence / baseline |
 |---|---|---|
-| Quantitative | The page loads quickly on a phone. | Measured at about 235 KB compressed. Every release is blocked if it grows past set limits. |
+| Quantitative | The page loads quickly on a phone. | Measured at about 246 KB compressed. Every release is blocked if it grows past set limits. |
 | Quantitative | The level shown always matches the number shown. | Checked against published reference values and the official heat index chart. |
 | Qualitative | Staff can explain every level when asked. | Each rule is fixed in writing: the formula, the daily highest value, and one place in each Province, Phra Nakhon district for Bangkok. |
 | Qualitative | People who use a screen reader or a keyboard get the same information. | Checked automatically to the international accessibility standard before every release. |
@@ -62,7 +62,7 @@ Operators keep it running.
 The page collects no personal data and has no login.
 
 - **Secret keys stay off the record.** The keys of both weather services are kept only on the server, never in the project files or the logs.
-- **Data terms are not confirmed yet.** No clear terms from the Thai Meteorological Department for publishing its forecasts were found, so the owner must ask the department before the page is opened to the public. Meanwhile the page names its data sources, states that the values are forecasts, and shows a forecast for at most 24 hours after it was collected.
+- **Data terms are not confirmed yet.** No clear terms from the Thai Meteorological Department for publishing its forecasts were found, so the owner must ask the department before the page is opened to the public. Meanwhile the page names its data sources, states that the values are forecasts, and shows a forecast for today and the days ahead for at most 24 hours after it was collected. The trend chart shows the values kept for the past 5 days.
 - **WeatherAPI.com's terms.** They require the page to name WeatherAPI.com, and they allow a forecast to be kept for at most 24 hours. The page names it, and the nightly backup leaves its data out. The nightly snapshot of the whole server still holds that data for up to 7 nights, so the owner must decide what to do about it.
 - **Map licence.** The Province boundaries come from the Royal Thai Survey Department through the United Nations OCHA data service, and their licence is credited.
 
@@ -73,6 +73,7 @@ The page collects no personal data and has no login.
 | Milestone | Target date |
 |---|---|
 | Version 1.0.0 built and tested | 2026-12 (done) |
+| Work merged into the main version of the project | 2026-12-24 (done) |
 | Final review and approval to release | Not yet set |
 | First install on the real server | Not yet set |
 
@@ -85,11 +86,9 @@ The page collects no personal data and has no login.
 | WeatherAPI.com stops, or its key or monthly quota runs out. | Low | Only the day after tomorrow is affected, and shows "no data" once its last values are 24 hours old. No alert goes out. It shows in the log, which the weekly check reads. |
 | No clear terms from the Thai Meteorological Department for publishing its data were found. | High | The owner asks the department, and the page does not open to the public before the answer. |
 | Forecasts differ from real conditions. | Medium | The page says the values are forecasts and points to official announcements. |
-| Keyboard users cannot open the details of a Province that is not on the danger lists. | Low | Accepted for now. The owner will choose a design later. |
 
 ## 9. Decisions and Support Requested
 
-- [ ] Approve merging the finished work into the main version of the project. The installable package of the system is produced only from the main version, so nothing can be installed before this merge.
 - [ ] Ask the Thai Meteorological Department for its terms for publishing the forecasts, and for how long the access token works. Both answers are needed before the page is opened to the public.
 - [ ] Decide what to do about the WeatherAPI.com data in the nightly server snapshots.
 - [ ] Assign an operator to do the first install and the release checklist in the runbook.
@@ -97,6 +96,6 @@ The page collects no personal data and has no login.
 
 ## 10. Current Status and Next Steps
 
-All planned work for version 1.0.0 is finished and tested, and is waiting for approval to merge into the main version.
-After the merge, and once the Thai Meteorological Department has answered on its terms, an operator installs it on the server by following the runbook, then runs the release checklist.
-The next decision is the approval of that merge.
+All planned work for version 1.0.0 is finished, tested and merged into the main version. It is not yet installed on the real server.
+Once the Thai Meteorological Department has answered on its terms, an operator installs it on the server by following the runbook, then runs the release checklist.
+The next step is to ask the Thai Meteorological Department, as in section 9.

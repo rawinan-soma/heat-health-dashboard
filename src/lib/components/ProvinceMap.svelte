@@ -238,6 +238,8 @@
 		position: relative;
 		max-width: 26rem;
 		margin: 0 auto;
+		/* Else WebKit at times scrolls the page by hundreds of pixels as the tooltip comes and goes. */
+		overflow-anchor: none;
 	}
 	svg {
 		display: block;

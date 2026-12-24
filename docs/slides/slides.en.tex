@@ -13,7 +13,7 @@
 \subtitle{Executive summary: version 1.0.0 of the system}
 \institute[{Division of Occupational and Environmental Diseases}]{Division of Occupational and Environmental Diseases, Department of Disease Control}
 \author{Prepared by Document-writer (AI agent)}
-\date{17 December 2026}
+\date{24 December 2026}
 
 \begin{document}
 
@@ -55,7 +55,7 @@
         \mkh{One page, the Department's levels}
         \begin{itemize}\small
           \item Worked out as the Thai Meteorological Department does.
-          \item The dangerous Provinces, with the advice.
+          \item The ten hottest Provinces, with the advice.
           \item The emergency number 1669 on the same page.
         \end{itemize}
       \end{mkcard}
@@ -67,12 +67,12 @@
     \column{0.48\textwidth}
       \begin{mkcard}[height=50mm]
         \mkh{In scope}
-        {\footnotesize One public Thai page; today's map; national figures; a short forecast; a 5-day trend; the list of the most dangerous Provinces; the Department of Health advice; the emergency number 1669; a button that saves the page as an image.\par}
+        {\footnotesize One public Thai page; today's map, which zooms to a Region; national figures; a short forecast; a 5-day trend; the ten hottest Provinces; the mean of each Region; the number of Provinces at each level; the Department of Health advice; the emergency number 1669; a button that saves the page as an image.\par}
       \end{mkcard}
     \column{0.48\textwidth}
       \begin{mkcard}[mksoft,height=50mm]
         \mkh{Out of scope}
-        {\footnotesize Logins or staff-only tools; a separate view for each Bangkok district; zooming the map or choosing another day; a forecast further than 2 days ahead.\par}
+        {\footnotesize Logins or staff-only tools; a separate view for each Bangkok district; zooming the map freely or choosing another day on it; a forecast further than 2 days ahead.\par}
       \end{mkcard}
   \end{columns}
 \end{frame}
@@ -81,10 +81,10 @@
 
 \begin{frame}{How the system works}{From weather forecast to web page}
   \begin{columns}[T,onlytextwidth]
-    \column{0.25\textwidth}\mkstep{1}{Collect}{\footnotesize The Thai Meteorological Department's hourly forecast for 77 places, one in each Province.}{Every hour}
+    \column{0.25\textwidth}\mkstep{1}{Collect}{\footnotesize The Thai Meteorological Department's forecast, one place a Province. Day after tomorrow: WeatherAPI.com.}{Every hour}
     \column{0.25\textwidth}\mkstep{2}{Rate}{\footnotesize The day's highest heat index: watch, warning, danger or extreme danger.}{Bangkok: Phra Nakhon}
     \column{0.25\textwidth}\mkstep{3}{Show}{\footnotesize Map by level; national average for today and 2 more days; 5-day trend from the forecasts kept.}{Each page view}
-    \column{0.25\textwidth}\mkstep{4}{Advise}{\footnotesize Dangerous Provinces, advice for each level, and 1669.}{Same page}
+    \column{0.25\textwidth}\mkstep{4}{Advise}{\footnotesize The ten hottest Provinces, advice for each level, and 1669.}{Same page}
   \end{columns}
   \vfill
   \mknote{No data}{A Province with no data says so, never “safe”. A banner shows when no recent forecast is left.}
@@ -105,7 +105,7 @@
   \renewcommand\arraystretch{1.4}\small
   \begin{tabular}{L{0.18\textwidth}L{0.36\textwidth}L{0.38\textwidth}}
     \mkthead \mkth{Type} & \mkth{Benefit} & \mkth{Evidence / baseline} \\
-    Quantitative & The page loads quickly on a phone. & About 235 KB compressed. A release is blocked past set limits. \\
+    Quantitative & The page loads quickly on a phone. & About 246 KB compressed. A release is blocked past set limits. \\
     \mkalt Quantitative & The level always matches the number shown. & Checked against reference values and the official heat index chart. \\
     Qualitative & Staff can explain every level. & Each rule is fixed in writing. \\
     \mkalt Qualitative & Screen reader and keyboard users get the same information. & Checked automatically to the international accessibility standard. \\
@@ -119,7 +119,7 @@
       \begin{mkcard}[height=50mm]
         \mknum{1}\par\vskip 1.5mm
         \mkh{Secret keys}
-        {\footnotesize The weather service key stays on the server only, never in the project files or the logs.\par}
+        {\footnotesize The keys of both weather services stay on the server only, never in the project files or the logs.\par}
       \end{mkcard}
     \column{0.315\textwidth}
       \begin{mkcard}[height=50mm]
@@ -144,7 +144,7 @@
       \begin{mkcard}[mksoft,height=53mm]
         \mkh{Resources}
         \begin{itemize}\small
-          \item The Thai Meteorological Department's forecast service.
+          \item Forecasts from TMD and WeatherAPI.com (free plan).
           \item One small server on the in-house virtual machine host.
           \item A free uptime monitor that emails operators.
         \end{itemize}
@@ -155,8 +155,9 @@
       \begin{tabular}{L{0.60\linewidth}L{0.30\linewidth}}
         \mkthead \mkth{Milestone} & \mkth{Target date} \\
         Version 1.0.0 built and tested & 2026-12 (done) \\
-        \mkalt Final review and approval to release & Not yet set \\
-        First install on the real server & Not yet set \\
+        \mkalt Merged into the main version & 2026-12-24 (done) \\
+        Final review and approval to release & Not yet set \\
+        \mkalt First install on the real server & Not yet set \\
       \end{tabular}
   \end{columns}
 \end{frame}
@@ -170,7 +171,6 @@
     \mkalt The forecast service stops, or its access token expires. There is no second source. & Medium & Last values stay for at most 24 hours; an alert after 3 hours without new data; the runbook says how to renew the token. \\
     No clear terms from TMD for publishing its data were found. & High & The owner asks TMD. The page does not open to the public before the answer. \\
     \mkalt Forecasts differ from real conditions. & Medium & The page says the values are forecasts and points to official announcements. \\
-    Keyboard users cannot open a Province that is not on the danger lists. & Low & Accepted for now. The owner will choose a design later. \\
   \end{tabular}
 \end{frame}
 
@@ -179,29 +179,29 @@
     \column{0.315\textwidth}
       \begin{mkcard}[mkdark,height=52mm]
         \mknum{1}\par\vskip 1.5mm
-        \mkh{Approve the merge}
-        {\footnotesize Merge the finished work into the main version. The install package is made only from it, so nothing can be installed before this.\par}
+        \mkh{Ask TMD}
+        {\footnotesize Ask for its terms for publishing the forecasts and for how long the access token works. Both answers are needed before the page opens to the public.\par}
       \end{mkcard}
     \column{0.315\textwidth}
       \begin{mkcard}[height=52mm]
         \mknum{2}\par\vskip 1.5mm
-        \mkh{Ask TMD, assign an operator}
-        {\footnotesize Ask TMD for its terms for publishing and for how long the access token works. Assign an operator for the first install and the release checklist.\par}
+        \mkh{WeatherAPI.com data}
+        {\footnotesize Decide what to do about its data in the nightly server snapshots. They keep it for up to 7 nights, but its terms allow at most 24 hours.\par}
       \end{mkcard}
     \column{0.315\textwidth}
       \begin{mkcard}[height=52mm]
         \mknum{3}\par\vskip 1.5mm
-        \mkh{Set success measures}
-        {\footnotesize For example visits during heat waves, so benefits can be reported.\par}
+        \mkh{Operator and measures}
+        {\footnotesize Assign an operator for the first install and the release checklist. Set success measures, for example visits during heat waves, so benefits can be reported.\par}
       \end{mkcard}
   \end{columns}
 \end{frame}
 
 \begin{frame}{Current status and next steps}{From finished work to real use}
   \begin{columns}[T,onlytextwidth]
-    \column{0.25\textwidth}\mkstep{1}{Done}{All planned work for version 1.0.0 is built and tested.}{December 2026}
-    \column{0.25\textwidth}\mkstep{2}{Approve}{Approve merging the work into the main version.}{Next decision}
-    \column{0.25\textwidth}\mkstep{3}{Install}{An operator installs it on the server with the runbook.}{After approval}
+    \column{0.25\textwidth}\mkstep{1}{Done}{All planned work for version 1.0.0 is built, tested and merged into the main version.}{December 2026}
+    \column{0.25\textwidth}\mkstep{2}{Ask TMD}{The owner asks for the terms for publishing and the lifetime of the token.}{Next step}
+    \column{0.25\textwidth}\mkstep{3}{Install}{An operator installs it on the server with the runbook.}{After the answers}
     \column{0.25\textwidth}\mkstep{4}{Check and open}{Run the release checklist, then open it to the public.}{After the install}
   \end{columns}
 \end{frame}

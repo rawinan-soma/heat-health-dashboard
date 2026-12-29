@@ -23,13 +23,13 @@
      <mxGeometry height="80" width="561" x="12" y="476" as="geometry" />
     </mxCell>
     <mxCell id="u2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" value="Tap or click a name, or activate it&lt;br&gt;with the keyboard (#21)" vertex="1">
-     <mxGeometry height="70" width="312" x="156.83" y="604" as="geometry" />
+     <mxGeometry height="70" width="312" x="136.5" y="1024.0" as="geometry" />
     </mxCell>
     <mxCell id="a2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="That Province is highlighted on the map (FR-18)&lt;br&gt;Details shown too, and how it clears: OQ-47" vertex="1">
-     <mxGeometry height="90" width="523" x="51.33" y="704" as="geometry" />
+     <mxGeometry height="90" width="523" x="31" y="1124.0" as="geometry" />
     </mxCell>
     <mxCell id="u3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" value="Point at or tap it on the map: FL-01" vertex="1">
-     <mxGeometry height="70" width="240" x="192.83" y="824" as="geometry" />
+     <mxGeometry height="70" width="240" x="172.5" y="1244.0" as="geometry" />
     </mxCell>
     <mxCell id="e0" edge="1" parent="1" source="s" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="u1" value="">
      <mxGeometry relative="1" as="geometry">
@@ -62,24 +62,30 @@
       </Array>
      </mxGeometry>
     </mxCell>
-    <mxCell id="e4" edge="1" parent="1" source="a1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="u2" value="">
-     <mxGeometry relative="1" as="geometry" />
-    </mxCell>
     <mxCell id="e8" edge="1" parent="1" source="u2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="a2" value="">
      <mxGeometry relative="1" as="geometry">
-      <Array as="points">
-       <mxPoint x="312.83" y="689" />
-      </Array>
-     </mxGeometry>
+      </mxGeometry>
     </mxCell>
     <mxCell id="e9" edge="1" parent="1" source="a2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="u3" value="">
      <mxGeometry relative="1" as="geometry">
-      <Array as="points">
-       <mxPoint x="312.83" y="809" />
-      </Array>
-     </mxGeometry>
+      </mxGeometry>
     </mxCell>
-   </root>
+   <mxCell id="d2" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Open the full list?" vertex="1">
+     <mxGeometry height="120" width="231" x="177" y="600" as="geometry" />
+    </mxCell>
+    <mxCell id="u4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" value="Press &quot;ดูเพิ่มเติม&quot; under the table (#94)" vertex="1">
+     <mxGeometry height="70" width="396" x="640" y="625" as="geometry" />
+    </mxCell>
+    <mxCell id="a3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="A dialog lists all 77 Provinces. Those with no value come&lt;br&gt;last, without a rank and as &quot;ไม่มีข้อมูล&quot; (#94)" vertex="1">
+     <mxGeometry height="80" width="470" x="603" y="745" as="geometry" />
+    </mxCell>
+    <mxCell id="d3" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Choose a name&lt;br&gt;in the dialog?" vertex="1">
+     <mxGeometry height="120" width="231" x="722.5" y="870" as="geometry" />
+    </mxCell>
+    <mxCell id="a4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="The close button or Escape closes the dialog,&lt;br&gt;and the map does not change (#94)" vertex="1">
+     <mxGeometry height="80" width="300" x="860" y="1070" as="geometry" />
+    </mxCell>
+    <mxCell id="n1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="a1" target="d2"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="n2" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="d2" target="u2"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="n3" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="d2" target="u4"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="n4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="u4" target="a3"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="n5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="a3" target="d3"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="n6" value="yes, and the dialog closes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.3333;exitY=0.8333;exitDx=0;exitDy=0;entryX=0.9;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="d3" target="a2"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="799.5" y="1040" /><mxPoint x="501.7" y="1040" /></Array></mxGeometry></mxCell><mxCell id="n7" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="d3" target="a4"><mxGeometry relative="1" as="geometry" /></mxCell></root>
   </mxGraphModel>
  </diagram>
 </mxfile>

@@ -344,7 +344,7 @@ export const expectedShortDays = {
 		secondLevel: 'ระดับเตือนภัย 75 จังหวัด'
 	} satisfies TodayCards,
 	forecast: [
-		'พรุ่งนี้ 14 ธ.ค. 36.3 °C เตือนภัย ข้อมูลถึง 11:00 น.',
+		'พรุ่งนี้ 14 ธ.ค. 36.3 °C เตือนภัย ข้อมูลถึง 11.00 น.',
 		`15 ธ.ค. 36.4 °C เตือนภัย ${WEATHERAPI_SOURCE}`
 	],
 	outlook: ['38.3', '36.3', '36.4']

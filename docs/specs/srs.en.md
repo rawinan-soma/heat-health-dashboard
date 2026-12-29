@@ -278,7 +278,7 @@ All copy is Thai (S1). The footer wording of #12 is normative, with the weather 
 | Criteria line "เกณฑ์และคำแนะนำ: กรมอนามัย" | It names the source of the criteria and advice (#12). |
 | Weather line "ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com" | It names the two sources of the values on the page (#65, #87; C13). It is plain text without a link. |
 | Card line "ที่มา: WeatherAPI.com" | It names the source of the day after tomorrow and is always on that card (#87). |
-| Card label "ข้อมูลถึง HH:00 น." | It says how far tomorrow's forecast reaches when tomorrow is a Partial Day (#82). |
+| Card label "ข้อมูลถึง HH.00 น." | It says how far tomorrow's forecast reaches when tomorrow is a Partial Day (#82). |
 | Boundary line "ขอบเขตจังหวัด: กรมแผนที่ทหาร/OCHA (CC BY-IGO)" | It is the attribution that CC BY-IGO requires (C10; #12). |
 | Disclaimer "ข้อมูลนี้เป็นค่าคาดการณ์เพื่อเป็นข้อมูลทั่วไป อาจคลาดเคลื่อนจากสภาพจริง ไม่ควรใช้เป็นเกณฑ์เดียวในการตัดสินใจเรื่องความปลอดภัย โปรดติดตามประกาศของกรมอุตุนิยมวิทยา" | It says that the values are forecasts and are not the sole basis for a safety decision (C5; #12). |
 | Emergency text "ถ้าพบผู้มีอาการ" / "สับสน ชัก หมดสติ หรือ กรณีฉุกเฉิน" / "โทร 1669" | It says when to call and gives the emergency number, as text only (#7, #112). |
@@ -943,13 +943,13 @@ The purpose is to let readers plan the coming days.
 
 - The number of forecast cards equals `FORECAST_DAYS`.
 - The card of the day after tomorrow shows "ที่มา: WeatherAPI.com" with and without a value.
-- The card of tomorrow shows "ข้อมูลถึง HH:00 น." only when tomorrow is a Partial Day.
+- The card of tomorrow shows "ข้อมูลถึง HH.00 น." only when tomorrow is a Partial Day.
 
 #### Expected condition
 
 - One card per configured forecast day after today shows that day's National Heat Index and its Risk Level (FR-11, FR-25; #14, #19). The default is 2 days (#5).
 - The card of the day after tomorrow always shows "ที่มา: WeatherAPI.com", also when it has no value (#87).
-- When tomorrow is a Partial Day, its card shows "ข้อมูลถึง HH:00 น.", the earliest last hour among the Provinces with a value (#82).
+- When tomorrow is a Partial Day, its card shows "ข้อมูลถึง HH.00 น.", the earliest last hour among the Provinces with a value (#82).
 
 #### Exception condition
 

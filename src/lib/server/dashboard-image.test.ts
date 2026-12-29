@@ -65,7 +65,7 @@ describe('dashboardImageStatus', () => {
 		const run = finish(db);
 		expect(statusAt(db, imageOf(run))).toEqual({
 			state: 'ready',
-			slotTime: '06:00',
+			slotTime: '06.00',
 			fileName: 'heat-health-2026-12-13-0600.jpg'
 		});
 	});
@@ -121,7 +121,7 @@ describe('dashboardImageStatus', () => {
 		const image = { ...imageOf(run), scheduledSlot: nextSlot, fileName: imageFileName(nextSlot) };
 		expect(statusAt(db, image)).toEqual({
 			state: 'ready',
-			slotTime: '07:00',
+			slotTime: '07.00',
 			fileName: 'heat-health-2026-12-13-0700.jpg'
 		});
 	});
@@ -273,9 +273,9 @@ describe('imageFileName', () => {
 		expect(new Set(slots.map(imageFileName)).size).toBe(25);
 		expect(new Set(slots.slice(0, 24).map(slotTime)).size).toBe(24);
 		expect(slots.slice(11, 14).map((slot) => [slotTime(slot), imageFileName(slot)])).toEqual([
-			['23:00', 'heat-health-2026-12-13-2300.jpg'],
-			['00:00', 'heat-health-2026-12-14-0000.jpg'],
-			['01:00', 'heat-health-2026-12-14-0100.jpg']
+			['23.00', 'heat-health-2026-12-13-2300.jpg'],
+			['00.00', 'heat-health-2026-12-14-0000.jpg'],
+			['01.00', 'heat-health-2026-12-14-0100.jpg']
 		]);
 	});
 });

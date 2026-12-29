@@ -203,7 +203,7 @@ This state applies when every Point's last successful fetch is more than 24 hour
 ### 7.2 Other states
 
 - When some Points failed, the page has no warning bar, and a Province whose Point failed keeps its values for 24 hours. The grey "ไม่มีข้อมูล" is only for Provinces whose Point has expired or was never fetched, and for those whose day lacks any hour from 10:00 to 18:00 (FR-08, FR-12, FR-22; #65). The National Heat Index is the mean of the Provinces with data (FR-11, #19).
-- When the forecast covers only a part of tomorrow, its card shows the value of the hours it has, its Risk Level and "ข้อมูลถึง HH:00 น." until a fetch covers the day to 18:00. With an hour missing in between, a Province has no value (FR-08, FR-16; #82).
+- When the forecast covers only a part of tomorrow, its card shows the value of the hours it has, its Risk Level and "ข้อมูลถึง HH.00 น." until a fetch covers the day to 18:00. With an hour missing in between, a Province has no value (FR-08, FR-16; #82).
 - When the day after tomorrow has no WeatherAPI value, for example after midnight until the 00:00 fetch ends, its card shows a dash, "ไม่มีข้อมูล" and "ที่มา: WeatherAPI.com". TMD's value never takes its place (FR-16; #87).
 - When the trend has no history, as on the day of the first TMD fetch, the five past days are empty and only today and the forecast days have values (FR-17, #65). The chart shows no message (OQ-46).
 - "ปกติ" is pale blue and "ไม่มีข้อมูล" is grey, and they never share a label (SRS §3.1; #112).

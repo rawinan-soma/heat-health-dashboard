@@ -22,7 +22,7 @@ import { expectedForecastCards } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
-const LABEL = 'บันทึกเป็นภาพ (รอบ 06:00 น.)';
+const LABEL = 'บันทึกเป็นภาพ (รอบ 06.00 น.)';
 const NOT_READY = 'ภาพยังไม่พร้อม';
 const PHONE = { width: 360, height: 800 };
 const TAP_HINT = 'แตะชื่อจังหวัดเพื่อดูบนแผนที่ แตะอีกครั้งเพื่อเลิกปักหมุด';

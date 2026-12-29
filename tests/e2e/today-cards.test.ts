@@ -1,88 +1,138 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mapLevelStyle } from '../../src/lib/map-level.ts';
+import { mapLevelStyle, type MapLevel } from '../../src/lib/map-level.ts';
 import {
+	E2E_URL,
+	EXPIRED_URL,
 	FETCHED_URL,
 	FULL_URL,
 	NEXT_MORNING_URL,
-	REGIONS_URL,
-	SHORT_DAYS_URL
+	REGIONS_URL
 } from './database.ts';
-import { boxOf, dataTimeStamp, inside, textLines } from './page-layout.ts';
 import {
-	expectedForecastCards,
+	boxOf,
+	dataTimeStamp,
+	infoButton,
+	inside,
+	pageSections,
+	sidewaysScroll,
+	textLines
+} from './page-layout.ts';
+import {
+	expectedCardsApart,
 	expectedNational,
 	expectedTodayCards,
+	NO_DATA_TODAY_CARDS,
 	todayCards
 } from './scenario.ts';
 
-const forecastCards = (page: Page) =>
-	page
-		.locator('.forecast li')
-		.evaluateAll((nodes) =>
-			nodes.map((node) => (node as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
-		);
-
 test.use({ baseURL: FETCHED_URL });
 
-test('says under the heading which day the values forecast and the hour of the Data Time', async ({
-	page
-}) => {
+test('heads the page and its document with the new name', async ({ page }) => {
+	const name = 'สถานการณ์ดัชนีความร้อนและการแจ้งเตือนภัยสุขภาพ (Heat Index Dashboard)';
 	await page.goto('/');
-	const stamp = dataTimeStamp(page);
-	await expect(stamp).toHaveText(expectedNational.stamp);
-	const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
-	expect((await stamp.boundingBox())!.y).toBeGreaterThan(heading!.y);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+	await expect(page).toHaveTitle(name);
+	await page.goto('/dashboard-image');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+	await expect(page).toHaveTitle(`ภาพแดชบอร์ด ${name}`);
 });
 
-test('names today and the day before when the Data Time is from before midnight', async ({
-	page
-}) => {
-	await page.goto(NEXT_MORNING_URL);
-	await expect(dataTimeStamp(page)).toHaveText(
-		'คาดการณ์สูงสุดวันนี้ 14 ธ.ค. 2569 (ข้อมูล ณ 13 ธ.ค. 06.00 น.)'
-	);
-});
-
-test('keeps the save button beside the longer line after midnight, at 1280 px', async ({
-	page
-}) => {
-	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.goto('/');
-	await page.evaluate(() => document.fonts.ready);
-	await dataTimeStamp(page).evaluate((node) => {
-		node.lastChild!.textContent = 'คาดการณ์สูงสุดวันนี้ 14 ธ.ค. 2569 (ข้อมูล ณ 13 ธ.ค. 23.00 น.)';
+for (const { when, url, stamp } of [
+	{ when: 'of today', url: FETCHED_URL, stamp: expectedNational.stamp },
+	{
+		when: 'of yesterday',
+		url: NEXT_MORNING_URL,
+		stamp: 'ข้อมูล ณ วันที่ 13 ธ.ค. 2569 เวลา 06.00 น.'
+	},
+	{
+		when: 'without a reading today',
+		url: EXPIRED_URL,
+		stamp: 'ข้อมูล ณ วันที่ 12 ธ.ค. 2569 เวลา 06.00 น.'
+	}
+]) {
+	test(`says under the name when the data was fetched, for a Data Time ${when}`, async ({
+		page
+	}) => {
+		await page.goto(url);
+		await expect(dataTimeStamp(page)).toHaveText(stamp);
+		const heading = (await boxOf(pageSections(page).heading))!;
+		expect((await boxOf(dataTimeStamp(page)))!.top).toBeGreaterThanOrEqual(heading.bottom);
 	});
-	const stamp = (await boxOf(dataTimeStamp(page)))!;
-	const title = (await boxOf(page.getByRole('heading', { level: 1 })))!;
-	const button = (await boxOf(page.getByRole('link', { name: /^บันทึกเป็นภาพ/ })))!;
-	expect(stamp.left).toBeGreaterThanOrEqual(title.right);
-	expect(button.left).toBeGreaterThanOrEqual(stamp.right);
-	expect(button.top).toBeLessThan(stamp.bottom);
+}
+
+test('has no data-time line without a Data Time', async ({ page }) => {
+	await page.goto(E2E_URL);
+	await expect(pageSections(page).heading).toBeVisible();
+	await expect(page.getByRole('banner').getByText('ข้อมูล ณ')).toHaveCount(0);
 });
 
-test('colours the hottest card and the level cards by their levels', async ({ page }) => {
-	const colours = (card: string) =>
-		page.locator(`[data-card="${card}"]`).evaluate((node) => {
-			const { backgroundColor, borderColor } = getComputedStyle(node);
-			const hex = (colour: string) => {
-				const [r, g, b] = colour.match(/\d+/g)!.map(Number);
-				return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-			};
-			return { tint: hex(backgroundColor), color: hex(borderColor) };
-		});
-	for (const { url, levels } of [
-		{ url: FETCHED_URL, levels: ['extreme-danger', 'extreme-danger', 'danger'] },
-		{ url: FULL_URL, levels: ['warning', 'danger', 'warning'] }
+for (const width of [320, 360, 390, 760, 761, 900, 1024, 1179, 1180, 1280, 1440]) {
+	test(`keeps the data-time line and the save button in one row, breaking the line only before "เวลา", at ${width} px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/');
+		await page.evaluate(() => document.fonts.ready);
+		const lines = await textLines(dataTimeStamp(page));
+		// A part that broke would give a line for each of its pieces.
+		expect(lines.map(({ text }) => text)).toEqual(['ข้อมูล ณ วันที่ 13 ธ.ค. 2569', 'เวลา 06.00 น.']);
+
+		const stamp = (await boxOf(dataTimeStamp(page)))!;
+		const info = (await boxOf(infoButton(page, 'ค่าของแต่ละจังหวัดมาจากไหน')))!;
+		const save = (await boxOf(page.getByRole('link', { name: /^บันทึกเป็นภาพ/ })))!;
+		expect(info.left).toBeGreaterThanOrEqual(stamp.right);
+		expect(save.left).toBeGreaterThanOrEqual(info.right);
+		expect(save.top).toBeLessThan(stamp.bottom);
+		expect(save.bottom).toBeGreaterThan(stamp.top);
+		const { cards } = pageSections(page);
+		expect(save.right, 'inside the gutter').toBeLessThanOrEqual((await boxOf(cards))!.right + 0.5);
+	});
+}
+
+/** The colours of a card, and of its title band where it has one. */
+const coloursOf = (page: Page, card: string) =>
+	page.locator(`[data-card="${card}"]`).evaluate((node) => {
+		const hex = (colour: string) => {
+			const [r, g, b] = colour.match(/\d+/g)!.map(Number);
+			return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+		};
+		const { backgroundColor, borderColor } = getComputedStyle(node);
+		const band = node.querySelector('.band');
+		return {
+			tint: hex(backgroundColor),
+			border: hex(borderColor),
+			band: band && {
+				color: hex(getComputedStyle(band).backgroundColor),
+				ink: hex(getComputedStyle(band).color)
+			}
+		};
+	});
+
+test('colours the level cards and the hottest card by their levels, and grey without a reading', async ({
+	page
+}) => {
+	const inColoursOf = (level: MapLevel) => {
+		const { color, ink, tint } = mapLevelStyle[level];
+		return { tint, border: color, band: { color, ink } };
+	};
+	for (const { url, hottest, grey } of [
+		{ url: FETCHED_URL, hottest: 'extreme-danger', grey: false },
+		{ url: FULL_URL, hottest: 'warning', grey: false },
+		{ url: EXPIRED_URL, hottest: 'no-data', grey: true }
 	] as const) {
 		await page.goto(url);
-		for (const [i, card] of ['hottest', 'first-level', 'second-level'].entries()) {
-			const { tint, color } = mapLevelStyle[levels[i]];
-			expect(await colours(card), card).toEqual({ tint, color });
+		expect(await coloursOf(page, 'hottest'), url).toEqual(inColoursOf(hottest));
+		for (const card of ['extreme-danger', 'danger', 'warning', 'watch'] as const) {
+			expect(await coloursOf(page, card), `${card} on ${url}`).toEqual({
+				...inColoursOf(grey ? 'no-data' : card),
+				band: null
+			});
 		}
+		expect((await coloursOf(page, 'averages')).band).toEqual({ color: '#1e3f73', ink: '#ffffff' });
 	}
 });
 
-test('shows the averages, the hottest Province and the two highest Risk Levels, on the page and the Dashboard Image', async ({
+test('shows the four Risk Levels highest first, the averages and the hottest Province, on the page and the Dashboard Image', async ({
 	page
 }) => {
 	for (const path of ['/', '/dashboard-image']) {
@@ -91,41 +141,41 @@ test('shows the averages, the hottest Province and the two highest Risk Levels, 
 	}
 });
 
-test('counts on the level cards the Provinces the map colours at those levels, 0 included', async ({
+test('says 0 for a level without a Province, and how many others are as hot as the one named', async ({
 	page
 }) => {
-	for (const { url, levels } of [
-		{ url: FETCHED_URL, levels: ['extreme-danger', 'danger'] },
-		{ url: SHORT_DAYS_URL, levels: ['danger', 'warning'] },
-		{ url: FULL_URL, levels: ['danger', 'warning'] }
-	] as const) {
-		await page.goto(url);
-		const [first, second] = await Promise.all(
-			levels.map(async (level) => {
-				const onMap = page.locator(`svg path[data-prov-code][data-level="${level}"]`);
-				return `ระดับ${mapLevelStyle[level].label} ${await onMap.count()} จังหวัด`;
-			})
-		);
-		expect(await todayCards(page)).toMatchObject({ firstLevel: first, secondLevel: second });
-	}
-});
-
-test('says how many other Provinces are as hot as the one named', async ({ page }) => {
 	await page.goto(FULL_URL);
-	expect((await todayCards(page)).hottest).toBe(
-		'ดัชนีความร้อนสูงสุด กรุงเทพมหานคร และอีก 76 จังหวัด 38.2 °C เตือนภัย'
+	const { levels, hottest } = await todayCards(page);
+	expect(levels).toEqual([
+		'ระดับอันตรายมาก 0 จังหวัด',
+		'ระดับอันตราย 0 จังหวัด',
+		'ระดับเตือนภัย 77 จังหวัด',
+		'ระดับเฝ้าระวัง 0 จังหวัด'
+	]);
+	expect(hottest).toBe(
+		'จังหวัดที่มีค่าดัชนีความร้อนสูงสุด กรุงเทพมหานคร และอีก 76 จังหวัด 38.2 °C เตือนภัย อุณหภูมิสูงสุด 34.1 °C'
 	);
+
+	await page.goto(REGIONS_URL);
+	expect(await todayCards(page)).toMatchObject(expectedCardsApart);
 });
 
-for (const width of [320, 360, 375, 480, 761, 900, 1024, 1100, 1280, 1440]) {
-	test(`keeps every text inside its card with the longest names, at ${width} px`, async ({
+test('claims no count and no value without a reading today', async ({ page }) => {
+	await page.goto(EXPIRED_URL);
+	expect(await todayCards(page)).toEqual(NO_DATA_TODAY_CARDS);
+});
+
+for (const width of [320, 360, 390, 760, 761, 900, 1024, 1179, 1180, 1280, 1440]) {
+	test(`keeps every text inside its card with the longest names and a tie, at ${width} px`, async ({
 		page
 	}) => {
 		await page.setViewportSize({ width, height: 900 });
 		// With ties the hottest card has a line more, and its level has the widest badge on both.
-		for (const url of [REGIONS_URL, FETCHED_URL]) {
+		for (const url of [REGIONS_URL, FETCHED_URL, EXPIRED_URL]) {
 			await page.goto(url);
 			await page.evaluate(() => document.fonts.ready);
+			expect(await cardProblems(page), url).toEqual([]);
+			if (url === EXPIRED_URL) continue;
 			for (const name of ['ประจวบคีรีขันธ์', 'นครศรีธรรมราช', 'พระนครศรีอยุธยา']) {
 				await page
 					.locator('[data-card="hottest"] .name')
@@ -136,43 +186,40 @@ for (const width of [320, 360, 375, 480, 761, 900, 1024, 1100, 1280, 1440]) {
 	});
 }
 
-/** What breaks the national cards' texts on the page now; empty when they hold. */
+/** What breaks the texts of the page's cards now; empty when they hold. */
 async function cardProblems(page: Page): Promise<string[]> {
 	const problems: string[] = [];
 	for (const card of await page.locator('[data-card]').all()) {
 		const box = (await boxOf(card))!;
-		for (const line of await textLines(card))
-			if (!inside(line.box, box)) problems.push(`"${line.text}" leaves its card`);
+		const lines = await textLines(card);
+		for (const { text, box: line } of lines)
+			if (!inside(line, box)) problems.push(`"${text}" leaves its card`);
+		const info = (await boxOf(card.getByRole('button')))!;
+		if (!inside(info, box)) problems.push(`the info button of "${lines[0].text}" leaves its card`);
+		for (const { text, box: line } of lines) {
+			const over = line.right > info.left + 0.5 && line.left < info.right;
+			if (over && line.bottom > info.top && line.top < info.bottom)
+				problems.push(`"${text}" runs under the info button`);
+		}
 	}
-	const levels = ['first-level', 'second-level'].map((id) => page.locator(`[data-card="${id}"]`));
 	const numbers: number[] = [];
-	for (const card of levels) {
+	for (const card of await pageSections(page).cards.locator('[data-card]').all()) {
 		const heading = await textLines(card.getByRole('heading'));
-		if (new Set(heading.map(({ box }) => box.top)).size !== 1)
-			problems.push(`"${heading[0].text}" is on more than one line`);
-		numbers.push((await textLines(card.locator('.count')))[0].box.top);
+		if (heading.length !== 1) problems.push(`"${heading[0].text}" is on more than one line`);
+		const count = (await textLines(card.locator('.count')))[0].box.top;
+		numbers.push(count - (await boxOf(card))!.top);
 	}
-	if (Math.abs(numbers[0] - numbers[1]) >= 0.5)
-		problems.push(`the numbers are at ${numbers.join(' and ')} px`);
-	const overflow = await page.evaluate(
-		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
-	);
+	if (Math.max(...numbers) - Math.min(...numbers) >= 0.5)
+		problems.push(`the numbers are ${numbers.join(', ')} px down their cards`);
+	const overflow = await sidewaysScroll(page);
 	if (overflow) problems.push(`the page scrolls ${overflow} px sideways`);
 	return problems;
 }
 
-test('shows one card for each of the next two days', async ({ page }) => {
-	await page.goto('/');
-	await expect(page.getByRole('heading', { name: /การคาดการณ์ 2 วันข้างหน้า/ })).toBeVisible();
-	expect(await forecastCards(page)).toEqual(expectedForecastCards(2));
-});
-
 test('every level badge names its level in text', async ({ page }) => {
 	await page.goto('/');
-	const levelLabel = /^(อันตรายมาก|อันตราย|เตือนภัย|เฝ้าระวัง|ปกติ|ไม่มีข้อมูล)$/;
-	const badges = page
-		.getByRole('region', { name: 'ภาพรวมทั้งประเทศวันนี้' })
-		.or(page.getByRole('region', { name: /^การคาดการณ์/ }))
-		.locator('[data-level]');
-	await expect(badges).toHaveText([levelLabel, 'อันตรายมาก', levelLabel, levelLabel]);
+	await expect(pageSections(page).summary.locator('[data-level]')).toHaveText([
+		'เตือนภัย',
+		'อันตรายมาก'
+	]);
 });

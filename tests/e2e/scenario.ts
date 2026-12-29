@@ -30,73 +30,55 @@ export const expectedProvinces: Record<
 	'96': { name: 'นราธิวาส', level: 'no-data', label: 'ไม่มีข้อมูล' }
 };
 
-/** What the card of the day after tomorrow always ends with. */
-export const WEATHERAPI_SOURCE = 'ที่มา: WeatherAPI.com';
+/** The note under the trend for the day after tomorrow, 15 ธ.ค. at FETCHED_NOW. */
+export const WEATHERAPI_NOTE = '15 ธ.ค.: ที่มา WeatherAPI.com';
 
 /**
- * The national cards for that answer, worked out the same way over the 76 Provinces with a reading
- * (Narathiwat has none): the means of the unrounded Province values, rounded after. `days` are the
- * two days after today. The second is WeatherAPI's, over all 77; TMD's own hours of it give 37.3.
+ * The national values for that answer, worked out the same way over the 76 Provinces with a reading
+ * (Narathiwat has none): the means of the unrounded Province values, rounded after. `outlook` is
+ * today and the two days after. The last is WeatherAPI's, over all 77; TMD's own hours of it give
+ * 37.3.
  */
 export const expectedNational = {
-	stamp: 'คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 06.00 น.)',
-	today: { maxTemp: '33.9', heatIndex: '38.3', label: 'เตือนภัย' },
-	days: [
-		{ heading: 'พรุ่งนี้ 14 ธ.ค.', heatIndex: '37.3', label: 'เตือนภัย' },
-		{ heading: '15 ธ.ค.', heatIndex: '36.4', label: 'เตือนภัย', source: WEATHERAPI_SOURCE }
+	stamp: 'ข้อมูล ณ วันที่ 13 ธ.ค. 2569 เวลา 06.00 น.',
+	outlook: [
+		{ date: '2026-12-13', label: '13 ธ.ค.', value: '38.3' },
+		{ date: '2026-12-14', label: '14 ธ.ค.', value: '37.3' },
+		{ date: '2026-12-15', label: '15 ธ.ค.', value: '36.4' }
 	]
 };
 
-/** The texts of the first `shown` forecast cards, whitespace collapsed. */
-export function expectedForecastCards(shown: number): string[] {
-	return expectedNational.days
-		.slice(0, shown)
-		.map(({ heading, heatIndex, label, source }) =>
-			[heading, heatIndex, '°C', label, ...(source ? [source] : [])].join(' ')
-		);
-}
+/** The texts of today's cards, whitespace collapsed: the level cards in their order. */
+export type TodayCards = { levels: string[]; averages: string; hottest: string };
 
-/** Today's four national card texts, whitespace collapsed. */
-export type TodayCards = {
-	averages: string;
-	hottest: string;
-	firstLevel: string;
-	secondLevel: string;
-};
+const levelCards = (...counts: number[]) =>
+	['อันตรายมาก', 'อันตราย', 'เตือนภัย', 'เฝ้าระวัง'].map((label, i) => `ระดับ${label} ${counts[i]} จังหวัด`);
 
-export function expectedTodayCards(): TodayCards {
-	const { maxTemp, heatIndex, label } = expectedNational.today;
-	return {
-		averages: `อุณหภูมิสูงสุดเฉลี่ย ${maxTemp} °C ดัชนีความร้อนสูงสุดเฉลี่ย ${heatIndex} °C ${label}`,
-		hottest: 'ดัชนีความร้อนสูงสุด กรุงเทพมหานคร 59.5 °C อันตรายมาก',
-		firstLevel: 'ระดับอันตรายมาก 1 จังหวัด',
-		secondLevel: 'ระดับอันตราย 1 จังหวัด'
-	};
-}
+export const expectedTodayCards = (): TodayCards => ({
+	levels: levelCards(1, 1, 72, 1),
+	averages: 'ค่าสูงสุดเฉลี่ยของทั้งประเทศ อุณหภูมิสูงสุดเฉลี่ย 33.9 °C ดัชนีความร้อนสูงสุดเฉลี่ย 38.3 °C เตือนภัย',
+	hottest: 'จังหวัดที่มีค่าดัชนีความร้อนสูงสุด กรุงเทพมหานคร 59.5 °C อันตรายมาก อุณหภูมิสูงสุด 35.8 °C'
+});
 
 /** The same cards when no Province has a reading today. */
 export const NO_DATA_TODAY_CARDS: TodayCards = {
-	averages: 'อุณหภูมิสูงสุดเฉลี่ย — ดัชนีความร้อนสูงสุดเฉลี่ย — ไม่มีข้อมูล',
-	hottest: 'ดัชนีความร้อนสูงสุด — ไม่มีข้อมูล',
-	firstLevel: 'ระดับอันตรายมาก — ไม่มีข้อมูล',
-	secondLevel: 'ระดับอันตราย — ไม่มีข้อมูล'
+	levels: ['อันตรายมาก', 'อันตราย', 'เตือนภัย', 'เฝ้าระวัง'].map((label) => `ระดับ${label} — ไม่มีข้อมูล`),
+	averages: 'ค่าสูงสุดเฉลี่ยของทั้งประเทศ อุณหภูมิสูงสุดเฉลี่ย — ดัชนีความร้อนสูงสุดเฉลี่ย — ไม่มีข้อมูล',
+	hottest: 'จังหวัดที่มีค่าดัชนีความร้อนสูงสุด — ไม่มีข้อมูล อุณหภูมิสูงสุด —'
 };
 
-/** The texts of today's four national cards on the page, whitespace collapsed. */
+/** The texts of today's cards on the page, whitespace collapsed. */
 export async function todayCards(page: Page): Promise<TodayCards> {
+	const collapsed = (text: string) => text.replace(/\s+/g, ' ').trim();
 	const text = async (card: string) =>
-		(await page.locator(`[data-card="${card}"]`).innerText()).replace(/\s+/g, ' ').trim();
+		collapsed(await page.locator(`[data-card="${card}"]`).innerText());
+	const levels = page.getByRole('region', { name: 'จำนวนจังหวัดในแต่ละระดับวันนี้' });
 	return {
+		levels: (await levels.locator('[data-card]').allInnerTexts()).map(collapsed),
 		averages: await text('averages'),
-		hottest: await text('hottest'),
-		firstLevel: await text('first-level'),
-		secondLevel: await text('second-level')
+		hottest: await text('hottest')
 	};
 }
-
-/** The National Heat Index of today on its card, as "38.3 °C" or "—". */
-export const todayHeatIndex = (page: Page) =>
-	page.locator('[data-card="averages"] .value').last().innerText();
 
 /**
  * The Province Ranking's rows for that answer. The Provinces of the recorded hours all read 38.2, so
@@ -107,12 +89,7 @@ export const expectedRanking = [
 	'2 ชลบุรี 46.8 °C อันตราย',
 	'3 สมุทรปราการ 38.2 °C เตือนภัย',
 	'4 นนทบุรี 38.2 °C เตือนภัย',
-	'5 ปทุมธานี 38.2 °C เตือนภัย',
-	'6 พระนครศรีอยุธยา 38.2 °C เตือนภัย',
-	'7 อ่างทอง 38.2 °C เตือนภัย',
-	'8 ลพบุรี 38.2 °C เตือนภัย',
-	'9 สิงห์บุรี 38.2 °C เตือนภัย',
-	'10 ชัยนาท 38.2 °C เตือนภัย'
+	'5 ปทุมธานี 38.2 °C เตือนภัย'
 ];
 
 const provinceName = (provCode: string) => provinces.find((p) => p.prov_code === provCode)!.prov_th;
@@ -208,12 +185,6 @@ export const expectedRegions: RegionBar[] = [
 	{ name: 'ใต้', value: '38.2', level: 'warning' }
 ];
 
-/**
- * How many Provinces the chart of the counts shows for the answers of `respond`, lowest level first.
- * With Narathiwat, which has no reading, they add up to 77.
- */
-export const expectedCounts = ['ปกติ 1', 'เฝ้าระวัง 1', 'เตือนภัย 72', 'อันตราย 1', 'อันตรายมาก 1'];
-
 /** Each Region at its own level, and ตะวันตก with two of its five Provinces, too few for a value. */
 const regionAnswers: Record<Region, FakeTmdAnswer> = {
 	north: answers['50'],
@@ -238,8 +209,11 @@ export const expectedRegionsApart: RegionBar[] = [
 	{ name: 'ใต้', value: '38.2', level: 'warning' }
 ];
 
-/** The counts for those answers: each Region's Provinces at its level, and 14 + 2 at เตือนภัย. */
-export const expectedCountsApart = ['ปกติ 9', 'เฝ้าระวัง 20', 'เตือนภัย 16', 'อันตราย 7', 'อันตรายมาก 22'];
+/** The cards for those answers: each Region's Provinces at its level, and 14 + 2 at เตือนภัย. */
+export const expectedCardsApart: Omit<TodayCards, 'averages'> = {
+	levels: levelCards(22, 7, 16, 20),
+	hottest: 'จังหวัดที่มีค่าดัชนีความร้อนสูงสุด กรุงเทพมหานคร และอีก 21 จังหวัด 59.5 °C อันตรายมาก อุณหภูมิสูงสุด 35.8 °C'
+};
 
 /** The recorded hours of `day` alone, moved by `tempOffsetC`. */
 const oneDay = (day: string, tempOffsetC = 0): FakeTmdAnswer => ({
@@ -330,22 +304,13 @@ export const expectedShortDays = {
 		'2 กรุงเทพมหานคร 38.2 °C เตือนภัย',
 		'3 สมุทรปราการ 38.2 °C เตือนภัย',
 		'4 นนทบุรี 38.2 °C เตือนภัย',
-		'5 ปทุมธานี 38.2 °C เตือนภัย',
-		'6 พระนครศรีอยุธยา 38.2 °C เตือนภัย',
-		'7 อ่างทอง 38.2 °C เตือนภัย',
-		'8 ลพบุรี 38.2 °C เตือนภัย',
-		'9 สิงห์บุรี 38.2 °C เตือนภัย',
-		'10 ชัยนาท 38.2 °C เตือนภัย'
+		'5 ปทุมธานี 38.2 °C เตือนภัย'
 	],
 	today: {
-		averages: 'อุณหภูมิสูงสุดเฉลี่ย 34.1 °C ดัชนีความร้อนสูงสุดเฉลี่ย 38.3 °C เตือนภัย',
-		hottest: 'ดัชนีความร้อนสูงสุด เชียงใหม่ 46.8 °C อันตราย',
-		firstLevel: 'ระดับอันตราย 1 จังหวัด',
-		secondLevel: 'ระดับเตือนภัย 75 จังหวัด'
+		levels: levelCards(0, 1, 75, 0),
+		averages: 'ค่าสูงสุดเฉลี่ยของทั้งประเทศ อุณหภูมิสูงสุดเฉลี่ย 34.1 °C ดัชนีความร้อนสูงสุดเฉลี่ย 38.3 °C เตือนภัย',
+		hottest: 'จังหวัดที่มีค่าดัชนีความร้อนสูงสุด เชียงใหม่ 46.8 °C อันตราย อุณหภูมิสูงสุด 34.0 °C'
 	} satisfies TodayCards,
-	forecast: [
-		'พรุ่งนี้ 14 ธ.ค. 36.3 °C เตือนภัย ข้อมูลถึง 11.00 น.',
-		`15 ธ.ค. 36.4 °C เตือนภัย ${WEATHERAPI_SOURCE}`
-	],
+	notes: ['14 ธ.ค.: ข้อมูลถึง 11.00 น.', WEATHERAPI_NOTE],
 	outlook: ['38.3', '36.3', '36.4']
 };

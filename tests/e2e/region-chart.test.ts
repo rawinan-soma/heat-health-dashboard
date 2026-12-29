@@ -43,7 +43,7 @@ test.describe('with a different level in each Region', () => {
 	test('gives a screen reader every Region’s value and level, once', async ({ page }) => {
 		await page.goto('/');
 		const { regions } = pageSections(page);
-		const table = regions.getByRole('table', { name: 'ดัชนีความร้อนเฉลี่ยรายภาควันนี้' });
+		const table = regions.getByRole('table', { name: 'ดัชนีความร้อนสูงสุดเฉลี่ยรายภาควันนี้' });
 		await expect(table.getByRole('columnheader')).toHaveText(['ภาค', 'ดัชนีความร้อน', 'ระดับ']);
 		await expect(table.locator('tbody tr')).toHaveText(
 			expectedRegionsApart.map(({ name, value, level }) =>
@@ -54,7 +54,7 @@ test.describe('with a different level in each Region', () => {
 		expect((await regions.ariaSnapshot()).match(/59\.5/g)).toHaveLength(2);
 	});
 
-	for (const width of [320, 360, 761, 768, 900, 1024, 1280, 1440]) {
+	for (const width of [320, 360, 390, 760, 761, 768, 900, 1024, 1179, 1180, 1280, 1440]) {
 		test(`keeps every label and value in its own column, at ${width} px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 900 });
 			await page.goto('/');

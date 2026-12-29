@@ -7,14 +7,13 @@ import { expectedShortDays, legendColour, todayCards } from './scenario.ts';
 
 test.use({ baseURL: SHORT_DAYS_URL });
 
-test('tomorrow shows its value covered to 11:00 and the day after WeatherAPI’s, on the page and the Dashboard Image', async ({
+test('the trend notes that tomorrow is covered to 11:00 and that the day after is WeatherAPI’s, on the page and the Dashboard Image', async ({
 	page
 }) => {
 	for (const path of ['/', '/dashboard-image']) {
 		await page.goto(path);
-		await expect(page.locator('.forecast li')).toHaveText(expectedShortDays.forecast, {
-			useInnerText: true
-		});
+		const { trend } = pageSections(page);
+		await expect(trend.getByRole('paragraph').locator('span')).toHaveText(expectedShortDays.notes);
 		expect(await axeViolations(page)).toEqual([]);
 	}
 });
@@ -41,7 +40,7 @@ test('a Province whose day lacks 18:00 has no data, and one that lacks only morn
 	}
 });
 
-test('the Province without data stays out of the national cards and the Province Ranking', async ({
+test('the Province without data stays out of the cards and the Province Ranking', async ({
 	page
 }) => {
 	await page.goto('/');

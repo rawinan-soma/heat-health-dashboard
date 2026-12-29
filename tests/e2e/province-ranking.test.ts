@@ -38,7 +38,7 @@ async function expectNothingShown(page: Page) {
 	await expect(tooltip(page)).toHaveCount(0);
 }
 
-test('ranks today’s ten hottest Provinces with their Heat Index and level, ties in Province order', async ({
+test('ranks today’s five hottest Provinces with their Heat Index and level, ties in Province order', async ({
 	page
 }) => {
 	await open(page);

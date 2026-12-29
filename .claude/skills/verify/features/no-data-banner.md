@@ -1,6 +1,6 @@
 # No-data banner
 
-When no Point has an unexpired forecast, so every last fetch is more than 24 hours old or there was none, the page says at the top, above the heading, that fetching failed: `ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้`. Every Province is grey as no data and every national and forecast card reads `—` and `ไม่มีข้อมูล` (see `national-cards.md`). The Data Time stays under the heading, so a visitor sees how old the last data is; it is absent only when no hour ever got 67 Points. One unexpired Point is enough to hide the banner. Only TMD counts: WeatherAPI's values neither hide it nor show it, so the day after tomorrow can have a value under the banner (#87). Unexpired Points whose days lack an hour from 10:00 to 18:00 show no data without the banner, even when all 77 do (the `short-today` scenario in `national-cards.md`).
+When no Point has an unexpired forecast, so every last fetch is more than 24 hours old or there was none, the page says at the top, above the heading, that fetching failed: `ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้`. Every Province is grey as no data and every card reads `—` and `ไม่มีข้อมูล` (see `national-cards.md`). The Data Time stays under the heading, so a visitor sees how old the last data is; it is absent only when no hour ever got 67 Points. One unexpired Point is enough to hide the banner. Only TMD counts: WeatherAPI's values neither hide it nor show it, so the day after tomorrow can have a value on the chart under the banner (#87). Unexpired Points whose days lack an hour from 10:00 to 18:00 show no data without the banner, even when all 77 do (the `short-today` scenario in `national-cards.md`).
 
 ## Sub-features
 
@@ -21,7 +21,7 @@ Preconditions:
 
 - **First deploy.** Run `C launch --run empty --scenario empty`, then `C drive page --run empty`. `alerts` is the banner text above. `C drive map --run empty` tallies 77 `no-data`.
 - **Failed fetch.** Run `C launch --run all-fail --scenario all-fail`. The launch JSON shows the fetch exit 1. `C drive page` shows the banner, and `C drive map` tallies 77 `no-data`.
-- **Expired.** Run `C launch --run expired --scenario expired`, whose fetch runs at 06:01 the day before, 26 hours before the server's clock. The fetch succeeds, but `C drive page --run expired` shows the banner, `C drive map --run expired` tallies 77 `no-data`, and `C drive cards --run expired` has `pinned: true` and still `shown.stamp` `ข้อมูล ณ 12 ธ.ค. 2569 06.00 น.`.
+- **Expired.** Run `C launch --run expired --scenario expired`, whose fetch runs at 06:01 the day before, 26 hours before the server's clock. The fetch succeeds, but `C drive page --run expired` shows the banner, `C drive map --run expired` tallies 77 `no-data`, and `C drive cards --run expired` has `pinned: true` and still `shown.stamp` `ข้อมูล ณ วันที่ 12 ธ.ค. 2569 เวลา 06.00 น.`.
 - **Hidden.** On the baseline, `C drive page --run <id>` shows `alerts: []`, with Narathiwat grey.
 - **Proof.** `page.png` and `page.aria.yml` in `evidence/page-<browser>-<viewport>/`. The ARIA snapshot lists the alert before the heading. `map.png` shows the grey map.
 

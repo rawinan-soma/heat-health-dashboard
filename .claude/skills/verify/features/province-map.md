@@ -1,6 +1,6 @@
 # Risk Level map
 
-The page shows a map of Thailand's 77 Provinces, each coloured by today's Risk Level from its Province Heat Index, with a legend that names the four levels and their ranges, plus pale blue for normal (ปกติ) and grey for no data. Under the legend a note says that the Heat Index is a value in the shade (#112). A choice in the card's title band zooms the map to one of the six Regions (#97).
+The page shows a map of Thailand's 77 Provinces, each coloured by today's Risk Level from its Province Heat Index, with a legend that names the four levels and their ranges, plus pale blue for normal (ปกติ) and grey for no data. The legend is under the map at every width. Under it a note says that the Heat Index is a value in the shade (#112). A choice in the card's title band zooms the map to one of the six Regions (#97).
 
 ## Sub-features
 
@@ -12,7 +12,7 @@ The page shows a map of Thailand's 77 Provinces, each coloured by today's Risk L
 
 ## How to get to it (user POV)
 
-- Open `/`. The map is the section `ระดับความเสี่ยงจากความร้อนรายจังหวัด` in the page's main region. On a phone it comes after the national cards with the legend under it. On a wide screen it is the left column, two rows high, with the legend beside it (see `layout.md`).
+- Open `/`. The map is the section `ระดับความเสี่ยงจากความร้อนรายจังหวัด` in the page's main region. On a phone it comes after the level cards. On a wide screen it is the left column, three rows high (see `layout.md`).
 - Choose a Region in the select named `ภาคบนแผนที่`, at the right of the map card's title band. With a keyboard, press Tab to it and use the arrow keys. The Dashboard Image has no select.
 
 ## Driving it with control.ts

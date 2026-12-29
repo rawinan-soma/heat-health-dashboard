@@ -83,102 +83,106 @@
 			<InfoButton explanation={explanations.map} />
 		{/if}
 	</div>
-	<div class="map-box">
-		<figure class="map">
-			<div class="canvas" data-map-canvas bind:this={canvas}>
-				<svg viewBox="{frame.x} {frame.y} {frame.width} {frame.height}" aria-hidden="true">
-					{#each provinceShapes as shape (shape.provCode)}
-						{@const level = mapLevelOf(byCode.get(shape.provCode)?.reading ?? null)}
-						<path
-							role="presentation"
-							d={shape.d}
-							fill={mapLevelStyle[level].color}
-							class:faded={!inView(view.region, shape.provCode)}
-							data-prov-code={shape.provCode}
-							data-level={level}
-							data-highlighted={focus?.anchor.provCode === shape.provCode ? 'true' : undefined}
-							onpointerenter={(event) => hover(shape.provCode, event)}
-							onpointermove={(event) => hover(shape.provCode, event)}
-							onpointerdown={(event) => {
-								if (event.button !== 0) return;
-								onmap({
-									kind: 'tap',
-									anchor: anchorAt(shape.provCode, event),
-									pointer: event.pointerType === 'mouse' ? 'mouse' : 'touch'
-								});
-							}}
-							onpointerleave={(event) => {
-								if (event.pointerType === 'mouse') onmap({ kind: 'leave' });
-							}}
-						/>
-					{/each}
-					{#if focusedShape}
-						<path class="focus-line" class:pinned={focus?.pinned} d={focusedShape.d} />
-					{/if}
-				</svg>
-				{#if focus && focused}
-					{@const reading = focused.reading}
-					<div
-						bind:this={tooltip}
-						class="tooltip"
-						class:pinned={focus.pinned}
-						role="tooltip"
-						data-pinned={focus.pinned}
-						style:left="{placement?.left ?? 0}%"
-						style:top="{placement?.top ?? 0}%"
-						style:visibility={placement ? null : 'hidden'}
-					>
-						<strong>{focused.name}</strong>
-						{#if reading}
-							<span>ดัชนีความร้อน {reading.provinceHeatIndex.toFixed(1)} °C</span>
-							<span>ระดับ {mapLevelStyle[mapLevelOf(reading)].label}</span>
-							<span>อุณหภูมิสูงสุด {reading.maxTempC.toFixed(1)} °C</span>
-						{:else}
-							<span>ไม่มีข้อมูล</span>
-						{/if}
-					</div>
+	<figure class="map">
+		<div class="canvas" data-map-canvas bind:this={canvas}>
+			<svg viewBox="{frame.x} {frame.y} {frame.width} {frame.height}" aria-hidden="true">
+				{#each provinceShapes as shape (shape.provCode)}
+					{@const level = mapLevelOf(byCode.get(shape.provCode)?.reading ?? null)}
+					<path
+						role="presentation"
+						d={shape.d}
+						fill={mapLevelStyle[level].color}
+						class:faded={!inView(view.region, shape.provCode)}
+						data-prov-code={shape.provCode}
+						data-level={level}
+						data-highlighted={focus?.anchor.provCode === shape.provCode ? 'true' : undefined}
+						onpointerenter={(event) => hover(shape.provCode, event)}
+						onpointermove={(event) => hover(shape.provCode, event)}
+						onpointerdown={(event) => {
+							if (event.button !== 0) return;
+							onmap({
+								kind: 'tap',
+								anchor: anchorAt(shape.provCode, event),
+								pointer: event.pointerType === 'mouse' ? 'mouse' : 'touch'
+							});
+						}}
+						onpointerleave={(event) => {
+							if (event.pointerType === 'mouse') onmap({ kind: 'leave' });
+						}}
+					/>
+				{/each}
+				{#if focusedShape}
+					<path class="focus-line" class:pinned={focus?.pinned} d={focusedShape.d} />
 				{/if}
-			</div>
-			<figcaption>
-				<p class="legend-title" aria-hidden="true">ระดับความเสี่ยง <small>(ดัชนีความร้อน)</small></p>
-				<ul class="legend" aria-label="ระดับความเสี่ยง">
-					{#each mapLevels as entry (entry.level)}
-						<li data-level={entry.level}>
-							<span class="swatch" style:background={entry.color}></span>
-							{entry.label}
-							{#if entry.range}<span class="range">{entry.range}</span>{/if}
-						</li>
-					{/each}
-				</ul>
-				<p class="shade-note">ดัชนีความร้อนเป็นค่าในที่ร่ม หากอยู่กลางแดดจัดอาจสูงขึ้นได้ถึง 7.5 °C (OSHA)</p>
-				<div class="visually-hidden">
-					<table>
-						<caption>ระดับความเสี่ยงวันนี้รายจังหวัด</caption>
-						<thead>
-							<tr>
-								<th scope="col">จังหวัด</th><th scope="col">ระดับ</th><th scope="col">
-									ดัชนีความร้อน
-								</th><th scope="col"> อุณหภูมิสูงสุด </th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each provinces as province (province.provCode)}
-								<tr data-prov-code={province.provCode}>
-									<th scope="row">{province.name}</th>
-									<td>{mapLevelStyle[mapLevelOf(province.reading)].label}</td>
-									<td>{province.reading ? celsius(province.reading.provinceHeatIndex) : '—'}</td>
-									<td>{province.reading ? celsius(province.reading.maxTempC) : '—'}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
+			</svg>
+			{#if focus && focused}
+				{@const reading = focused.reading}
+				<div
+					bind:this={tooltip}
+					class="tooltip"
+					class:pinned={focus.pinned}
+					role="tooltip"
+					data-pinned={focus.pinned}
+					style:left="{placement?.left ?? 0}%"
+					style:top="{placement?.top ?? 0}%"
+					style:visibility={placement ? null : 'hidden'}
+				>
+					<strong>{focused.name}</strong>
+					{#if reading}
+						<span>ดัชนีความร้อน {reading.provinceHeatIndex.toFixed(1)} °C</span>
+						<span>ระดับ {mapLevelStyle[mapLevelOf(reading)].label}</span>
+						<span>อุณหภูมิสูงสุด {reading.maxTempC.toFixed(1)} °C</span>
+					{:else}
+						<span>ไม่มีข้อมูล</span>
+					{/if}
 				</div>
-			</figcaption>
-		</figure>
-	</div>
+			{/if}
+		</div>
+		<figcaption>
+			<p class="legend-title" aria-hidden="true">ระดับความเสี่ยง <small>(ดัชนีความร้อน)</small></p>
+			<ul class="legend" aria-label="ระดับความเสี่ยง">
+				{#each mapLevels as entry (entry.level)}
+					<li data-level={entry.level}>
+						<span class="swatch" style:background={entry.color}></span>
+						{entry.label}
+						{#if entry.range}<span class="range">{entry.range}</span>{/if}
+					</li>
+				{/each}
+			</ul>
+			<p class="shade-note">ดัชนีความร้อนเป็นค่าในที่ร่ม หากอยู่กลางแดดจัดอาจสูงขึ้นได้ถึง 7.5 °C (OSHA)</p>
+			<div class="visually-hidden">
+				<table>
+					<caption>ระดับความเสี่ยงวันนี้รายจังหวัด</caption>
+					<thead>
+						<tr>
+							<th scope="col">จังหวัด</th><th scope="col">ระดับ</th><th scope="col">
+								ดัชนีความร้อน
+							</th><th scope="col"> อุณหภูมิสูงสุด </th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each provinces as province (province.provCode)}
+							<tr data-prov-code={province.provCode}>
+								<th scope="row">{province.name}</th>
+								<td>{mapLevelStyle[mapLevelOf(province.reading)].label}</td>
+								<td>{province.reading ? celsius(province.reading.provinceHeatIndex) : '—'}</td>
+								<td>{province.reading ? celsius(province.reading.maxTempC) : '—'}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</figcaption>
+	</figure>
 </Card>
 
 <style>
+	/* At 320 px, which is also 400 % zoom on a 1280 px screen, the heading takes the icon's place. */
+	@container page (max-width: 340px) {
+		.band > :global(svg) {
+			display: none;
+		}
+	}
 	/* 1rem keeps iOS from zooming the page into the field. */
 	select {
 		flex: none;
@@ -193,48 +197,8 @@
 	select:focus-visible {
 		outline-color: var(--color-primary-content);
 	}
-	/*
-	 * On a phone (760 px or less) the legend is always under the map (#14), and on a wide screen
-	 * (1180 px or more) too, where the map is as high as three rows of cards. Between them it sits
-	 * beside the map when the card has room for both.
-	 */
-	.map-box {
-		container-type: inline-size;
-	}
 	.map {
 		margin: 0;
-	}
-	@container page (761px <= width < 1180px) {
-		@container (min-width: 22rem) {
-			.map {
-				display: flex;
-				gap: 1rem;
-				align-items: flex-start;
-			}
-			.map .canvas {
-				flex: 1 1 auto;
-				min-width: 0;
-			}
-			.map figcaption {
-				flex: 0 0 9.5rem;
-			}
-			.map .legend-title {
-				margin-top: 0;
-			}
-			.map .legend {
-				flex-direction: column;
-				flex-wrap: nowrap;
-				gap: 0.5rem;
-			}
-			.map .legend li {
-				display: grid;
-				grid-template-columns: 1.25rem 1fr;
-				column-gap: 0.5rem;
-			}
-			.map .range {
-				grid-column: 2;
-			}
-		}
 	}
 	.canvas {
 		position: relative;
@@ -242,6 +206,12 @@
 		margin: 0 auto;
 		/* Else WebKit at times scrolls the page by hundreds of pixels as the tooltip comes and goes. */
 		overflow-anchor: none;
+	}
+	/* The map and the legend under it are about as high as the cards beside them. */
+	@container page (min-width: 761px) {
+		.canvas {
+			max-width: 17rem;
+		}
 	}
 	@container page (min-width: 1180px) {
 		.canvas {

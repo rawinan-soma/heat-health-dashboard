@@ -26,7 +26,7 @@
 <section class="summary" aria-label="ภาพรวมทั้งประเทศวันนี้">
 	<Card data-card="averages">
 		<div class="band">
-			<h2>ค่าสูงสุดเฉลี่ยของทั้งประเทศ</h2>
+			<h2>ค่าสูงสุดเฉลี่ยของ<wbr /><span class="unbroken">ทั้งประเทศ</span></h2>
 			{#if interactive}<InfoButton explanation={explanations.averages} />{/if}
 		</div>
 		<div class="average">
@@ -46,7 +46,7 @@
 		style="--accent: {style.color}; --ink: {style.ink}; --tint: {style.tint}"
 	>
 		<div class="band">
-			<h2>จังหวัดที่มีค่าดัชนีความร้อนสูงสุด</h2>
+			<h2>จังหวัดที่มีค่า<wbr /><span class="unbroken">ดัชนีความร้อน</span><wbr />สูงสุด</h2>
 			{#if interactive}<InfoButton explanation={explanations.hottest} />{/if}
 		</div>
 		<div class="hottest">
@@ -89,6 +89,10 @@
 		background: var(--accent, var(--color-primary));
 		color: var(--ink, var(--color-primary-content));
 		font-size: 0.875rem;
+	}
+	/* Browsers would break these words in the middle. */
+	.unbroken {
+		white-space: nowrap;
 	}
 	h3 {
 		font-size: 0.8125rem;

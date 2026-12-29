@@ -49,7 +49,7 @@
 							{/each}
 						</ul>
 					{:else}
-						<p class={part.kind}>{part.text}</p>
+						<p class:caution={part.kind === 'caution'}>{part.text}</p>
 					{/if}
 				{/each}
 			</div>

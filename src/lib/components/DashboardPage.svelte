@@ -184,11 +184,15 @@
 		align-items: center;
 		padding: 0.25rem 0.75rem;
 		border-radius: 1.25rem;
+		font-size: clamp(0.875rem, 4.4cqi, 1rem);
 		background: var(--color-secondary);
 		color: var(--color-secondary-content);
 	}
 	.stamp :global(svg) {
 		flex: none;
+	}
+	.stamp :global(.info) {
+		margin-right: -0.5rem;
 	}
 	/* The line breaks only between its two parts, and inside its pill, beside the save button. */
 	.stamp span {

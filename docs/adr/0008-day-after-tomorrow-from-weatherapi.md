@@ -1,5 +1,7 @@
 # The day after tomorrow comes from WeatherAPI, never from TMD
 
+Since #114 (2026-12-29) the page has no forecast cards. The chart alone shows the day after tomorrow, and the source moved there, to a note under the legend such as `15 ธ.ค.: ที่มา WeatherAPI.com`. The note shows also when the day has no value. The text below describes the page before #114, where the card named the source and the chart had no mark.
+
 TMD's forecast for the day after tomorrow usually ends before the afternoon, so its highest Heat Index was a morning value. The page then read too low and hid danger from the public (#87). On 2026-12-23 at 13:04, TMD announced data to 2026-12-25 19:00, but in the five Provinces checked every hour after 08:00 that morning came as `"data": []`. The label `ข้อมูลถึง HH:00 น.` of ADR 0007 says that such a value is a floor. It does not make the value right.
 
 The forecast card and the chart point of the day after tomorrow therefore come from WeatherAPI.com, the first version's provider, on its Free plan. They come from it always, even when TMD has the whole day, and TMD never fills the day in when WeatherAPI has no value. Today, the map, the dangerous-Province lists, tomorrow and the Trend stay with TMD. The Heat Index is still ours (ADR 0001): the NWS formula on WeatherAPI's hourly `temp_c` and `humidity`, never its `heatindex_c`.

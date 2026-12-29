@@ -4,6 +4,54 @@
 
 ## Unreleased
 
+### 2026-12-29 · [#PR](https://github.com/rawinan-soma/heat-health-dashboard/pull/PR) · ปิด / closes #114
+
+**ภาษาไทย**
+
+Added
+
+- การ์ดสี่ใบบอกจำนวนจังหวัดในแต่ละระดับ คือ อันตรายมาก อันตราย เตือนภัย และเฝ้าระวัง แสดงครบทุกระดับแม้จำนวนเป็น 0
+- ปุ่ม "i" ข้างตัวเลข กราฟ ตาราง และแผนที่ เปิดหน้าต่างที่อธิบายว่าค่านั้นมาจากไหน
+- การ์ดจังหวัดที่ร้อนที่สุดบอกอุณหภูมิสูงสุดของจังหวัดนั้นด้วย
+- หน้าต่างรายชื่อครบ 77 จังหวัดปิดได้ด้วยการกดพื้นที่นอกหน้าต่าง
+
+Changed
+
+- หน้าเว็บใช้ชื่อใหม่ว่า "สถานการณ์ดัชนีความร้อนและการแจ้งเตือนภัยสุขภาพ (Heat Index Dashboard)"
+- บรรทัดเวลาบอกเวลาของข้อมูลอย่างเดียว เช่น "ข้อมูล ณ วันที่ 13 ธ.ค. 2569 เวลา 11.00 น."
+- แผนที่และกราฟแนวโน้มใหญ่ขึ้น และคำอธิบายสีอยู่ใต้แผนที่ในทุกขนาดหน้าจอ
+- ตารางอันดับแสดง 5 จังหวัด แทน 10 จังหวัด และอยู่ข้างกราฟรายภาค ปุ่ม "ดูเพิ่มเติม" ยังแสดงครบ 77 จังหวัด
+- ค่าของวันพรุ่งนี้และวันมะรืนอยู่บนกราฟแนวโน้ม ข้อความใต้กราฟบอกว่าข้อมูลของพรุ่งนี้มีถึงกี่โมงเมื่อยังมาไม่ครบ และบอกว่าค่าของวันมะรืนมาจาก WeatherAPI.com
+- เมื่อวันนี้ไม่มีข้อมูล การ์ดทั้งสี่ระดับและการ์ดจังหวัดที่ร้อนที่สุดเป็นสีเทา
+
+Removed
+
+- การ์ดคาดการณ์ของวันพรุ่งนี้และวันมะรืน
+- กราฟจำนวนจังหวัดตามระดับ หน้าเว็บจึงไม่บอกจำนวนจังหวัดที่ปกติและที่ไม่มีข้อมูลแล้ว
+
+**English**
+
+Added
+
+- Four cards show how many Provinces are at each level: อันตรายมาก, อันตราย, เตือนภัย and เฝ้าระวัง. Every level shows, also when its number is 0.
+- An "i" button beside each number, chart, table and the map opens a dialog that says where the value comes from.
+- The card of the hottest Province also gives its maximum temperature.
+- The list of all 77 Provinces also closes with a press outside it.
+
+Changed
+
+- The page has a new name, "สถานการณ์ดัชนีความร้อนและการแจ้งเตือนภัยสุขภาพ (Heat Index Dashboard)".
+- The time line gives only the time of the data, such as "ข้อมูล ณ วันที่ 13 ธ.ค. 2569 เวลา 11.00 น.".
+- The map and the trend chart are larger, and the map's legend is under the map on every screen.
+- The ranking shows 5 Provinces instead of 10 and is beside the chart of the Regions. "ดูเพิ่มเติม" still shows all 77.
+- The values of tomorrow and the day after are on the trend chart. Notes under the chart say how far the data of tomorrow goes when it is not complete, and that the day after tomorrow comes from WeatherAPI.com.
+- With no data today, the four level cards and the card of the hottest Province are grey.
+
+Removed
+
+- The forecast cards of tomorrow and the day after.
+- The chart of the Provinces at each level. The page no longer says how many Provinces are normal or have no data.
+
 ### 2026-12-29 · [#113](https://github.com/rawinan-soma/heat-health-dashboard/pull/113) · ปิด / closes #112
 
 **ภาษาไทย**

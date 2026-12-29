@@ -2,6 +2,7 @@
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import type { Snippet } from 'svelte';
+	import divisionLogo from '../assets/division-logo.png';
 	import type { Dashboard } from '../server/dashboard.ts';
 	import { nextView, type MapEvent, type MapView } from '../map-focus.ts';
 	import { provinceShape } from '../province-shapes.ts';
@@ -59,7 +60,10 @@
 
 	<div class="page">
 		<header>
-			<h1>ดัชนีความร้อนรายจังหวัด</h1>
+			<div class="brand">
+				<img src={divisionLogo} alt="กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม" width="712" height="315" />
+				<h1>ดัชนีความร้อนรายจังหวัด</h1>
+			</div>
 			{#if data.dataTime}
 				<p class="stamp">
 					<CalendarClock size={18} aria-hidden="true" />
@@ -139,6 +143,17 @@
 		justify-content: space-between;
 		padding: 1rem 0;
 	}
+	.brand {
+		display: flex;
+		gap: 0.625rem;
+		align-items: center;
+		min-width: 0;
+	}
+	.brand img {
+		flex: none;
+		width: auto;
+		height: 3.5rem;
+	}
 	h1 {
 		margin: 0;
 		color: var(--color-primary);
@@ -166,6 +181,12 @@
 		min-width: 0;
 	}
 	@container page (min-width: 761px) {
+		.brand {
+			gap: 1rem;
+		}
+		.brand img {
+			height: 5.5rem;
+		}
 		main {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			grid-template-areas:

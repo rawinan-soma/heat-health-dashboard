@@ -32,31 +32,31 @@
      <mxGeometry height="90" width="687" x="130.75" y="884" as="geometry" />
     </mxCell>
     <mxCell id="u2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" value="Point at or tap a Province (FR-14)" vertex="1">
-     <mxGeometry height="70" width="240" x="354.25" y="1004" as="geometry" />
+     <mxGeometry height="70" width="240" x="354.25" y="1254.0" as="geometry" />
     </mxCell>
     <mxCell id="d3" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Province&lt;br&gt;has data?" vertex="1">
-     <mxGeometry height="110" width="190" x="379.25" y="1104" as="geometry" />
+     <mxGeometry height="110" width="190" x="379.25" y="1354.0" as="geometry" />
     </mxCell>
     <mxCell id="x3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="Details: name and &amp;quot;ไม่มีข้อมูล&amp;quot; (FR-14)" vertex="1">
-     <mxGeometry height="70" width="240" x="761.58" y="1315" as="geometry" />
+     <mxGeometry height="70" width="240" x="761.58" y="1565.0" as="geometry" />
     </mxCell>
     <mxCell id="a3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Details: name, Province Heat Index,&lt;br&gt;Risk Level or &amp;quot;ปกติ&amp;quot;, maximum temperature&lt;br&gt;(definition: OQ-19) · FR-14" vertex="1">
-     <mxGeometry height="90" width="578" x="153.58" y="1305" as="geometry" />
+     <mxGeometry height="90" width="578" x="153.58" y="1555.0" as="geometry" />
     </mxCell>
     <mxCell id="d4" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Tap the same&lt;br&gt;Province again?" vertex="1">
-     <mxGeometry height="110" width="190" x="379.25" y="1427" as="geometry" />
+     <mxGeometry height="110" width="190" x="379.25" y="1677.0" as="geometry" />
     </mxCell>
     <mxCell id="a4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="Details hide when the pointer&lt;br&gt;or finger leaves (#14 story 3)" vertex="1">
-     <mxGeometry height="70" width="320" x="282.58" y="1628" as="geometry" />
+     <mxGeometry height="70" width="320" x="282.58" y="1878.0" as="geometry" />
     </mxCell>
     <mxCell id="a5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Details pinned (FR-14)" vertex="1">
-     <mxGeometry height="70" width="240" x="632.58" y="1628" as="geometry" />
+     <mxGeometry height="70" width="240" x="632.58" y="1878.0" as="geometry" />
     </mxCell>
     <mxCell id="u3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" value="Tap the same Province again" vertex="1">
-     <mxGeometry height="70" width="240" x="632.58" y="1728" as="geometry" />
+     <mxGeometry height="70" width="240" x="632.58" y="1978.0" as="geometry" />
     </mxCell>
     <mxCell id="a6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="Details unpinned and hidden (FR-14)&lt;br&gt;Tap another Province while pinned: OQ-47" vertex="1">
-     <mxGeometry height="90" width="456" x="524.58" y="1828" as="geometry" />
+     <mxGeometry height="90" width="456" x="524.58" y="2078.0" as="geometry" />
     </mxCell>
     <mxCell id="e0" edge="1" parent="1" source="s" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="u1" value="">
      <mxGeometry relative="1" as="geometry">
@@ -131,17 +131,10 @@
       </Array>
      </mxGeometry>
     </mxCell>
-    <mxCell id="e9" edge="1" parent="1" source="a2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="u2" value="">
-     <mxGeometry relative="1" as="geometry">
-      <Array as="points">
-       <mxPoint x="474.25" y="989" />
-      </Array>
-     </mxGeometry>
-    </mxCell>
     <mxCell id="e10" edge="1" parent="1" source="u2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="d3" value="">
      <mxGeometry relative="1" as="geometry">
       <Array as="points">
-       <mxPoint x="474.25" y="1089" />
+       <mxPoint x="474.25" y="1339.0" />
       </Array>
      </mxGeometry>
     </mxCell>
@@ -149,8 +142,8 @@
      <mxGeometry relative="1" as="geometry">
       <mxPoint x="153.33" y="30.5" as="offset" />
       <Array as="points">
-       <mxPoint x="505.92" y="1230" />
-       <mxPoint x="881.58" y="1230" />
+       <mxPoint x="505.92" y="1480.0" />
+       <mxPoint x="881.58" y="1480.0" />
       </Array>
      </mxGeometry>
     </mxCell>
@@ -158,22 +151,22 @@
      <mxGeometry relative="1" as="geometry">
       <mxPoint y="1" as="offset" />
       <Array as="points">
-       <mxPoint x="442.58" y="1259.5" />
+       <mxPoint x="442.58" y="1509.5" />
       </Array>
      </mxGeometry>
     </mxCell>
     <mxCell id="e13" edge="1" parent="1" source="x3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.6667;entryY=0.1667;" target="d4" value="">
      <mxGeometry relative="1" as="geometry">
       <Array as="points">
-       <mxPoint x="881.58" y="1411" />
-       <mxPoint x="505.92" y="1411" />
+       <mxPoint x="881.58" y="1661.0" />
+       <mxPoint x="505.92" y="1661.0" />
       </Array>
      </mxGeometry>
     </mxCell>
     <mxCell id="e14" edge="1" parent="1" source="a3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.3333;entryY=0.1667;" target="d4" value="">
      <mxGeometry relative="1" as="geometry">
       <Array as="points">
-       <mxPoint x="442.58" y="1411" />
+       <mxPoint x="442.58" y="1661.0" />
       </Array>
      </mxGeometry>
     </mxCell>
@@ -181,7 +174,7 @@
      <mxGeometry relative="1" as="geometry">
       <mxPoint y="1" as="offset" />
       <Array as="points">
-       <mxPoint x="442.58" y="1582.5" />
+       <mxPoint x="442.58" y="1832.5" />
       </Array>
      </mxGeometry>
     </mxCell>
@@ -189,26 +182,35 @@
      <mxGeometry relative="1" as="geometry">
       <mxPoint x="93.83" y="30.5" as="offset" />
       <Array as="points">
-       <mxPoint x="505.92" y="1553" />
-       <mxPoint x="752.58" y="1553" />
+       <mxPoint x="505.92" y="1803.0" />
+       <mxPoint x="752.58" y="1803.0" />
       </Array>
      </mxGeometry>
     </mxCell>
     <mxCell id="e17" edge="1" parent="1" source="a5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="u3" value="">
      <mxGeometry relative="1" as="geometry">
       <Array as="points">
-       <mxPoint x="752.58" y="1713" />
+       <mxPoint x="752.58" y="1963.0" />
       </Array>
      </mxGeometry>
     </mxCell>
     <mxCell id="e18" edge="1" parent="1" source="u3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="a6" value="">
      <mxGeometry relative="1" as="geometry">
       <Array as="points">
-       <mxPoint x="752.58" y="1813" />
+       <mxPoint x="752.58" y="2063.0" />
       </Array>
      </mxGeometry>
     </mxCell>
-   </root>
+   <mxCell id="d5" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" value="Choose a Region?&lt;br&gt;(FR-13, #97)" vertex="1">
+     <mxGeometry height="110" width="190" x="379.25" y="1004" as="geometry" />
+    </mxCell>
+    <mxCell id="u5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" value="Choose one of the six Regions&lt;br&gt;above the map (FR-13, #97)" vertex="1">
+     <mxGeometry height="70" width="270" x="680" y="1024" as="geometry" />
+    </mxCell>
+    <mxCell id="a7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="The map zooms to that Region, and the&lt;br&gt;other Provinces stay visible but faded (#97)" vertex="1">
+     <mxGeometry height="70" width="320" x="655" y="1134" as="geometry" />
+    </mxCell>
+    <mxCell id="m1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="a2" target="d5"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="m2" value="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="d5" target="u2"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="m3" value="yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="d5" target="u5"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="m4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="u5" target="a7"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="m5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="a7" target="u2"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="815" y="1289" /></Array></mxGeometry></mxCell></root>
   </mxGraphModel>
  </diagram>
 </mxfile>

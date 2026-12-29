@@ -5,24 +5,24 @@
     <mxCell id="0" />
     <mxCell id="1" parent="0" />
     <mxCell id="boundary" value="Heat Health Dashboard" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fontStyle=1;fillColor=none;strokeColor=#666666;fontSize=14;" vertex="1" parent="1">
-     <mxGeometry x="300" y="40" width="680" height="920" as="geometry" />
+     <mxGeometry x="300" y="40" width="680" height="1060" as="geometry" />
     </mxCell>
-    <mxCell id="public" value="General&lt;br&gt;public" style="shape=umlActor;verticalLabelPosition=top;verticalAlign=bottom;html=1;" vertex="1" parent="1">
-     <mxGeometry x="100" y="330" width="40" height="70" as="geometry" />
+    <mxCell id="public" value="General public" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1">
+     <mxGeometry x="60" y="280" width="40" height="70" as="geometry" />
     </mxCell>
     <mxCell id="operator" value="System operator" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1">
-     <mxGeometry x="100" y="790" width="40" height="70" as="geometry" />
+     <mxGeometry x="100" y="930.0" width="40" height="70" as="geometry" />
     </mxCell>
     <mxCell id="timer" value="Scheduler&lt;br&gt;(systemd timer)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1">
      <mxGeometry x="1110" y="120" width="40" height="70" as="geometry" />
     </mxCell>
     <mxCell id="uptime" value="UptimeRobot" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1">
-     <mxGeometry x="1110" y="700" width="40" height="70" as="geometry" />
+     <mxGeometry x="1110" y="840.0" width="40" height="70" as="geometry" />
     </mxCell>
     <mxCell id="wapi" value="TMD forecast API" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1">
      <mxGeometry x="1110" y="380" width="40" height="70" as="geometry" />
     </mxCell>
-    <mxCell id="u1" value="View today's Risk Level map&lt;br&gt;FR-13" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+    <mxCell id="u1" value="View today's Risk Level map,&lt;br&gt;zoom to a Region FR-13" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="80" width="230" height="56" as="geometry" />
     </mxCell>
     <mxCell id="u2" value="View a Province's details&lt;br&gt;FR-14" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
@@ -34,29 +34,29 @@
     <mxCell id="u4" value="View forecast cards&lt;br&gt;FR-16" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="290" width="230" height="56" as="geometry" />
     </mxCell>
-    <mxCell id="u5" value="View 5-day trend&lt;br&gt;FR-17" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+    <mxCell id="u5" value="View 5-day trend with the Outlook&lt;br&gt;FR-17" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="360" width="230" height="56" as="geometry" />
     </mxCell>
-    <mxCell id="u6" value="Find the hottest&lt;br&gt;Provinces, locate one&lt;br&gt;on the map FR-18" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-     <mxGeometry x="340" y="430" width="230" height="64" as="geometry" />
+    <mxCell id="u6" value="Find the hottest Provinces,&lt;br&gt;list all 77, locate one&lt;br&gt;on the map FR-18" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+     <mxGeometry x="340" y="570.0" width="230" height="64" as="geometry" />
     </mxCell>
     <mxCell id="u7" value="Read Department of Health&lt;br&gt;criteria and advice&lt;br&gt;FR-19" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-     <mxGeometry x="340" y="508" width="230" height="64" as="geometry" />
+     <mxGeometry x="340" y="648.0" width="230" height="64" as="geometry" />
     </mxCell>
     <mxCell id="u8" value="See emergency number 1669&lt;br&gt;FR-20" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-     <mxGeometry x="340" y="586" width="230" height="56" as="geometry" />
+     <mxGeometry x="340" y="726.0" width="230" height="56" as="geometry" />
     </mxCell>
     <mxCell id="u9" value="See data freshness and warning&lt;br&gt;FR-21, FR-22" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-     <mxGeometry x="340" y="656" width="230" height="56" as="geometry" />
+     <mxGeometry x="340" y="796.0" width="230" height="56" as="geometry" />
     </mxCell>
     <mxCell id="u10" value="Read footer: producer, sources,&lt;br&gt;disclaimer FR-23" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-     <mxGeometry x="340" y="726" width="230" height="56" as="geometry" />
+     <mxGeometry x="340" y="866.0" width="230" height="56" as="geometry" />
     </mxCell>
     <mxCell id="u11" value="Read the map's information&lt;br&gt;as text FR-26" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-     <mxGeometry x="340" y="796" width="230" height="56" as="geometry" />
+     <mxGeometry x="340" y="936.0" width="230" height="56" as="geometry" />
     </mxCell>
     <mxCell id="u12" value="Set number of forecast days&lt;br&gt;FR-25" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
-     <mxGeometry x="340" y="880" width="230" height="56" as="geometry" />
+     <mxGeometry x="340" y="1020.0" width="230" height="56" as="geometry" />
     </mxCell>
     <mxCell id="f1" value="Fetch every hour, retry missing&lt;br&gt;Points FR-01, FR-02, FR-04, FR-06" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f5f5f5;" vertex="1" parent="1">
      <mxGeometry x="700" y="100" width="250" height="56" as="geometry" />
@@ -71,45 +71,45 @@
      <mxGeometry x="700" y="400" width="250" height="60" as="geometry" />
     </mxCell>
     <mxCell id="f5" value="Report health at /health&lt;br&gt;FR-24" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f5f5f5;" vertex="1" parent="1">
-     <mxGeometry x="700" y="705" width="250" height="56" as="geometry" />
+     <mxGeometry x="700" y="845.0" width="250" height="56" as="geometry" />
     </mxCell>
     <mxCell id="n1" value="Advice for two audiences,&lt;br&gt;in the mockup's words (OQ-07)" style="shape=note;whiteSpace=wrap;html=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
-     <mxGeometry x="600" y="510" width="200" height="50" as="geometry" />
+     <mxGeometry x="600" y="650.0" width="200" height="50" as="geometry" />
     </mxCell>
     <mxCell id="n2" value="No application UI: configuration&lt;br&gt;on the host, per the runbook" style="shape=note;whiteSpace=wrap;html=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
-     <mxGeometry x="600" y="883" width="200" height="50" as="geometry" />
+     <mxGeometry x="600" y="1023.0" width="200" height="50" as="geometry" />
     </mxCell>
-    <mxCell id="a1" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u1">
+    <mxCell id="a1" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u1">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a2" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u2">
+    <mxCell id="a2" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u2">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a3" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u3">
+    <mxCell id="a3" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u3">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a4" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u4">
+    <mxCell id="a4" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u4">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a5" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u5">
+    <mxCell id="a5" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u5">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a6" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u6">
+    <mxCell id="a6" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u6">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a7" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u7">
+    <mxCell id="a7" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u7">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a8" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u8">
+    <mxCell id="a8" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u8">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a9" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u9">
+    <mxCell id="a9" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u9">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a10" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u10">
+    <mxCell id="a10" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u10">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="a11" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="u11">
+    <mxCell id="a11" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u11">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
     <mxCell id="a12" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="operator" target="u12">
@@ -143,11 +143,26 @@
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
     <mxCell id="opalert" value="receives email alert&lt;br&gt;from UptimeRobot (outside the system)" style="text;html=1;align=left;fontSize=10;fontStyle=2;" vertex="1" parent="1">
-     <mxGeometry x="30" y="905" width="250" height="40" as="geometry" />
+     <mxGeometry x="30" y="1045.0" width="250" height="40" as="geometry" />
     </mxCell>
-   <mxCell id="wapi2" value="WeatherAPI.com&lt;br&gt;(day after tomorrow)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1"><mxGeometry x="1110" y="530" width="40" height="70" as="geometry"/></mxCell>
-<mxCell id="w2" value="" style="endArrow=none;html=1;entryX=0.93;entryY=0.75;entryDx=0;entryDy=0;dashed=1;" edge="1" parent="1" source="wapi2" target="f1"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1045" y="500"/></Array></mxGeometry></mxCell>
-</root>
+   <mxCell id="wapi2" value="WeatherAPI.com&lt;br&gt;(day after tomorrow)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1"><mxGeometry x="1110" y="530" width="40" height="70" as="geometry" /></mxCell>
+<mxCell id="w2" value="" style="endArrow=none;html=1;entryX=0.93;entryY=0.75;entryDx=0;entryDy=0;dashed=1;" edge="1" parent="1" source="wapi2" target="f1"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1045" y="500" /></Array></mxGeometry></mxCell>
+<mxCell id="u13" value="Compare the Regions&lt;br&gt;FR-28" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+     <mxGeometry x="340" y="430" width="230" height="56" as="geometry" />
+    </mxCell>
+    <mxCell id="u14" value="Count the Provinces at each level&lt;br&gt;FR-29" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+     <mxGeometry x="340" y="500" width="230" height="56" as="geometry" />
+    </mxCell>
+    <mxCell id="staff" value="Public health staff" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1">
+     <mxGeometry x="60" y="640" width="40" height="70" as="geometry" />
+    </mxCell>
+    <mxCell id="reader" value="&lt;i&gt;Page reader&lt;/i&gt;" style="shape=umlActor;html=1;labelPosition=left;verticalLabelPosition=middle;align=right;verticalAlign=middle;spacingRight=4;" vertex="1" parent="1">
+     <mxGeometry x="200" y="460" width="40" height="70" as="geometry" />
+    </mxCell>
+    <mxCell id="g1" value="" style="endArrow=block;endFill=0;endSize=14;html=1;exitX=1;exitY=0.3333;exitDx=0;exitDy=0;entryX=0.1;entryY=0.1;entryDx=0;entryDy=0;" edge="1" parent="1" source="public" target="reader"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="g2" value="" style="endArrow=block;endFill=0;endSize=14;html=1;exitX=1;exitY=0.3333;exitDx=0;exitDy=0;entryX=0.1;entryY=0.9;entryDx=0;entryDy=0;" edge="1" parent="1" source="staff" target="reader"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="a13" value="" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u13"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="a14" value="" style="endArrow=none;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reader" target="u14"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="n3" value="Both user classes use the same&lt;br&gt;page with no login (X3)" style="shape=note;whiteSpace=wrap;html=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
+     <mxGeometry x="40" y="170" width="200" height="50" as="geometry" />
+    </mxCell>
+    </root>
   </mxGraphModel>
  </diagram>
 </mxfile>

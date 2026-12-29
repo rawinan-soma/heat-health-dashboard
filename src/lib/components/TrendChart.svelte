@@ -4,6 +4,7 @@
 	import { celsius, mapLevelOf, mapLevelStyle } from '../map-level.ts';
 	import type { NationalDay } from '../server/dashboard.ts';
 	import { thaiShortDate } from '../thai-date.ts';
+	import InfoButton from '../../../prototypes/user-feedback-2/InfoButton.svelte';
 	import Card from './Card.svelte';
 
 	/** `trend` is the past days from History, `outlook` today and the forecast days. */
@@ -73,8 +74,9 @@
 		<span>
 			<span class="phrase">แนวโน้ม {trend.length} วันที่ผ่านมา</span>
 			<span class="phrase">และการคาดการณ์ {outlook.length} วัน</span>
-			<small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ</small>
+			<small>ดัชนีความร้อนสูงสุดเฉลี่ยทั้งประเทศ</small>
 		</span>
+		<InfoButton topic="trend" light />
 	</h2>
 	<svg viewBox="0 0 {WIDTH} {HEIGHT}" aria-hidden="true">
 		{#if today}
@@ -146,9 +148,18 @@
 			ค่าคาดการณ์
 		</li>
 	</ul>
+	<!-- PROTOTYPE: what the removed forecast cards said. -->
+	<p class="source">
+		{#each outlook as day (day.date)}
+			{#if day.reading?.coveredUntil !== undefined}
+				<span>{thaiShortDate(day.date)}: ข้อมูลถึง {day.reading.coveredUntil}.00 น.</span>
+			{/if}
+		{/each}
+		{#if outlook[2]}<span>{thaiShortDate(outlook[2].date)}: ที่มา WeatherAPI.com</span>{/if}
+	</p>
 	<div class="visually-hidden">
 		<table>
-			<caption>ดัชนีความร้อนเฉลี่ยทั้งประเทศ {trend.length} วันที่ผ่านมา</caption>
+			<caption>ดัชนีความร้อนสูงสุดเฉลี่ยทั้งประเทศ {trend.length} วันที่ผ่านมา</caption>
 			<thead>
 				<tr><th scope="col">วันที่</th><th scope="col">ดัชนีความร้อน</th><th scope="col">ระดับ</th></tr>
 			</thead>
@@ -225,6 +236,15 @@
 	.day.outlook,
 	.value.outlook {
 		fill: var(--color-muted);
+	}
+	.source {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+		justify-content: center;
+		margin: 0.25rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.8125rem;
 	}
 	.legend {
 		display: flex;

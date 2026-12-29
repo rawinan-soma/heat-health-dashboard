@@ -2,6 +2,7 @@
 	import Trophy from '@lucide/svelte/icons/trophy';
 	import X from '@lucide/svelte/icons/x';
 	import type { ProvinceToday, RankedProvince } from '../server/dashboard.ts';
+	import InfoButton from '../../../prototypes/user-feedback-2/InfoButton.svelte';
 	import Card from './Card.svelte';
 	import ProvinceTable from './ProvinceTable.svelte';
 
@@ -25,7 +26,7 @@
 		onselect: (provCode: string, from: 'table' | 'dialog') => void;
 	} = $props();
 
-	const SHOWN = 10;
+	const SHOWN = 5;
 
 	let more = $state<HTMLButtonElement>();
 	let dialog = $state<HTMLDialogElement>();
@@ -83,6 +84,7 @@
 	<h2 id="ranking-heading" class="band">
 		<Trophy size={22} aria-hidden="true" />
 		<span>{SHOWN} จังหวัดที่มีดัชนีความร้อนสูงสุด</span>
+		<InfoButton topic="ranking" light />
 	</h2>
 	{#if ranking.length}
 		<ProvinceTable

@@ -6,11 +6,11 @@
 	import type { Dashboard } from '../server/dashboard.ts';
 	import { nextView, type MapEvent, type MapView } from '../map-focus.ts';
 	import { provinceShape } from '../province-shapes.ts';
-	import { dataTimeLine } from '../thai-date.ts';
+	import { thaiDateTime } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
-	import ForecastCards from './ForecastCards.svelte';
-	import LevelChart from './LevelChart.svelte';
-	import NationalCards from './NationalCards.svelte';
+	import InfoButton from '../../../prototypes/user-feedback-2/InfoButton.svelte';
+	import LevelCards from '../../../prototypes/user-feedback-2/LevelCards.svelte';
+	import SummaryCards from '../../../prototypes/user-feedback-2/SummaryCards.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
 	import ProvinceRanking from './ProvinceRanking.svelte';
 	import RegionChart from './RegionChart.svelte';
@@ -31,13 +31,12 @@
 		headerEnd?: Snippet;
 	} = $props();
 
-	const stamp = $derived(
-		dataTimeLine({
-			today: data.today,
-			dataTime: data.dataTime,
-			hasReading: data.national.reading !== null
-		})
-	);
+	const stamp = $derived.by(() => {
+		if (!data.dataTime) return null;
+		const [, date, time] = /^(.*) (\S+ น\.)$/.exec(thaiDateTime(data.dataTime))!;
+		// No-break spaces, so that the line breaks only before เวลา.
+		return `ข้อมูล ณ วันที่ ${date}`.replaceAll(' ', '\u00a0') + ` เวลา ${time}`.replaceAll(' ', '\u00a0').replace('\u00a0', ' ');
+	});
 
 	let view = $state.raw<MapView>({ region: null, focus: null });
 	let dialogOpen = $state(false);
@@ -70,27 +69,28 @@
 		<header>
 			<div class="brand">
 				<img src={divisionLogo} alt="กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม" width="712" height="315" />
-				<h1>ดัชนีความร้อนรายจังหวัด</h1>
+				<h1>สถานการณ์ดัชนีความร้อนและ<wbr />การแจ้งเตือนภัยสุขภาพ <span>(Heat Index Dashboard)</span></h1>
 			</div>
 			{#if stamp}
-				<p class="stamp">
+				<div class="stamp">
 					<CalendarClock size={18} aria-hidden="true" />
 					{stamp}
-				</p>
+					<InfoButton topic="source" />
+				</div>
 			{/if}
 			{@render headerEnd?.()}
 		</header>
 		<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
-		<main class:no-forecast={!data.forecast.length}>
+		<main>
 			<div class="area cards">
-				<NationalCards
-					national={data.national}
-					levelCounts={data.levelCounts}
-					ranking={data.ranking}
-				/>
+				<LevelCards levelCounts={data.levelCounts} />
 			</div>
 			<div class="area map">
 				<ProvinceMap provinces={data.provinces} {view} interactive={!image} {onmap} />
+			</div>
+			<div class="area summary">
+				<!-- PROTOTYPE: without a reading today the two cards are left out. -->
+				{#if data.national.reading}<SummaryCards national={data.national} ranking={data.ranking} />{/if}
 			</div>
 			<div class="area ranking">
 				<ProvinceRanking
@@ -102,16 +102,10 @@
 					onselect={select}
 				/>
 			</div>
-			{#if data.forecast.length}
-				<div class="area forecast"><ForecastCards forecast={data.forecast} /></div>
-			{/if}
 			<div class="area trend">
 				<TrendChart trend={data.trend} outlook={[data.national, ...data.forecast]} />
 			</div>
 			<div class="area regions"><RegionChart regions={data.regions} /></div>
-			<div class="area counts">
-				<LevelChart levelCounts={data.levelCounts} missingProvinces={data.missingProvinces} />
-			</div>
 			<div class="area advice"><AdviceTable /></div>
 		</main>
 		<SiteFooter />
@@ -173,15 +167,20 @@
 		font-weight: 600;
 		line-height: 1.25;
 	}
+	h1 span {
+		display: block;
+		color: var(--color-muted);
+		font-size: 0.65em;
+	}
 	/* The line breaks inside its pill, so that the save button stays beside it. */
 	.stamp {
 		display: inline-flex;
-		flex: 1 1 14rem;
+		flex: 0 1 auto;
 		max-width: max-content;
 		gap: 0.375rem;
 		align-items: center;
 		margin: 0;
-		padding: 0.25rem 0.75rem;
+		padding: 0.125rem 0.25rem 0.125rem 0.75rem;
 		border-radius: 1.25rem;
 		background: var(--color-secondary);
 		color: var(--color-secondary-content);
@@ -205,6 +204,7 @@
 	}
 	@container page (min-width: 761px) {
 		.brand {
+			flex: 1 0 100%;
 			gap: 1rem;
 		}
 		.brand img {
@@ -212,38 +212,27 @@
 		}
 		main {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-			grid-template-areas:
-				'cards cards'
-				'map ranking'
-				'forecast trend'
-				'regions counts'
-				'advice advice';
 		}
-		main.no-forecast {
+		main {
 			grid-template-areas:
 				'cards cards'
-				'map ranking'
-				'trend trend'
-				'regions counts'
+				'map summary'
+				'map trend'
+				'regions ranking'
 				'advice advice';
 		}
 	}
-	@container page (min-width: 1024px) {
+	/* PROTOTYPE: 1180 px, not 1024: a narrower page has no room for the map beside three columns. */
+	@container page (min-width: 1180px) {
 		main {
-			grid-template-columns: repeat(12, minmax(0, 1fr));
-			grid-template-rows: auto 1fr auto auto;
+			/* Eight tracks beside the map: a level card and the summary cards both take two. */
+			grid-template-columns: 40.9% repeat(8, minmax(0, 1fr));
+			grid-template-rows: auto auto 1fr auto;
 			grid-template-areas:
-				'map map map map cards cards cards cards cards cards cards cards'
-				'map map map map forecast forecast forecast trend trend trend trend trend'
-				'regions regions regions regions counts counts counts counts ranking ranking ranking ranking'
-				'advice advice advice advice advice advice advice advice advice advice advice advice';
-		}
-		main.no-forecast {
-			grid-template-areas:
-				'map map map map cards cards cards cards cards cards cards cards'
-				'map map map map trend trend trend trend trend trend trend trend'
-				'regions regions regions regions counts counts counts counts ranking ranking ranking ranking'
-				'advice advice advice advice advice advice advice advice advice advice advice advice';
+				'map cards cards cards cards cards cards cards cards'
+				'map summary summary trend trend trend trend trend trend'
+				'map regions regions regions regions ranking ranking ranking ranking'
+				'advice advice advice advice advice advice advice advice advice';
 		}
 	}
 	@container page (min-width: 761px) {
@@ -253,8 +242,8 @@
 		.map {
 			grid-area: map;
 		}
-		.forecast {
-			grid-area: forecast;
+		.summary {
+			grid-area: summary;
 		}
 		.ranking {
 			grid-area: ranking;
@@ -264,9 +253,6 @@
 		}
 		.regions {
 			grid-area: regions;
-		}
-		.counts {
-			grid-area: counts;
 		}
 		.advice {
 			grid-area: advice;

@@ -6,6 +6,7 @@
 	import { provinceShape, provinceShapes, regionFrames, wholeCountry } from '../province-shapes.ts';
 	import { regions } from '../reference/regions.ts';
 	import { placeTooltip } from '../tooltip-placement.ts';
+	import InfoButton from '../../../prototypes/user-feedback-2/InfoButton.svelte';
 	import Card from './Card.svelte';
 
 	let {
@@ -79,6 +80,7 @@
 				{/each}
 			</select>
 		{/if}
+		<InfoButton topic="map" light />
 	</div>
 	<div class="map-box">
 		<figure class="map">
@@ -236,8 +238,29 @@
 		}
 	}
 	.canvas {
-		position: relative;
 		max-width: 26rem;
+	}
+	/* PROTOTYPE: beside three rows of cards the map is as wide as its card, with the legend under it. */
+	@container page (min-width: 1180px) {
+		.map {
+			display: block !important;
+		}
+		.map .legend {
+			flex-flow: row wrap !important;
+			gap: 0.25rem 1rem !important;
+		}
+		.map .legend li {
+			display: flex !important;
+		}
+		.map .canvas {
+			max-width: 22.5rem;
+		}
+		.map .legend-title {
+			margin-top: 0.75rem !important;
+		}
+	}
+	.canvas {
+		position: relative;
 		margin: 0 auto;
 		/* Else WebKit at times scrolls the page by hundreds of pixels as the tooltip comes and goes. */
 		overflow-anchor: none;

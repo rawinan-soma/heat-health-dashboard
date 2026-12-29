@@ -28,6 +28,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+		min-height: 3.625rem;
 		margin: -0.75rem -1rem 0.75rem;
 		padding: 0.5rem 1rem;
 		border-radius: calc(var(--radius-box) - 1px) calc(var(--radius-box) - 1px) 0 0;

@@ -3,6 +3,7 @@
 	import { celsius, mapLevelOf, mapLevelStyle } from '../map-level.ts';
 	import type { RegionToday } from '../server/dashboard.ts';
 	import BarChart from './BarChart.svelte';
+	import InfoButton from '../../../prototypes/user-feedback-2/InfoButton.svelte';
 	import Card from './Card.svelte';
 
 	let { regions }: { regions: RegionToday[] } = $props();
@@ -20,13 +21,14 @@
 <Card tag="section" class="bar-card" aria-labelledby="regions-heading">
 	<h2 id="regions-heading" class="band">
 		<ChartColumn size={22} aria-hidden="true" />
-		<span>ดัชนีความร้อนเฉลี่ยรายภาค <small>วันนี้ (°C)</small></span>
+		<span>ดัชนีความร้อนสูงสุดเฉลี่ยรายภาค <small>วันนี้ (°C)</small></span>
+		<InfoButton topic="regions" light />
 	</h2>
 	<BarChart {bars} format={(value) => value.toFixed(1)} />
 	<!-- On a wrapper, not the table: Firefox draws a table's caption outside the clipped box. -->
 	<div class="sr-only">
 		<table>
-			<caption>ดัชนีความร้อนเฉลี่ยรายภาควันนี้</caption>
+			<caption>ดัชนีความร้อนสูงสุดเฉลี่ยรายภาควันนี้</caption>
 			<thead>
 				<tr><th scope="col">ภาค</th><th scope="col">ดัชนีความร้อน</th><th scope="col">ระดับ</th></tr>
 			</thead>

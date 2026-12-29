@@ -30,13 +30,49 @@ export function thaiShortDate(date: string): string {
 	return `${day} ${MONTHS[month - 1]}`;
 }
 
-/** An instant as Asia/Bangkok wall-clock time in the Buddhist era: "13 ธ.ค. 2569 06:01 น.". */
-export function thaiDateTime(instant: Date): string {
+/** A calendar day, YYYY-MM-DD, in the Buddhist era: "14 ธ.ค. 2569". */
+function thaiDate(date: string): string {
+	return `${thaiShortDate(date)} ${Number(date.slice(0, 4)) + 543}`;
+}
+
+function bangkokParts(instant: Date) {
 	const parts = Object.fromEntries(
 		bangkokClock.formatToParts(instant).map((part) => [part.type, part.value])
 	);
-	const date = `${parts.year}-${parts.month}-${parts.day}`;
-	return `${thaiShortDate(date)} ${Number(parts.year) + 543} ${parts.hour}:${parts.minute} น.`;
+	return {
+		date: `${parts.year}-${parts.month}-${parts.day}`,
+		hour: parts.hour,
+		minute: parts.minute
+	};
+}
+
+/** An instant as Asia/Bangkok wall-clock time in the Buddhist era: "13 ธ.ค. 2569 06:01 น.". */
+export function thaiDateTime(instant: Date): string {
+	const { date, hour, minute } = bangkokParts(instant);
+	return `${thaiDate(date)} ${hour}:${minute} น.`;
+}
+
+/**
+ * The line under the page's title: the day the values forecast and the Data Time, whose date is
+ * given only when it is not today. Without a reading today it names the Data Time alone. Null when
+ * there is no Data Time.
+ */
+export function dataTimeLine({
+	today,
+	dataTime,
+	hasReading
+}: {
+	/** The Asia/Bangkok day the page shows, YYYY-MM-DD. */
+	today: string;
+	dataTime: Date | null;
+	hasReading: boolean;
+}): string | null {
+	if (!dataTime) return null;
+	const { date, hour, minute } = bangkokParts(dataTime);
+	const time = `${hour}.${minute} น.`;
+	if (!hasReading) return `ข้อมูล ณ ${thaiDate(date)} ${time}`;
+	const slot = date === today ? time : `${thaiShortDate(date)} ${time}`;
+	return `คาดการณ์สูงสุดวันนี้ ${thaiDate(today)} (ข้อมูล ณ ${slot})`;
 }
 
 /** A forecast card's heading for `date`, `offset` days after today: tomorrow by name, later days by date alone. */

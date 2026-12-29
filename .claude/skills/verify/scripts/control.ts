@@ -40,6 +40,7 @@ import {
 	adviceCardText,
 	barsOf,
 	boxOf,
+	dataTimeStamp,
 	EDGE_PROVINCES,
 	everyProvinceButton,
 	everyProvinceDialog,
@@ -177,7 +178,6 @@ const DAY_AFTER_NO_DATA = `15 ธ.ค. — ไม่มีข้อมูล ${W
 const MALFORMED_PROVINCES = ['95', '96'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
 const THREE_PROVINCES = ['50', '65', '96'];
-const DATA_TIME = `ข้อมูลล่าสุด: ${expectedNational.dataTime}`;
 /** A Province with the recorded hours of a fetch on 2026-12-13. */
 const RECORDED = expectedProvinces['65'];
 const recordedTooltip = (code: string) =>
@@ -200,7 +200,7 @@ const scenarios: Record<string, Scenario> = {
 			),
 			tooltip: expectedTooltip,
 			cards: (shown) => ({
-				stamp: DATA_TIME,
+				stamp: expectedNational.stamp,
 				...expectedTodayCards(),
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedForecastCards(shown)
@@ -231,7 +231,7 @@ const scenarios: Record<string, Scenario> = {
 			),
 			tooltip: expectedTooltip,
 			cards: (shown) => ({
-				stamp: DATA_TIME,
+				stamp: expectedNational.stamp,
 				...expectedTodayCards(),
 				forecastHeading: forecastHeading(shown),
 				forecast: [expectedForecastCards(2)[0], DAY_AFTER_NO_DATA].slice(0, shown)
@@ -263,7 +263,7 @@ const scenarios: Record<string, Scenario> = {
 		pinned: {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
-				stamp: 'ข้อมูลล่าสุด: 12 ธ.ค. 2569 06:00 น.',
+				stamp: 'ข้อมูล ณ 12 ธ.ค. 2569 06.00 น.',
 				...NO_DATA_TODAY_CARDS,
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', DAY_AFTER_NO_DATA]
@@ -351,7 +351,7 @@ const scenarios: Record<string, Scenario> = {
 			),
 			tooltip: expectedTooltip,
 			cards: (shown) => ({
-				stamp: 'ข้อมูลล่าสุด: 13 ธ.ค. 2569 18:00 น.',
+				stamp: 'คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 18.00 น.)',
 				...expectedTodayCards(),
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. 23.2 °C ปกติ', DAY_AFTER]
@@ -366,7 +366,7 @@ const scenarios: Record<string, Scenario> = {
 			levels: expectedShortDays.levels,
 			tooltip: (code) => expectedShortDays.tooltips[code as '20' | '50'],
 			cards: (shown) => ({
-				stamp: DATA_TIME,
+				stamp: expectedNational.stamp,
 				...expectedShortDays.today,
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedShortDays.forecast
@@ -384,7 +384,7 @@ const scenarios: Record<string, Scenario> = {
 		pinned: {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
-				stamp: DATA_TIME,
+				stamp: 'ข้อมูล ณ 13 ธ.ค. 2569 06.00 น.',
 				...NO_DATA_TODAY_CARDS,
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', DAY_AFTER]
@@ -1323,7 +1323,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		const text = async (locator: Locator) =>
 			(await locator.count()) ? (await locator.innerText()).replace(/\s+/g, ' ').trim() : null;
 		const shown = {
-			stamp: await text(page.getByText('ข้อมูลล่าสุด:')),
+			stamp: await text(dataTimeStamp(page)),
 			...(await todayCards(page)),
 			forecastHeading: await text(page.locator('#forecast-heading')),
 			forecast: await page

@@ -39,7 +39,7 @@ export const WEATHERAPI_SOURCE = 'ที่มา: WeatherAPI.com';
  * two days after today. The second is WeatherAPI's, over all 77; TMD's own hours of it give 37.3.
  */
 export const expectedNational = {
-	dataTime: '13 ธ.ค. 2569 06:00 น.',
+	stamp: 'คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 06.00 น.)',
 	today: { maxTemp: '33.9', heatIndex: '38.3', label: 'เตือนภัย' },
 	days: [
 		{ heading: 'พรุ่งนี้ 14 ธ.ค.', heatIndex: '37.3', label: 'เตือนภัย' },

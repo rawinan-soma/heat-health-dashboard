@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { STALE_URL } from './database.ts';
+import { dataTimeStamp } from './page-layout.ts';
 import { pointInsideProvince } from './province-point.ts';
-import { expectedStale, KEPT_PROVINCES } from './scenario.ts';
+import { expectedNational, expectedStale, KEPT_PROVINCES } from './scenario.ts';
 
 test.use({ baseURL: STALE_URL });
 
@@ -9,7 +10,7 @@ test('3 Provinces whose fetch failed keep their last values, under the time of t
 	page
 }) => {
 	await page.goto('/');
-	await expect(page.getByText('ข้อมูลล่าสุด:')).toHaveText('ข้อมูลล่าสุด: 13 ธ.ค. 2569 06:00 น.');
+	await expect(dataTimeStamp(page)).toHaveText(expectedNational.stamp);
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await expect(page.locator('svg path[data-prov-code][data-level="no-data"]')).toHaveCount(0);
 	const FETCHED_AGAIN = '65';

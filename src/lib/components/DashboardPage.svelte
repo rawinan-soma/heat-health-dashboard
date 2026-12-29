@@ -6,7 +6,7 @@
 	import type { Dashboard } from '../server/dashboard.ts';
 	import { nextView, type MapEvent, type MapView } from '../map-focus.ts';
 	import { provinceShape } from '../province-shapes.ts';
-	import { thaiDateTime } from '../thai-date.ts';
+	import { dataTimeLine } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
 	import ForecastCards from './ForecastCards.svelte';
 	import LevelChart from './LevelChart.svelte';
@@ -30,6 +30,14 @@
 		image?: boolean;
 		headerEnd?: Snippet;
 	} = $props();
+
+	const stamp = $derived(
+		dataTimeLine({
+			today: data.today,
+			dataTime: data.dataTime,
+			hasReading: data.national.reading !== null
+		})
+	);
 
 	let view = $state.raw<MapView>({ region: null, focus: null });
 	let dialogOpen = $state(false);
@@ -64,10 +72,10 @@
 				<img src={divisionLogo} alt="กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม" width="712" height="315" />
 				<h1>ดัชนีความร้อนรายจังหวัด</h1>
 			</div>
-			{#if data.dataTime}
+			{#if stamp}
 				<p class="stamp">
 					<CalendarClock size={18} aria-hidden="true" />
-					ข้อมูลล่าสุด: {thaiDateTime(data.dataTime)}
+					{stamp}
 				</p>
 			{/if}
 			{@render headerEnd?.()}
@@ -170,6 +178,20 @@
 		border-radius: 999px;
 		background: var(--color-secondary);
 		color: var(--color-secondary-content);
+	}
+	.stamp :global(svg) {
+		flex: none;
+	}
+	/* The line breaks inside its pill, so that the save button stays beside it. */
+	@container page (max-width: 760px) {
+		header {
+			column-gap: 0.75rem;
+		}
+		.stamp {
+			flex: 1 1 14rem;
+			max-width: max-content;
+			border-radius: 1.25rem;
+		}
 	}
 	main {
 		display: grid;

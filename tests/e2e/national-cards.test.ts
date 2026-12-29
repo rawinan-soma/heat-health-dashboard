@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { FETCHED_URL, FULL_URL, SHORT_DAYS_URL } from './database.ts';
+import { FETCHED_URL, FULL_URL, NEXT_MORNING_URL, SHORT_DAYS_URL } from './database.ts';
+import { dataTimeStamp } from './page-layout.ts';
 import {
 	expectedForecastCards,
 	expectedNational,
@@ -16,12 +17,23 @@ const forecastCards = (page: Page) =>
 
 test.use({ baseURL: FETCHED_URL });
 
-test('shows the Data Time under the heading', async ({ page }) => {
+test('says under the heading which day the values forecast and the hour of the Data Time', async ({
+	page
+}) => {
 	await page.goto('/');
-	const stamp = page.getByText('ข้อมูลล่าสุด:');
-	await expect(stamp).toHaveText(`ข้อมูลล่าสุด: ${expectedNational.dataTime}`);
+	const stamp = dataTimeStamp(page);
+	await expect(stamp).toHaveText(expectedNational.stamp);
 	const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
 	expect((await stamp.boundingBox())!.y).toBeGreaterThan(heading!.y);
+});
+
+test('names today and the day before when the Data Time is from before midnight', async ({
+	page
+}) => {
+	await page.goto(NEXT_MORNING_URL);
+	await expect(dataTimeStamp(page)).toHaveText(
+		'คาดการณ์สูงสุดวันนี้ 14 ธ.ค. 2569 (ข้อมูล ณ 13 ธ.ค. 06.00 น.)'
+	);
 });
 
 test('shows today’s highest temperature, National Heat Index with its level, and how many Provinces are at each dangerous level', async ({

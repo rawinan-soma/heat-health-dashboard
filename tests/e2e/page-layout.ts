@@ -9,6 +9,9 @@ export { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH };
 export const divisionLogo = (page: Page) =>
 	page.getByRole('banner').getByRole('img', { name: 'กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม' });
 
+/** The line in the header with today's date and the Data Time. */
+export const dataTimeStamp = (page: Page) => page.getByRole('banner').locator('.stamp');
+
 /** The page's parts in the phone's reading order (#92), which is also their source order. */
 export const pageSections = (page: Page) => ({
 	heading: page.getByRole('heading', { level: 1 }),

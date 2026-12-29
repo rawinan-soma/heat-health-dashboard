@@ -10,7 +10,7 @@ import {
 	NEXT_MORNING_URL,
 	TREND_URL
 } from './database.ts';
-import { expectedNational, expectedTrend, PARTIAL_TREND_DAY } from './scenario.ts';
+import { expectedNational, expectedTrend, PARTIAL_TREND_DAY, todayHeatIndex } from './scenario.ts';
 
 const trend = (page: Page) =>
 	page.getByRole('region', { name: /^แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ 3 วัน/ });
@@ -240,7 +240,7 @@ function shownOutlook(page: Page) {
 
 /** Today's National Heat Index card and the forecast cards, as the Outlook must show them. */
 async function cardOutlook(page: Page, today = FETCHED_TODAY) {
-	const todayValue = await page.locator('[data-card="heat-index"] .value').innerText();
+	const todayValue = await todayHeatIndex(page);
 	const forecast = await page.locator('.forecast li').evaluateAll((nodes) =>
 		nodes.map((node) => ({
 			date: node.getAttribute('data-date')!,

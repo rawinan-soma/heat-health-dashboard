@@ -88,6 +88,7 @@ import {
 	SERVER_ERROR,
 	shortDaysRespond,
 	todayCards,
+	todayHeatIndex,
 	trendRespond,
 	WEATHERAPI_SOURCE,
 	type RegionBar,
@@ -240,7 +241,7 @@ const scenarios: Record<string, Scenario> = {
 	},
 	full: {
 		description:
-			'every Point answers the recorded hours, so all 77 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
+			'every Point answers the recorded hours, so all 77 Points are stored and every Province is เตือนภัย, all tied as the hottest, with 0 at อันตราย on the first level card',
 		fetch: () => () => ({ kind: 'sample' }),
 		pinned: {
 			levels: { '10': 'warning' },
@@ -1392,7 +1393,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			return `${date} ${point?.value ?? '-'}`;
 		});
 		const cards = [
-			(await page.locator('[data-card="heat-index"] .value').innerText()).trim(),
+			(await todayHeatIndex(page)).trim(),
 			...(await page.locator('.forecast li .value').allInnerTexts()).map((t) => t.trim())
 		].map((text) => text.replace(' °C', ''));
 		const table = (await section.locator('tbody tr').allInnerTexts()).map((t) =>

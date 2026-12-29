@@ -167,10 +167,10 @@ type Part =
 	| SectionName
 	| 'mapDrawing'
 	| 'legend'
-	| 'maxTempCard'
-	| 'heatIndexCard'
-	| 'extremeDangerCard'
-	| 'dangerCard';
+	| 'averagesCard'
+	| 'hottestCard'
+	| 'firstLevelCard'
+	| 'secondLevelCard';
 
 /** Every part's box, plus the map drawing, its legend and each national card. Null when missing. */
 export async function layoutBoxes(page: Page) {
@@ -180,10 +180,10 @@ export async function layoutBoxes(page: Page) {
 		boxes[name as SectionName] = await boxOf(locator);
 	boxes.mapDrawing = await boxOf(mapCanvas(page));
 	boxes.legend = await boxOf(page.getByRole('list', { name: 'ระดับความเสี่ยง' }));
-	boxes.maxTempCard = await boxOf(page.locator('[data-card="max-temp"]'));
-	boxes.heatIndexCard = await boxOf(page.locator('[data-card="heat-index"]'));
-	boxes.extremeDangerCard = await boxOf(page.locator('[data-card="extreme-danger"]'));
-	boxes.dangerCard = await boxOf(page.locator('[data-card="danger"]'));
+	boxes.averagesCard = await boxOf(page.locator('[data-card="averages"]'));
+	boxes.hottestCard = await boxOf(page.locator('[data-card="hottest"]'));
+	boxes.firstLevelCard = await boxOf(page.locator('[data-card="first-level"]'));
+	boxes.secondLevelCard = await boxOf(page.locator('[data-card="second-level"]'));
 	return boxes;
 }
 
@@ -237,12 +237,11 @@ export function layoutProblems(
 	const spans = (part: Box, left: Box, right: Box) =>
 		near(part.left, left.left) && near(part.right, right.right);
 
-	check(beside(b.heatIndexCard, b.maxTempCard), 'the first two cards are not side by side');
-	check(beside(b.dangerCard, b.extremeDangerCard), 'the count cards are not side by side');
+	check(beside(b.hottestCard, b.averagesCard), 'the first two cards are not side by side');
+	check(beside(b.secondLevelCard, b.firstLevelCard), 'the level cards are not side by side');
 	if (width <= PHONE_MAX_WIDTH) {
 		check(
-			under(b.extremeDangerCard, b.maxTempCard) &&
-				spans(b.cards, b.extremeDangerCard, b.heatIndexCard),
+			under(b.firstLevelCard, b.averagesCard) && spans(b.cards, b.firstLevelCard, b.hottestCard),
 			'the cards are not two by two'
 		);
 		const order = READING_ORDER.flatMap((name) => {
@@ -260,7 +259,7 @@ export function layoutProblems(
 		return problems;
 	}
 
-	check(beside(b.extremeDangerCard, b.heatIndexCard), 'the four cards are not in one row');
+	check(beside(b.firstLevelCard, b.hottestCard), 'the four cards are not in one row');
 	if (width < WIDE_MIN_WIDTH) {
 		check(under(b.map, b.cards), 'the map is not under the cards');
 		check(beside(b.ranking, b.map), 'the ranking does not fill the space beside the map');

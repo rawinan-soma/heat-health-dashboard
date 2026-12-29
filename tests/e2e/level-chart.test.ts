@@ -52,10 +52,10 @@ test.describe('with Provinces at every level', () => {
 
 		const counts = bars.map(({ text }) => Number(text));
 		expect(counts.reduce((sum, n) => sum + n, 3)).toBe(77);
-		const { danger, extremeDanger } = await todayCards(page);
-		expect([danger, extremeDanger]).toEqual([
-			`จังหวัดระดับอันตราย ${counts[3]} จังหวัด`,
-			`จังหวัดระดับอันตรายมาก ${counts[4]} จังหวัด`
+		const { firstLevel, secondLevel } = await todayCards(page);
+		expect([firstLevel, secondLevel]).toEqual([
+			`ระดับอันตรายมาก ${counts[4]} จังหวัด`,
+			`ระดับอันตราย ${counts[3]} จังหวัด`
 		]);
 	});
 

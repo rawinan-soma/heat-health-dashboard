@@ -83,7 +83,11 @@
 		<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
 		<main class:no-forecast={!data.forecast.length}>
 			<div class="area cards">
-				<NationalCards national={data.national} levelCounts={data.levelCounts} />
+				<NationalCards
+					national={data.national}
+					levelCounts={data.levelCounts}
+					ranking={data.ranking}
+				/>
 			</div>
 			<div class="area map">
 				<ProvinceMap provinces={data.provinces} {view} interactive={!image} {onmap} />

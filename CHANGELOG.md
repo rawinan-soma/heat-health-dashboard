@@ -4,6 +4,20 @@
 
 ## Unreleased
 
+### 2026-12-29 · [#108](https://github.com/rawinan-soma/heat-health-dashboard/pull/108)
+
+**ภาษาไทย**
+
+Added
+
+- ตราสัญลักษณ์กองโรคจากการประกอบอาชีพและสิ่งแวดล้อมอยู่ด้านซ้ายของชื่อหน้า และอยู่ในภาพแดชบอร์ดที่ดาวน์โหลดด้วย
+
+**English**
+
+Added
+
+- The logo of the Division of Occupational and Environmental Diseases is left of the page title, and in the downloaded Dashboard Image too.
+
 ### 2026-12-24 · [#106](https://github.com/rawinan-soma/heat-health-dashboard/pull/106)
 
 **ภาษาไทย**

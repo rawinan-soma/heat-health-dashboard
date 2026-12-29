@@ -31,7 +31,7 @@
     <mxCell id="u3" value="View national cards&lt;br&gt;FR-15" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="220" width="230" height="56" as="geometry" />
     </mxCell>
-    <mxCell id="u4" value="View forecast cards&lt;br&gt;FR-16" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+    <mxCell id="u4" value="View the forecast days&lt;br&gt;FR-16" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="290" width="230" height="56" as="geometry" />
     </mxCell>
     <mxCell id="u5" value="View 5-day trend with the Outlook&lt;br&gt;FR-17" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
@@ -150,7 +150,7 @@
 <mxCell id="u13" value="Compare the Regions&lt;br&gt;FR-28" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="430" width="230" height="56" as="geometry" />
     </mxCell>
-    <mxCell id="u14" value="Count the Provinces at each level&lt;br&gt;FR-29" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+    <mxCell id="u14" value="Open the explanation of a number&lt;br&gt;FR-30" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
      <mxGeometry x="340" y="500" width="230" height="56" as="geometry" />
     </mxCell>
     <mxCell id="staff" value="Public health staff" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;" vertex="1" parent="1">

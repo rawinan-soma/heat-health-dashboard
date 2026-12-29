@@ -4,10 +4,10 @@
 |---|---|
 | **Document owner** | Awaiting a decision (OQ-05) |
 | **Platform** | The web, with one public page rendered on the server (TRD §6) |
-| **Version** | 0.9 |
+| **Version** | 0.10 |
 | **Date** | 2026-12-29 |
 | **Status** | Draft |
-| **Derived from** | [PRD](prd.en.md) v0.7, [SRS](srs.en.md) v0.9, [TRD](trd.en.md) v0.10 and [Backend Schema](backend-schema.en.md) v0.7, all Draft. The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Other sources are issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype [`prototypes/dashboard-layout/index.html`](https://github.com/rawinan-soma/heat-health-dashboard/blob/8b9f4bc4bf8ac8f7596516d88f7bc7501e09272b/prototypes/dashboard-layout/index.html) variant A, which #7 chose as the layout. The prototype decides nothing beyond what #7 records. |
+| **Derived from** | [PRD](prd.en.md) v0.9, [SRS](srs.en.md) v0.11, [TRD](trd.en.md) v0.11 and [Backend Schema](backend-schema.en.md) v0.7, all Draft. The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Other sources are issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype [`prototypes/dashboard-layout/index.html`](https://github.com/rawinan-soma/heat-health-dashboard/blob/8b9f4bc4bf8ac8f7596516d88f7bc7501e09272b/prototypes/dashboard-layout/index.html) variant A, which #7 chose as the layout. The prototype decides nothing beyond what #7 records. |
 
 > **This document owns screens, routes, user flows, state transitions and menus by role.** UI rules that are requirements, and copy that carries a decision, live in SRS §3.1. Every flow cites the US-nn and FR-nn it comes from.
 
@@ -37,10 +37,10 @@ The application has one page (SC-01) and one machine route (SC-02). The sitemap 
 
 | Screen ID | Screen name | Path | Purpose | User classes with access | FR | Wireframe |
 |---|---|---|---|---|---|---|
-| SC-01 | Dashboard | `/` | The whole dashboard is on one page. It has the warning bar, the title and data time, four national cards, the map with Province details and a choice of Region (#97), the Province Ranking, the forecast cards, the 5-day trend with the Outlook (#45), the chart of the Regions, the chart of the Provinces at each level, the criteria and advice, and the footer with 1669. Large screens use the grid of #92. Phones (760 px wide or less) use one column in the order of the sitemap (#22, #92) | General public, Public health staff (no login; TRD §6) | FR-12 to FR-23, FR-26, FR-28, FR-29 | Prototype variant A, [`prototypes/dashboard-layout/index.html?variant=A`](https://github.com/rawinan-soma/heat-health-dashboard/blob/8b9f4bc4bf8ac8f7596516d88f7bc7501e09272b/prototypes/dashboard-layout/index.html) on `origin/main` (it decides nothing beyond #7) |
+| SC-01 | Dashboard | `/` | The whole dashboard is on one page. It has the warning bar, the name and data time, four level cards, the map with Province details and a choice of Region (#97), the averages card, the hottest card, the Province Ranking, the 5-day trend with the Outlook (#45), the chart of the Regions, the criteria and advice, and the footer with 1669. A button at each card and chart, the Province Ranking, the map and the data time opens its explanation (#114). Screens from 1180 px wide use the grid of #114, and those from 761 px two columns. Phones (760 px wide or less) use one column in the order of the sitemap (#22, #114) | General public, Public health staff (no login; TRD §6) | FR-12 to FR-23, FR-26, FR-28, FR-30 | Prototype variant A, [`prototypes/dashboard-layout/index.html?variant=A`](https://github.com/rawinan-soma/heat-health-dashboard/blob/8b9f4bc4bf8ac8f7596516d88f7bc7501e09272b/prototypes/dashboard-layout/index.html) on `origin/main` (it decides nothing beyond #7) |
 | SC-02 | Health (a machine route without a screen) | `/health` | The route gives JSON and an HTTP status for the uptime monitor | No user class. UptimeRobot, a system actor, calls it (SRS §2.3; TRD §6) | FR-24 | None |
 
-Province details (tooltip), pin, highlight and the dialog of all 77 Provinces are parts of SC-01 and have no screens of their own (§5.1). Both paths come from TRD §6, and this document adds no route. Two more routes serve the Dashboard Image (#48; TRD §6). `/dashboard-image` is the page the job photographs, and `/dashboard-image.jpg` is the file behind the header button. They are not screens for the reader.
+Province details (tooltip), pin, highlight, the dialog of all 77 Provinces and the explanation dialogs are parts of SC-01 and have no screens of their own (§5.1). Both paths come from TRD §6, and this document adds no route. Two more routes serve the Dashboard Image (#48; TRD §6). `/dashboard-image` is the page the job photographs, and `/dashboard-image.jpg` is the file behind the save button. They are not screens for the reader.
 
 ## 4. User flows
 
@@ -62,13 +62,13 @@ Province details (tooltip), pin, highlight and the dialog of all 77 Provinces ar
 | | |
 |---|---|
 | **User class** | General public; Public health staff |
-| **References** | US-03, US-04, US-05, US-11, US-20 · FR-11, FR-15, FR-16, FR-17, FR-21, FR-22, FR-25 |
+| **References** | US-03, US-04, US-05, US-11, US-20, US-22, US-24 · FR-11, FR-15, FR-16, FR-17, FR-21, FR-22, FR-25, FR-30 |
 | **Starting point** | The reader is on SC-01. |
-| **Result on success** | The reader knows which day the values forecast and when the data is from, today's National Heat Index and its Risk Level, the hottest Province, how many Provinces are at the two highest Risk Levels of the day, the forecast for the configured days, and whether the heat rose or fell over the past 5 days. |
+| **Result on success** | The reader knows when the data is from, how many Provinces are at each of the four Risk Levels, today's National Heat Index and its Risk Level, the hottest Province, the forecast for the configured days, and whether the heat rose or fell over the past 5 days. |
 
 ![FL-02 flow](diagrams/flow-read-national.png)
 
-*The source of this diagram is [`diagrams/flow-read-national.drawio`](diagrams/flow-read-national.drawio). It shows the main path, with branches for no unexpired Point (FR-15, FR-22), a forecast day with no value (FR-16) and a trend day with more than 10 Provinces missing (FR-17).*
+*The source of this diagram is [`diagrams/flow-read-national.drawio`](diagrams/flow-read-national.drawio). It shows the main path, with branches for no unexpired Point (FR-15, FR-22), a forecast day with no value (FR-16) and a trend day with more than 10 Provinces missing (FR-17). At each card and chart the reader can open its explanation (FR-30, #114).*
 
 ### FL-03: Find the hottest Provinces and locate them
 
@@ -77,11 +77,11 @@ Province details (tooltip), pin, highlight and the dialog of all 77 Provinces ar
 | **User class** | General public; Public health staff |
 | **References** | US-06, US-07 · FR-18 |
 | **Starting point** | The reader is on SC-01. |
-| **Result on success** | The reader has seen the ten hottest Provinces of today with their Risk Level and where a chosen one is on the map. "ดูเพิ่มเติม" gives the same for all 77 Provinces (#94). |
+| **Result on success** | The reader has seen the five hottest Provinces of today with their Risk Level and where a chosen one is on the map. "ดูเพิ่มเติม" gives the same for all 77 Provinces (#94). |
 
 ![FL-03 flow](diagrams/flow-find-dangerous.png)
 
-*The source of this diagram is [`diagrams/flow-find-dangerous.drawio`](diagrams/flow-find-dangerous.drawio). It shows the main path, with branches for no Province with a reading (FR-18, #93) and for the dialog that "ดูเพิ่มเติม" opens (#94). A name chosen in the dialog also closes it. The close button and Escape close it without a change on the map.*
+*The source of this diagram is [`diagrams/flow-find-dangerous.drawio`](diagrams/flow-find-dangerous.drawio). It shows the main path, with branches for no Province with a reading (FR-18, #93) and for the dialog that "ดูเพิ่มเติม" opens (#94). A name chosen in the dialog also closes it. The close button, Escape and a press outside it close it without a change on the map (#114).*
 
 ### FL-04: Learn what to do from the advice, 1669 and the sources
 
@@ -107,7 +107,7 @@ Province details (tooltip), pin, highlight and the dialog of all 77 Provinces ar
 
 ![FL-05 flow](diagrams/flow-read-without-map.png)
 
-*The source of this diagram is [`diagrams/flow-read-without-map.drawio`](diagrams/flow-read-without-map.drawio). It shows the main path, with a branch to locate a Province from the ranking (FR-18). FR-26 has no exception conditions. Its form is a table hidden on screen (OQ-49), and the keyboard works through the buttons of the ranking and of its dialog with all 77 Provinces (OQ-48, #94).*
+*The source of this diagram is [`diagrams/flow-read-without-map.drawio`](diagrams/flow-read-without-map.drawio). It shows the main path, with a branch to locate a Province from the ranking (FR-18). FR-26 has no exception conditions. Its form is a table hidden on screen (OQ-49), and the keyboard works through the buttons of the ranking and of its dialog with all 77 Provinces (OQ-48, #94), and through the buttons of the explanations (#114).*
 
 ### FL-06: Learn that the data fetch is failing
 
@@ -129,7 +129,7 @@ Province details (tooltip), pin, highlight and the dialog of all 77 Provinces ar
 | **User class** | System operator |
 | **References** | US-19 · FR-01, FR-16, FR-25 |
 | **Starting point** | The operator can change `FORECAST_DAYS` in `.env` on the host (FR-25). |
-| **Result on success** | After a restart, SC-01 shows one forecast card per day, from 0 to 2 cards. The change needs no new fetch, because the fetch job always asks for today and the next two days (FR-01). |
+| **Result on success** | After a restart, the trend chart of SC-01 shows that many days after today, from 0 to 2. The change needs no new fetch, because the fetch job always asks for today and the next two days (FR-01). |
 
 ![FL-07 flow](diagrams/flow-set-forecast-days.png)
 
@@ -178,6 +178,7 @@ The page has no menu and no navigation, because it is one page (X3). This table 
 | Zoom the map to a Region or back to the whole country (FR-13, #97) | Yes | Yes | Yes |
 | Tap a name in the Province Ranking to highlight it on the map (FR-18) | Yes | Yes | Yes |
 | Open the list of all 77 Provinces, close it, or choose a name in it to pin it on the map (FR-18, #94) | Yes | Yes | Yes |
+| Open the explanation of a card, a chart, the Province Ranking, the map or the data time, and close it (FR-30, #114) | Yes | Yes | Yes |
 | Read every Province's Risk Level without the map (FR-26) | Yes | Yes | Yes |
 | Call SC-02 `/health` | No, because UptimeRobot calls it | No | No, but the operator receives its result by email (FL-06) |
 | Change the number of forecast days (FR-25) | No | No | Yes, on the host and without a screen |
@@ -192,19 +193,19 @@ TRD §6 gives both routes "Auth / Role: None". Nothing on screen differs by clas
 This state applies when every Point's last successful fetch is more than 24 hours old, or when there was none (#15, #65). The page then looks as follows.
 
 - The full-width warning bar shows at the top (FR-22), with the wording of OQ-17.
-- Every Province is grey "ไม่มีข้อมูล" (FR-13), and the four national cards show a dash (FR-15).
+- Every Province is grey "ไม่มีข้อมูล" (FR-13), and the level cards, the averages card and the hottest card show a dash and "ไม่มีข้อมูล", with the level cards and the hottest card in grey (FR-15, #114).
 - The Province Ranking says "ไม่มีข้อมูล" and has no "ดูเพิ่มเติม" (FR-18, #94).
-- The chart of the Regions says "ไม่มีข้อมูล" for each of them (FR-28), and the chart of the Provinces at each level says it once (FR-29).
-- Tomorrow's forecast card shows a dash and "ไม่มีข้อมูล". The card of the day after tomorrow shows its WeatherAPI value if it still has one (FR-16, #87).
-- The line under the title still shows the Data Time when there was one, and says nothing about today (FR-21; #112), and the trend still shows the History it has (FR-17).
+- The chart of the Regions says "ไม่มีข้อมูล" for each of them (FR-28).
+- Today and tomorrow have a dash on the trend chart. The day after tomorrow shows its WeatherAPI value if it still has one (FR-16, #87).
+- The line under the name still shows the Data Time when there was one (FR-21; #114), and the trend still shows the History it has (FR-17).
 - The advice, 1669 and the footer always show (FR-19, FR-20, FR-23).
 - The page has no button to get started, because it waits for the next fetch.
 
 ### 7.2 Other states
 
 - When some Points failed, the page has no warning bar, and a Province whose Point failed keeps its values for 24 hours. The grey "ไม่มีข้อมูล" is only for Provinces whose Point has expired or was never fetched, and for those whose day lacks any hour from 10:00 to 18:00 (FR-08, FR-12, FR-22; #65). The National Heat Index is the mean of the Provinces with data (FR-11, #19).
-- When the forecast covers only a part of tomorrow, its card shows the value of the hours it has, its Risk Level and "ข้อมูลถึง HH.00 น." until a fetch covers the day to 18:00. With an hour missing in between, a Province has no value (FR-08, FR-16; #82).
-- When the day after tomorrow has no WeatherAPI value, for example after midnight until the 00:00 fetch ends, its card shows a dash, "ไม่มีข้อมูล" and "ที่มา: WeatherAPI.com". TMD's value never takes its place (FR-16; #87).
+- When the forecast covers only a part of tomorrow, the chart shows the value of the hours it has, with a note under it such as "14 ธ.ค.: ข้อมูลถึง 11.00 น.", until a fetch covers the day to 18:00. With an hour missing in between, a Province has no value (FR-08, FR-16; #82).
+- When the day after tomorrow has no WeatherAPI value, for example after midnight until the 00:00 fetch ends, the chart shows a dash for it and keeps its note, such as "15 ธ.ค.: ที่มา WeatherAPI.com". TMD's value never takes its place (FR-16; #87).
 - When the trend has no history, as on the day of the first TMD fetch, the five past days are empty and only today and the forecast days have values (FR-17, #65). The chart shows no message (OQ-46).
 - "ปกติ" is pale blue and "ไม่มีข้อมูล" is grey, and they never share a label (SRS §3.1; #112).
 - The page arrives rendered from the server (TRD §6, TD-01), and the map is in that page too (OQ-33). No source sets a spinner, a skeleton or a maximum wait. An open page changes only on reload, and whether that is enough is awaiting a decision (OQ-51).
@@ -214,6 +215,7 @@ This state applies when every Point's last successful fetch is more than 24 hour
 
 | Version | Date | Author | Change |
 |---|---|---|---|
+| 0.10 | 2026-12-29 | Claude, for the repository owner | The second round of the users' feedback (#114): §3, the sitemap, FL-02, FL-03, FL-05, FL-07, §6 and §7, with their diagrams. The explanation dialogs are parts of SC-01. No screen or route changed. |
 | 0.9 | 2026-12-29 | Claude, for the repository owner | The page as its users asked for it (#112): the sitemap, FL-02, FL-04, the diagrams of FL-01, FL-02 and FL-04, and §7. No screen, route or flow changed. |
 | 0.8 | 2026-12-29 | Claude, for the repository owner | One writing style for the whole set, and §7 in two parts. The diagrams of FL-01, FL-03 and §5.1 now have the zoom to a Region (#97) and the dialog of all 77 Provinces (#94), and FL-02 describes a dash in words. The sitemap names the Region choice and the dialog. No screen, route or flow changed. |
 | 0.7 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, §3 and the sitemap, FL-03 and its diagram, FL-05, §5.1's diagram, §6 and §7. The dialog of all 77 Provinces (#94): FL-03, FL-05, §6 and §7. The chart of the Regions (#95) and the chart of the Provinces at each level (#96): §3, the sitemap and §7. The map's zoom to a Region (#97): §3, §5, §5.1 and §6. |

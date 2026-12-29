@@ -5,6 +5,10 @@ import { regions, type Region } from '../../src/lib/reference/regions.ts';
 
 export { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH };
 
+/** The division's logo, left of the title. */
+export const divisionLogo = (page: Page) =>
+	page.getByRole('banner').getByRole('img', { name: 'กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม' });
+
 /** The page's parts in the phone's reading order (#92), which is also their source order. */
 export const pageSections = (page: Page) => ({
 	heading: page.getByRole('heading', { level: 1 }),

@@ -1293,7 +1293,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		}
 
 		await page.goto('/', { waitUntil: 'networkidle' });
-		const tree = await page.locator('body').ariaSnapshot();
+		const tree = await page.getByRole('main').ariaSnapshot();
 		writeFileSync(join(out, 'provinces.aria.yml'), tree);
 		const table = await page.getByRole('table', { name: 'ระดับความเสี่ยงวันนี้รายจังหวัด' }).ariaSnapshot();
 		const rows = [...table.matchAll(/- row "([^"]+)"/g)].map((match) => match[1]);

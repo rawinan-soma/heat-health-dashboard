@@ -129,7 +129,7 @@
 		font-size: 0.875rem;
 	}
 	.level {
-		font-size: clamp(0.9375rem, 11.7cqi, 1.25rem);
+		font-size: clamp(0.8125rem, 11.7cqi, 1.25rem);
 		white-space: nowrap;
 	}
 	.level :global(.icon) {

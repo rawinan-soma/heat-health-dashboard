@@ -173,28 +173,25 @@
 		font-weight: 600;
 		line-height: 1.25;
 	}
+	/* The line breaks inside its pill, so that the save button stays beside it. */
 	.stamp {
 		display: inline-flex;
+		flex: 1 1 14rem;
+		max-width: max-content;
 		gap: 0.375rem;
 		align-items: center;
 		margin: 0;
 		padding: 0.25rem 0.75rem;
-		border-radius: 999px;
+		border-radius: 1.25rem;
 		background: var(--color-secondary);
 		color: var(--color-secondary-content);
 	}
 	.stamp :global(svg) {
 		flex: none;
 	}
-	/* The line breaks inside its pill, so that the save button stays beside it. */
 	@container page (max-width: 760px) {
 		header {
 			column-gap: 0.75rem;
-		}
-		.stamp {
-			flex: 1 1 14rem;
-			max-width: max-content;
-			border-radius: 1.25rem;
 		}
 	}
 	main {

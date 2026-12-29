@@ -43,6 +43,45 @@ test('names today and the day before when the Data Time is from before midnight'
 	);
 });
 
+test('keeps the save button beside the longer line after midnight, at 1280 px', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto('/');
+	await page.evaluate(() => document.fonts.ready);
+	await dataTimeStamp(page).evaluate((node) => {
+		node.lastChild!.textContent = 'คาดการณ์สูงสุดวันนี้ 14 ธ.ค. 2569 (ข้อมูล ณ 13 ธ.ค. 23.00 น.)';
+	});
+	const stamp = (await boxOf(dataTimeStamp(page)))!;
+	const title = (await boxOf(page.getByRole('heading', { level: 1 })))!;
+	const button = (await boxOf(page.getByRole('link', { name: /^บันทึกเป็นภาพ/ })))!;
+	expect(stamp.left).toBeGreaterThanOrEqual(title.right);
+	expect(button.left).toBeGreaterThanOrEqual(stamp.right);
+	expect(button.top).toBeLessThan(stamp.bottom);
+});
+
+test('colours the hottest card and the level cards by their levels', async ({ page }) => {
+	const colours = (card: string) =>
+		page.locator(`[data-card="${card}"]`).evaluate((node) => {
+			const { backgroundColor, borderColor } = getComputedStyle(node);
+			const hex = (colour: string) => {
+				const [r, g, b] = colour.match(/\d+/g)!.map(Number);
+				return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+			};
+			return { tint: hex(backgroundColor), color: hex(borderColor) };
+		});
+	for (const { url, levels } of [
+		{ url: FETCHED_URL, levels: ['extreme-danger', 'extreme-danger', 'danger'] },
+		{ url: FULL_URL, levels: ['warning', 'danger', 'warning'] }
+	] as const) {
+		await page.goto(url);
+		for (const [i, card] of ['hottest', 'first-level', 'second-level'].entries()) {
+			const { tint, color } = mapLevelStyle[levels[i]];
+			expect(await colours(card), card).toEqual({ tint, color });
+		}
+	}
+});
+
 test('shows the averages, the hottest Province and the two highest Risk Levels, on the page and the Dashboard Image', async ({
 	page
 }) => {
@@ -78,7 +117,7 @@ test('says how many other Provinces are as hot as the one named', async ({ page 
 	);
 });
 
-for (const width of [360, 375, 480, 761, 900, 1024, 1100, 1280, 1440]) {
+for (const width of [320, 360, 375, 480, 761, 900, 1024, 1100, 1280, 1440]) {
 	test(`keeps every text inside its card with the longest names, at ${width} px`, async ({
 		page
 	}) => {

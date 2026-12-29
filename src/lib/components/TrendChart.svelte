@@ -1,15 +1,18 @@
 <script lang="ts">
 	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import { scaleLinear, scalePoint } from 'd3-scale';
+	import { explanations } from '../explanations.ts';
 	import { celsius, mapLevelOf, mapLevelStyle } from '../map-level.ts';
 	import type { ForecastDay, NationalDay } from '../server/dashboard.ts';
 	import { thaiShortDate } from '../thai-date.ts';
 	import Card from './Card.svelte';
+	import InfoButton from './InfoButton.svelte';
 
 	let {
 		trend,
 		national,
-		forecast
+		forecast,
+		interactive
 	}: {
 		/** The past days, from History. */
 		trend: NationalDay[];
@@ -17,6 +20,8 @@
 		national: NationalDay;
 		/** The days after today, which end the Outlook. */
 		forecast: ForecastDay[];
+		/** False in the Dashboard Image, where nothing can be tapped. */
+		interactive: boolean;
 	} = $props();
 
 	type Source = 'trend' | 'outlook';
@@ -88,14 +93,15 @@
 </script>
 
 <Card tag="section" class="trend" aria-labelledby="trend-heading">
-	<h2 id="trend-heading" class="band">
+	<div class="band">
 		<ChartLine size={22} aria-hidden="true" />
-		<span>
+		<h2 id="trend-heading">
 			<span class="phrase">แนวโน้ม {trend.length} วันที่ผ่านมา</span>
 			<span class="phrase">และการคาดการณ์ {outlook.length} วัน</span>
 			<small>ดัชนีความร้อนสูงสุดเฉลี่ยทั้งประเทศ</small>
-		</span>
-	</h2>
+		</h2>
+		{#if interactive}<InfoButton explanation={explanations.trend(forecast.length)} />{/if}
+	</div>
 	<svg viewBox="0 0 {WIDTH} {HEIGHT}" aria-hidden="true">
 		<rect
 			class="today"

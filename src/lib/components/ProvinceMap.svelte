@@ -1,12 +1,14 @@
 <script lang="ts">
 	import MapIcon from '@lucide/svelte/icons/map';
 	import type { ProvinceToday } from '../server/dashboard.ts';
+	import { explanations } from '../explanations.ts';
 	import { celsius, mapLevelOf, mapLevels, mapLevelStyle } from '../map-level.ts';
 	import { inView, type MapEvent, type MapView } from '../map-focus.ts';
 	import { provinceShape, provinceShapes, regionFrames, wholeCountry } from '../province-shapes.ts';
 	import { regions } from '../reference/regions.ts';
 	import { placeTooltip } from '../tooltip-placement.ts';
 	import Card from './Card.svelte';
+	import InfoButton from './InfoButton.svelte';
 
 	let {
 		provinces,
@@ -16,7 +18,7 @@
 	}: {
 		provinces: ProvinceToday[];
 		view: MapView;
-		/** False in the Dashboard Image, which has no Region to choose. */
+		/** False in the Dashboard Image, where nothing can be tapped: no Region to choose. */
 		interactive: boolean;
 		onmap: (event: MapEvent) => void;
 	} = $props();
@@ -78,6 +80,7 @@
 					<option value={region}>{name}</option>
 				{/each}
 			</select>
+			<InfoButton explanation={explanations.map} />
 		{/if}
 	</div>
 	<div class="map-box">

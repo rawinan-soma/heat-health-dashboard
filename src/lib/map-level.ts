@@ -33,11 +33,13 @@ const palette: Record<MapLevel, { color: string; ink: string; tint: string }> = 
 /** A value in °C as the page shows it, with one decimal place. */
 export const celsius = (value: number) => `${value.toFixed(1)} °C`;
 
-/** Each band's range runs from its minimum to just below the next band, at the 0.1 °C rounding. */
+/** The highest value of a band under the highest: just below the next band, at the 0.1 °C rounding. */
+export const bandMax = (index: number) => riskLevels[index - 1].min - 0.1;
+
 function bandRange(index: number): string {
 	const { min } = riskLevels[index];
 	if (index === 0) return `≥ ${celsius(min)}`;
-	return `${min.toFixed(1)}–${celsius(riskLevels[index - 1].min - 0.1)}`;
+	return `${min.toFixed(1)}–${celsius(bandMax(index))}`;
 }
 
 /** Legend order, highest first. */

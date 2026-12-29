@@ -1,11 +1,20 @@
 <script lang="ts">
+	import { explanations } from '../explanations.ts';
 	import { hottestProvince } from '../hottest-province.ts';
 	import { celsius, mapLevelOf, mapLevelStyle } from '../map-level.ts';
 	import type { Dashboard } from '../server/dashboard.ts';
 	import Card from './Card.svelte';
+	import InfoButton from './InfoButton.svelte';
 	import LevelBadge from './LevelBadge.svelte';
 
-	let { national, ranking }: Pick<Dashboard, 'national' | 'ranking'> = $props();
+	let {
+		national,
+		ranking,
+		interactive
+	}: Pick<Dashboard, 'national' | 'ranking'> & {
+		/** False in the Dashboard Image, where nothing can be tapped. */
+		interactive: boolean;
+	} = $props();
 
 	/** Null exactly when no Province has a reading today, as is `hottest`. */
 	const reading = $derived(national.reading);
@@ -16,7 +25,10 @@
 
 <section class="summary" aria-label="ภาพรวมทั้งประเทศวันนี้">
 	<Card data-card="averages">
-		<div class="band"><h2>ค่าสูงสุดเฉลี่ยของทั้งประเทศ</h2></div>
+		<div class="band">
+			<h2>ค่าสูงสุดเฉลี่ยของทั้งประเทศ</h2>
+			{#if interactive}<InfoButton explanation={explanations.averages} />{/if}
+		</div>
 		<div class="average">
 			<h3>อุณหภูมิสูงสุดเฉลี่ย</h3>
 			<p class="value">{reading ? celsius(reading.maxTempC) : '—'}</p>
@@ -33,7 +45,10 @@
 		data-card="hottest"
 		style="--accent: {style.color}; --ink: {style.ink}; --tint: {style.tint}"
 	>
-		<div class="band"><h2>จังหวัดที่มีค่าดัชนีความร้อนสูงสุด</h2></div>
+		<div class="band">
+			<h2>จังหวัดที่มีค่าดัชนีความร้อนสูงสุด</h2>
+			{#if interactive}<InfoButton explanation={explanations.hottest} />{/if}
+		</div>
 		<div class="hottest">
 			<div>
 				{#if hottest}

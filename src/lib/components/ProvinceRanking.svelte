@@ -1,7 +1,9 @@
 <script lang="ts">
 	import Trophy from '@lucide/svelte/icons/trophy';
+	import { explanations } from '../explanations.ts';
 	import type { ProvinceToday, RankedProvince } from '../server/dashboard.ts';
 	import Card from './Card.svelte';
+	import InfoButton from './InfoButton.svelte';
 	import Modal from './Modal.svelte';
 	import ProvinceTable from './ProvinceTable.svelte';
 
@@ -17,7 +19,7 @@
 		provinces: ProvinceToday[];
 		/** The Province pinned on the map, if any. */
 		pinned: string | null;
-		/** False in the Dashboard Image, where nothing can be tapped: no hint and no full list. */
+		/** False in the Dashboard Image, where nothing can be tapped: no hint, no full list, no explanation. */
 		interactive: boolean;
 		onselect: (provCode: string, from: 'table' | 'dialog') => void;
 	} = $props();
@@ -36,10 +38,11 @@
 </script>
 
 <Card tag="section" class="ranking" aria-labelledby="ranking-heading">
-	<h2 id="ranking-heading" class="band">
+	<div class="band">
 		<Trophy size={22} aria-hidden="true" />
-		<span>{SHOWN} จังหวัดที่มีดัชนีความร้อนสูงสุด</span>
-	</h2>
+		<h2 id="ranking-heading">{SHOWN} จังหวัดที่มีดัชนีความร้อนสูงสุด</h2>
+		{#if interactive}<InfoButton explanation={explanations.ranking} />{/if}
+	</div>
 	{#if ranking.length}
 		<ProvinceTable
 			provinces={ranking.slice(0, SHOWN)}

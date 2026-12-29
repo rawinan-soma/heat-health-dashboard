@@ -1,11 +1,20 @@
 <script lang="ts">
 	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import { explanations } from '../explanations.ts';
 	import { celsius, mapLevelOf, mapLevelStyle } from '../map-level.ts';
 	import type { RegionToday } from '../server/dashboard.ts';
 	import BarChart from './BarChart.svelte';
 	import Card from './Card.svelte';
+	import InfoButton from './InfoButton.svelte';
 
-	let { regions }: { regions: RegionToday[] } = $props();
+	let {
+		regions,
+		interactive
+	}: {
+		regions: RegionToday[];
+		/** False in the Dashboard Image, where nothing can be tapped. */
+		interactive: boolean;
+	} = $props();
 
 	const bars = $derived(
 		regions.map(({ name, reading }) => ({
@@ -18,10 +27,11 @@
 </script>
 
 <Card tag="section" class="bar-card" aria-labelledby="regions-heading">
-	<h2 id="regions-heading" class="band">
+	<div class="band">
 		<ChartColumn size={22} aria-hidden="true" />
-		<span>ดัชนีความร้อนสูงสุดเฉลี่ยรายภาค <small>วันนี้ (°C)</small></span>
-	</h2>
+		<h2 id="regions-heading">ดัชนีความร้อนสูงสุดเฉลี่ยรายภาค <small>วันนี้ (°C)</small></h2>
+		{#if interactive}<InfoButton explanation={explanations.regions} />{/if}
+	</div>
 	<BarChart {bars} format={(value) => value.toFixed(1)} />
 	<!-- On a wrapper, not the table: Firefox draws a table's caption outside the clipped box. -->
 	<div class="sr-only">

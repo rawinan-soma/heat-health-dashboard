@@ -1,16 +1,21 @@
 <script lang="ts">
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import { explanations } from '../explanations.ts';
 	import { riskLevels } from '../heat-index.ts';
 	import { mapLevelStyle } from '../map-level.ts';
 	import type { Dashboard } from '../server/dashboard.ts';
 	import Card from './Card.svelte';
+	import InfoButton from './InfoButton.svelte';
 	import LevelBadge from './LevelBadge.svelte';
 
 	let {
-		levelCounts
+		levelCounts,
+		interactive
 	}: {
 		/** Null when no Province has a reading today: the counts are then unknown, not 0. */
 		levelCounts: Dashboard['levelCounts'] | null;
+		/** False in the Dashboard Image, where nothing can be tapped. */
+		interactive: boolean;
 	} = $props();
 </script>
 
@@ -31,6 +36,9 @@
 						<p class="count">—</p>
 						<LevelBadge reading={null} />
 					</div>
+				{/if}
+				{#if interactive}
+					<InfoButton explanation={explanations.levels} about="จำนวนจังหวัดระดับ{label}" />
 				{/if}
 			</div>
 		</Card>

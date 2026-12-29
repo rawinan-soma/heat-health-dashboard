@@ -4,11 +4,13 @@
 	import type { Snippet } from 'svelte';
 	import divisionLogo from '../assets/division-logo.png';
 	import type { Dashboard } from '../server/dashboard.ts';
+	import { explanations } from '../explanations.ts';
 	import { nextView, type MapEvent, type MapView } from '../map-focus.ts';
 	import { PAGE_NAME, PAGE_NAME_ENGLISH } from '../page-name.ts';
 	import { provinceShape } from '../province-shapes.ts';
 	import { dataTimeLine } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
+	import InfoButton from './InfoButton.svelte';
 	import LevelCards from './LevelCards.svelte';
 	import PressGuard from './PressGuard.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
@@ -73,6 +75,7 @@
 					<div class="stamp">
 						<CalendarClock size={18} aria-hidden="true" />
 						<p><span>{stamp.date}</span> <span>{stamp.time}</span></p>
+						{#if !image}<InfoButton explanation={explanations.source} />{/if}
 					</div>
 				{/if}
 				{@render headerEnd?.()}
@@ -81,13 +84,13 @@
 		<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
 		<main>
 			<div class="area cards">
-				<LevelCards levelCounts={data.national.reading && data.levelCounts} />
+				<LevelCards levelCounts={data.national.reading && data.levelCounts} interactive={!image} />
 			</div>
 			<div class="area map">
 				<ProvinceMap provinces={data.provinces} {view} interactive={!image} {onmap} />
 			</div>
 			<div class="area summary">
-				<SummaryCards national={data.national} ranking={data.ranking} />
+				<SummaryCards national={data.national} ranking={data.ranking} interactive={!image} />
 			</div>
 			<div class="area ranking">
 				<ProvinceRanking
@@ -99,9 +102,14 @@
 				/>
 			</div>
 			<div class="area trend">
-				<TrendChart trend={data.trend} national={data.national} forecast={data.forecast} />
+				<TrendChart
+					trend={data.trend}
+					national={data.national}
+					forecast={data.forecast}
+					interactive={!image}
+				/>
 			</div>
-			<div class="area regions"><RegionChart regions={data.regions} /></div>
+			<div class="area regions"><RegionChart regions={data.regions} interactive={!image} /></div>
 			<div class="area advice"><AdviceTable /></div>
 		</main>
 		<SiteFooter />

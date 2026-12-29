@@ -88,7 +88,7 @@ The system holds, per Point and per hour, only air temperature (`temp_c`) and re
 | Ref-6 | [`docs/research/doh-heat-index-formula.md`](../research/doh-heat-index-formula.md): the NWS algorithm and the Department of Health sources (#3) |
 | Ref-7 | [`docs/research/thai-province-geojson.md`](../research/thai-province-geojson.md): province boundary source (#4) |
 | Ref-8 | [`docs/research/bkk-grid-dedup.md`](../research/bkk-grid-dedup.md): the 50 Bangkok khet on the first provider's weather grid (#10) |
-| Ref-9 | [`prototypes/dashboard-layout/index.html`](../../prototypes/dashboard-layout/index.html): three layout variants (#7). They are an input, and they decide something only where #7 says so. |
+| Ref-9 | [`prototypes/dashboard-layout/index.html`](https://github.com/rawinan-soma/heat-health-dashboard/blob/8b9f4bc4bf8ac8f7596516d88f7bc7501e09272b/prototypes/dashboard-layout/index.html): three layout variants (#7). They are an input, and they decide something only where #7 says so. |
 
 ## 2. Overall Description
 

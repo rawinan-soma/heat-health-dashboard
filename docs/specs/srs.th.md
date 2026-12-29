@@ -90,7 +90,7 @@ PRD §2 ข้อ 1 ระบุปัญหาไว้ โดยนำมา�
 | Ref-6 | [`docs/research/doh-heat-index-formula.md`](../research/doh-heat-index-formula.md): อัลกอริทึม NWS และแหล่งข้อมูลของกรมอนามัย (#3) |
 | Ref-7 | [`docs/research/thai-province-geojson.md`](../research/thai-province-geojson.md): แหล่งขอบเขตจังหวัด (#4) |
 | Ref-8 | [`docs/research/bkk-grid-dedup.md`](../research/bkk-grid-dedup.md): 50 เขตของกรุงเทพมหานครบนช่องข้อมูลอากาศของผู้ให้บริการรายแรก (#10) |
-| Ref-9 | [`prototypes/dashboard-layout/index.html`](../../prototypes/dashboard-layout/index.html): layout สามแบบ (#7) ไฟล์นี้เป็นข้อมูลนำเข้า และมีผลเป็นการตัดสินใจเฉพาะส่วนที่ #7 ระบุ |
+| Ref-9 | [`prototypes/dashboard-layout/index.html`](https://github.com/rawinan-soma/heat-health-dashboard/blob/8b9f4bc4bf8ac8f7596516d88f7bc7501e09272b/prototypes/dashboard-layout/index.html): layout สามแบบ (#7) ไฟล์นี้เป็นข้อมูลนำเข้า และมีผลเป็นการตัดสินใจเฉพาะส่วนที่ #7 ระบุ |
 
 ## 2. ภาพรวม
 

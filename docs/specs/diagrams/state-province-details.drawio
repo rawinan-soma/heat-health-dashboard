@@ -41,7 +41,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e2" edge="1" parent="1" source="s" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.3334;exitY=0;entryX=0.6666;entryY=1;" target="h" value="pointer or finger leaves, not pinned · General public · FR-14 (#14 story 3)">
+        <mxCell id="e2" edge="1" parent="1" source="s" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.3334;exitY=0;entryX=0.6666;entryY=1;" target="h" value="pointer or finger leaves, or the map's Region changes,&lt;br&gt;not pinned · General public · FR-14 (#14 story 3, #97)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="279.33" y="50.5" as="offset" />
             <Array as="points">
@@ -61,7 +61,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e4" edge="1" parent="1" source="p" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.25;exitY=0;entryX=0.5;entryY=1;" target="h" value="tap the same Province again · General public · FR-14">
+        <mxCell id="e4" edge="1" parent="1" source="p" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;curved=0;exitX=0.25;exitY=0;entryX=0.5;entryY=1;" target="h" value="tap the same Province again, or change to a Region&lt;br&gt;without the Province · General public · FR-14 (#97)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="28.58" y="117" as="offset" />
             <Array as="points">

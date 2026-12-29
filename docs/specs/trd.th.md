@@ -4,7 +4,7 @@
 |---|---|
 | **เจ้าของเอกสาร** | รอการตัดสินใจ (OQ-05) |
 | **ผู้ทบทวน** | รอการตัดสินใจ (OQ-05) |
-| **เวอร์ชัน** | 0.9 |
+| **เวอร์ชัน** | 0.10 |
 | **วันที่** | 2026-12-29 |
 | **สถานะ** | Draft |
 | **มาจาก** | [SRS](srs.th.md) v0.9 และ [PRD](prd.th.md) v0.7 ซึ่งทั้งคู่เป็น Draft คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft เอกสารนี้ยังใช้ [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), [`GLOSSARY.md`](../../GLOSSARY.md), บันทึกการค้นคว้าใน [`docs/research/`](../research/) และ issue [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) ถึง [#24](https://github.com/rawinan-soma/heat-health-dashboard/issues/24) แหล่งหลักคือ spec ของเวอร์ชันแรก [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) กับ ticket #15 ถึง #24 ของ spec นั้น การเปลี่ยนมาใช้ TMD มาจาก [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60) ถึง [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68) และวันมะรืนจาก WeatherAPI มาจาก [#87](https://github.com/rawinan-soma/heat-health-dashboard/issues/87) ส่วน ADR ที่ใช้คือ [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0003](../adr/0003-jobs-as-compose-services-on-systemd-timers.md), [0005](../adr/0005-dashboard-image-made-by-its-own-job.md), [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md), [0007](../adr/0007-forecast-days-shown-from-part-of-a-day.md) และ [0008](../adr/0008-day-after-tomorrow-from-weatherapi.md) |
@@ -227,7 +227,7 @@ SRS ยกกรณีข้อผิดพลาดสองกรณีให�
 
 ### 10.1 Pipeline
 
-CI รันด้วย `TZ=UTC` ทุก pull request และทุกการ push ไปที่ `main`, `dev` และ `spec/**` (#76) โดยรันคำสั่งต่อไปนี้ (#13, #14, #15, #24)
+CI รันด้วย `TZ=UTC` ทุก pull request และทุกการ push ไปที่ `main` และ `spec/**` (#76) โดยรันคำสั่งต่อไปนี้ (#13, #14, #15, #24)
 
 - `pnpm check` รัน svelte-check
 - `pnpm lint` รัน prettier และ eslint
@@ -239,7 +239,7 @@ CI build ทั้งสอง image และตรวจว่างานใ�
 
 ### 10.2 Branch, image และการ deploy
 
-base branch คือ `main` ทุก commit บน `main` ที่ผ่าน CI เผยแพร่ image ของแอปพลิเคชันและ image ของงานภาพแดชบอร์ดไปที่ GHCR ทั้งสองมี tag เป็น `sha-` ตามด้วยเจ็ดตัวแรกของ commit (#23, #52)
+base branch คือ `main` branch งานแต่ละอันแตกจาก `main` และ pull request ของ branch นั้นเข้า `main` โดยตรง ทุก commit บน `main` ที่ผ่าน CI เผยแพร่ image ของแอปพลิเคชันและ image ของงานภาพแดชบอร์ดไปที่ GHCR ทั้งสองมี tag เป็น `sha-` ตามด้วยเจ็ดตัวแรกของ commit (#23, #52)
 
 ผู้ดูแลระบบ deploy ด้วยมือตาม runbook โดยใส่ tag ของ image ใน `.env` pull image จาก GHCR และรันด้วย Docker Compose (#1, #14, #23) ทั้งสอง service รัน migration เมื่อเริ่ม migration มีแต่การเพิ่ม การรัน `fetch` ตัวเก่ากับ `web` ตัวใหม่จึงใช้ฐานข้อมูลร่วมกันได้ระหว่างการ deploy และผู้ดูแลระบบย้อนกลับได้โดยใส่ tag ก่อนหน้า (TD-03; runbook ส่วนที่ 4) ข้อยกเว้นคือ `0003_drop_weatherapi` เพราะการย้อนกลับข้าม migration นี้ต้องใช้ไฟล์สำรองที่ทำไว้ก่อนสลับ (runbook ส่วนที่ 8)
 
@@ -287,6 +287,7 @@ NFR-16 ไม่ได้กำหนดเปอร์เซ็นต์ covera
 
 | เวอร์ชัน | วันที่ | ผู้เขียน | การเปลี่ยนแปลง |
 |---|---|---|---|
+| 0.10 | 2026-12-29 | Claude ทำให้เจ้าของ repository | pull request เข้า `main` โดยตรง และไม่ใช้ `dev` แล้ว (เจ้าของตัดสินใจเมื่อ 2026-12-29) CI ไม่รันเมื่อ push ไปที่ `dev` แล้ว: §10 |
 | 0.9 | 2026-12-29 | Claude ทำให้เจ้าของ repository | ทั้งชุดใช้รูปแบบการเขียนเดียวกัน และ §1 กับ §10 แบ่งเป็นส่วนที่สั้นลง แผนภาพคลาสมีภาค กราฟแท่ง dialog และการซูมไปที่ภาคแล้ว (#93 ถึง #97) และ §1 กับตารางองค์ประกอบระบุค่าพยากรณ์ในกราฟแนวโน้ม (#45) OQ-05, OQ-23 และส่วนที่เหลือของ OQ-34 กับ OQ-35 ระบุว่ารอการตัดสินใจ ไม่มีการตัดสินใจด้านการออกแบบใดเปลี่ยน |
 | 0.8 | 2026-12-23 | Craftman ในนามเจ้าของ repository | เลย์เอาต์ใหม่ การ์ดจำนวนจังหวัด และอันดับจังหวัด (#92, #93): ตารางองค์ประกอบและ class diagram, route `/`, แถวของ NFR-22 และการทดสอบ read model dialog ที่มีครบ 77 จังหวัด (#94): ตารางองค์ประกอบ แถวของ NFR-21 และการทดสอบการเข้าถึง กราฟรายภาค (#95): ตารางองค์ประกอบ, TD-12, TD-14, route `/`, การทดสอบ read model และ E2E กราฟจำนวนจังหวัดของแต่ละระดับ (#96): ตารางองค์ประกอบ, TD-12, route `/` และการทดสอบ E2E การซูมแผนที่ไปที่ภาค (#97): ตารางองค์ประกอบ, §3, TD-11, แถวของ NFR-21 และการทดสอบ E2E |
 | 0.7 | 2026-12-23 | Craftman ในนามเจ้าของ repository | วันมะรืนมาจาก WeatherAPI (#87; ADR 0008): TD-21 และ §1, ตารางองค์ประกอบ, TD-05 ถึง TD-07, TD-16, TD-17, §5, §7 ถึง §12 โดย §2 และ §12 อธิบาย Partial Day ของ #82 ด้วย |

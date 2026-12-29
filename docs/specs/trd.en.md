@@ -4,7 +4,7 @@
 |---|---|
 | **Document owner** | Awaiting a decision (OQ-05) |
 | **Reviewers** | Awaiting a decision (OQ-05) |
-| **Version** | 0.9 |
+| **Version** | 0.10 |
 | **Date** | 2026-12-29 |
 | **Status** | Draft |
 | **Derived from** | [SRS](srs.en.md) v0.9 and [PRD](prd.en.md) v0.7, both Draft. The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. Other sources are [ADR 0001](../adr/0001-compute-heat-index-with-nws.md), [`GLOSSARY.md`](../../GLOSSARY.md), the research notes in [`docs/research/`](../research/), and issues [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) to [#24](https://github.com/rawinan-soma/heat-health-dashboard/issues/24). The main one is the first-version spec [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) with its tickets #15 to #24. The change to TMD comes from [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60) to [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68), and the day after tomorrow from WeatherAPI comes from [#87](https://github.com/rawinan-soma/heat-health-dashboard/issues/87). The ADRs are [0002](../adr/0002-one-attempt-per-slot-by-lease.md), [0003](../adr/0003-jobs-as-compose-services-on-systemd-timers.md), [0005](../adr/0005-dashboard-image-made-by-its-own-job.md), [0006](../adr/0006-hourly-tmd-forecast-merged-into-a-current-forecast.md), [0007](../adr/0007-forecast-days-shown-from-part-of-a-day.md) and [0008](../adr/0008-day-after-tomorrow-from-weatherapi.md). |
@@ -225,7 +225,7 @@ For backup, `heat-health-backup.timer` starts `ops/backup.sh` at 02:00 Asia/Bang
 
 ### 10.1 Pipeline
 
-CI runs with `TZ=UTC` on every pull request, and on every push to `main`, `dev` and `spec/**` (#76). It runs the following commands (#13, #14, #15, #24).
+CI runs with `TZ=UTC` on every pull request, and on every push to `main` and `spec/**` (#76). It runs the following commands (#13, #14, #15, #24).
 
 - `pnpm check` runs svelte-check.
 - `pnpm lint` runs prettier and eslint.
@@ -237,7 +237,7 @@ CI also builds both images and checks that the jobs in them start. It pushes the
 
 ### 10.2 Branching, images and deploy
 
-The base branch is `main`. Every commit on `main` that passes CI publishes the application image and the Dashboard Image job's image to GHCR, both tagged `sha-` and the first seven characters of the commit (#23, #52).
+The base branch is `main`. Each work branch starts from `main`, and its pull request goes into `main` directly. Every commit on `main` that passes CI publishes the application image and the Dashboard Image job's image to GHCR, both tagged `sha-` and the first seven characters of the commit (#23, #52).
 
 The operator deploys by hand and follows the runbook. They write the image tag in `.env`, pull the images from GHCR and run them with Docker Compose (#1, #14, #23). Both services migrate at start. Migrations only add, so an old `fetch` run and a new `web` can share the database during a deploy, and the operator goes back by writing the earlier tag (TD-03; runbook section 4). `0003_drop_weatherapi` is the exception, because going back over it needs the backup made before the switch (runbook section 8).
 
@@ -285,6 +285,7 @@ NFR-16 sets no coverage percentage and leaves to the TRD the behaviours that mus
 
 | Version | Date | Author | Change |
 |---|---|---|---|
+| 0.10 | 2026-12-29 | Claude, for the repository owner | Pull requests go into `main` directly, and `dev` is no longer used (owner's decision, 2026-12-29). CI no longer runs on a push to `dev`: §10. |
 | 0.9 | 2026-12-29 | Claude, for the repository owner | One writing style for the whole set, with §1 and §10 in shorter parts. The class diagram now has the Regions, the bar charts, the dialog and the zoom to a Region (#93 to #97), and §1 and the component table name the Outlook on the trend chart (#45). OQ-05, OQ-23 and the rest of OQ-34 and OQ-35 are marked as awaiting a decision. No design decision changed. |
 | 0.8 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): the component table and class diagram, the `/` route, NFR-22's row and the read-model tests. The dialog of all 77 Provinces (#94): the component table, NFR-21's row and the accessibility tests. The chart of the Regions (#95): the component table, TD-12, TD-14, the `/` route, the read-model and E2E tests. The chart of the Provinces at each level (#96): the component table, TD-12, the `/` route and the E2E tests. The map's zoom to a Region (#97): the component table, §3, TD-11, NFR-21's row and the E2E tests. |
 | 0.7 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI (#87; ADR 0008): TD-21, and §1, the component table, TD-05 to TD-07, TD-16, TD-17, §5, §7 to §12. §2 and §12 also describe the Partial Day of #82. |

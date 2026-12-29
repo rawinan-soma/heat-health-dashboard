@@ -58,6 +58,25 @@ export const textOutsideItsColumn = (section: Locator) =>
 		})
 	);
 
+/**
+ * The lines of text that `root` draws, top to bottom, each with the box of its text. A text node
+ * that wraps gives one entry per line, with its whole text in each.
+ */
+export const textLines = (root: Locator): Promise<{ text: string; box: Box }[]> =>
+	root.evaluate((element) => {
+		const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		const lines: { text: string; box: Box }[] = [];
+		while (nodes.nextNode()) {
+			const text = nodes.currentNode.textContent!.replace(/\s+/g, ' ').trim();
+			if (!text) continue;
+			const range = document.createRange();
+			range.selectNodeContents(nodes.currentNode);
+			for (const { left, top, right, bottom, width } of range.getClientRects())
+				if (width) lines.push({ text, box: { left, top, right, bottom } });
+		}
+		return lines;
+	});
+
 export type SectionName = keyof ReturnType<typeof pageSections>;
 export type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -291,7 +310,7 @@ export function layoutProblems(
 	return problems;
 }
 
-/** The Department of Health's advice, word for word from the mockup, lowest level first. */
+/** The Department of Health's advice, word for word, lowest level first. */
 export const expectedAdvice = [
 	{
 		level: 'เฝ้าระวัง 27.0–32.9 °C',
@@ -300,7 +319,7 @@ export const expectedAdvice = [
 	},
 	{
 		level: 'เตือนภัย 33.0–41.9 °C',
-		public: 'ดื่มน้ำบ่อย ๆ หลีกเลี่ยงกิจกรรมกลางแจ้งช่วง 10.00 – 16.00 น.',
+		public: 'ดื่มน้ำสะอาดบ่อยๆ หลีกเลี่ยงการทำกิจกรรมกลางแจ้ง สวมหมวก แว่นกันแดด กางร่มเมื่อออกกลางแจ้ง',
 		atRisk: 'ลดเวลาทำงานกลางแจ้ง สังเกตอาการตนเอง เพิ่มการพักในที่ร่ม'
 	},
 	{
@@ -321,14 +340,17 @@ export const ADVICE_AT_RISK = 'คำแนะนำสำหรับกลุ�
 export const adviceCardText = (row: (typeof expectedAdvice)[number]) =>
 	`${row.level} ${ADVICE_PUBLIC}: ${row.public} ${ADVICE_AT_RISK}: ${row.atRisk}`;
 
-/** Every footer line of #14, in order. */
+/** The emergency text at the end of the footer, one paragraph per line. */
+export const EMERGENCY_LINES = ['ถ้าพบผู้มีอาการ', 'สับสน ชัก หมดสติ หรือ กรณีฉุกเฉิน', 'โทร 1669'];
+
+/** Every footer line, in order. */
 export const expectedFooterLines = [
 	'จัดทำโดย กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม กรมควบคุมโรค',
 	'เกณฑ์และคำแนะนำ: กรมอนามัย',
 	'ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com',
 	'ขอบเขตจังหวัด: กรมแผนที่ทหาร/OCHA (CC BY-IGO)',
 	'ข้อมูลนี้เป็นค่าคาดการณ์เพื่อเป็นข้อมูลทั่วไป อาจคลาดเคลื่อนจากสภาพจริง ไม่ควรใช้เป็นเกณฑ์เดียวในการตัดสินใจเรื่องความปลอดภัย โปรดติดตามประกาศของกรมอุตุนิยมวิทยา',
-	'กรณีฉุกเฉิน โทร 1669'
+	...EMERGENCY_LINES
 ];
 
 /** Provinces at the map's edges: Chiang Rai (top), Mae Hong Son (left), Ubon (right), Narathiwat (bottom). */

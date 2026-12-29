@@ -147,6 +147,7 @@
 						</li>
 					{/each}
 				</ul>
+				<p class="shade-note">ดัชนีความร้อนเป็นค่าในที่ร่ม หากอยู่กลางแดดจัดอาจสูงขึ้นได้ถึง 7.5 °C (OSHA)</p>
 				<div class="visually-hidden">
 					<table>
 						<caption>ระดับความเสี่ยงวันนี้รายจังหวัด</caption>
@@ -312,6 +313,11 @@
 	.range {
 		color: var(--color-muted);
 		font-size: 0.875rem;
+	}
+	.shade-note {
+		margin: 0.75rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.8125rem;
 	}
 	.visually-hidden {
 		position: absolute;

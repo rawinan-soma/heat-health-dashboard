@@ -1012,7 +1012,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 
 		const footer = collapse(await sections.footer.locator('p').allInnerTexts());
 		if (JSON.stringify(footer) !== JSON.stringify(expectedFooterLines))
-			problems.push('the footer lines differ from #14');
+			problems.push('the footer lines differ from the expected ones');
 		// #48 adds one link, the Dashboard Image download in the header.
 		const links = await page
 			.locator('body a, body [href], [role="link"]')
@@ -1030,7 +1030,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			phone ? adviceCardText(row) : `${row.level} ${row.public} ${row.atRisk}`
 		);
 		if (JSON.stringify(advice) !== JSON.stringify(expectedRows))
-			problems.push(`the advice ${adviceForm} differs from the mockup`);
+			problems.push(`the advice ${adviceForm} differs from the expected text`);
 		const otherForm = phone
 			? await sections.advice.getByRole('table').count()
 			: await sections.advice.getByRole('listitem').count();

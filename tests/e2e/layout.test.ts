@@ -8,6 +8,7 @@ import {
 	divisionLogo,
 	everyProvinceButton,
 	EDGE_PROVINCES,
+	EMERGENCY_LINES,
 	expectedAdvice,
 	expectedFooterLines,
 	inside,
@@ -15,11 +16,14 @@ import {
 	layoutProblems,
 	mapCanvas,
 	pageSections,
+	textLines,
 	WIDE_MIN_WIDTH
 } from './page-layout.ts';
 import { pointInsideProvince } from './province-point.ts';
 
 test.use({ baseURL: FETCHED_URL });
+
+const SHADE_NOTE = 'ดัชนีความร้อนเป็นค่าในที่ร่ม หากอยู่กลางแดดจัดอาจสูงขึ้นได้ถึง 7.5 °C (OSHA)';
 
 const PHONE = { width: 360, height: 800 };
 const WIDE_PHONE = { width: 430, height: 932 };
@@ -107,6 +111,31 @@ for (const width of [320, 360, 1024, 1280, 1440]) {
 	});
 }
 
+for (const { width, path } of [
+	...[360, 375, 480, 761, 900, 1024, 1280].map((width) => ({ width, path: '/' })),
+	{ width: 1280, path: '/dashboard-image' }
+]) {
+	test(`writes the emergency text on three lines from one left edge, and the shade note under the legend, on ${path} at ${width} px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(path);
+		await page.evaluate(() => document.fonts.ready);
+		const { footer, map } = pageSections(page);
+		const lines = await textLines(footer.locator('.emergency'));
+		expect(lines.map(({ text }) => text)).toEqual(EMERGENCY_LINES);
+		for (const { box } of lines) {
+			expect(Math.abs(box.left - lines[0].box.left)).toBeLessThan(0.5);
+			expect(inside(box, (await boxOf(footer))!)).toBe(true);
+		}
+
+		const note = map.getByText(SHADE_NOTE, { exact: true });
+		await expect(note).toBeVisible();
+		const legend = map.getByRole('list', { name: 'ระดับความเสี่ยง' });
+		expect((await boxOf(note))!.top).toBeGreaterThanOrEqual((await boxOf(legend))!.bottom);
+	});
+}
+
 test.describe('on a 360 px phone', () => {
 	test.use({ viewport: PHONE });
 
@@ -162,7 +191,7 @@ test.describe('on a wide screen', () => {
 });
 
 for (const viewport of [PHONE, DESKTOP]) {
-	test(`the footer has every line of #14 and the page has no link but the image download, at ${viewport.width} px`, async ({
+	test(`the footer has every line and the page has no link but the image download, at ${viewport.width} px`, async ({
 		page
 	}) => {
 		await page.setViewportSize(viewport);
@@ -176,7 +205,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		await expect(links).toHaveAttribute('href', /dashboard-image\.jpg$/);
 		await expect(footer.getByRole('link')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /1669/ })).toHaveCount(0);
-		await expect(footer.getByText('กรณีฉุกเฉิน โทร 1669')).toBeVisible();
+		await expect(footer.getByText('โทร 1669', { exact: true })).toBeVisible();
 	});
 
 	test(`a tooltip at the map's edges stays inside the map, at ${viewport.width} px`, async ({

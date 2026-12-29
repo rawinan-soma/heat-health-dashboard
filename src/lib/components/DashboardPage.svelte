@@ -9,6 +9,7 @@
 	import { dataTimeLine } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
 	import NationalCards from './NationalCards.svelte';
+	import PressGuard from './PressGuard.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
 	import ProvinceRanking from './ProvinceRanking.svelte';
 	import RegionChart from './RegionChart.svelte';
@@ -38,7 +39,6 @@
 	);
 
 	let view = $state.raw<MapView>({ region: null, focus: null });
-	let dialogOpen = $state(false);
 	const onmap = (event: MapEvent) => {
 		if (!image) view = nextView(view, event);
 	};
@@ -51,10 +51,12 @@
 
 <svelte:window
 	onkeydown={(event) => {
-		// The Escape that closes the dialog keeps the pin, also while the key is held down.
-		if (event.key === 'Escape' && !event.repeat && !dialogOpen) onmap({ kind: 'dismiss' });
+		// Held down, the Escape that closed a dialog keeps the pin.
+		if (event.key === 'Escape' && !event.repeat) onmap({ kind: 'dismiss' });
 	}}
 />
+
+<PressGuard />
 
 <div class="layout" class:image>
 	{#if data.fetchFailedBanner}
@@ -96,7 +98,6 @@
 					provinces={data.provinces}
 					pinned={view.focus?.pinned ? view.focus.anchor.provCode : null}
 					interactive={!image}
-					bind:dialogOpen
 					onselect={select}
 				/>
 			</div>

@@ -40,7 +40,7 @@ These colours mark Risk Levels and the two grey states only. Nothing else on the
 | อันตราย    | `#f57c00` | `#1a1d21`  | 6.25:1   | `#fdecdb` |
 | เตือนภัย    | `#f9c80e` | `#1a1d21`  | 10.71:1  | `#fdf5d6` |
 | เฝ้าระวัง   | `#7cc242` | `#1a1d21`  | 7.77:1   | `#edf5e2` |
-| ปกติ       | `#cfd4da` | `#1a1d21`  | 11.34:1  | `#f2f4f7` |
+| ปกติ       | `#a9e6fc` | `#1a1d21`  | 12.41:1  | `#e8f8fe` |
 | ไม่มีข้อมูล   | `#8f969e` | `#1a1d21`  | 5.66:1   | `#f2f4f7` |
 
 - **Fill** colours the map, the legend swatch, the badge, the trend's points, the bars of the two bar charts and the face in the advice table. They are the vivid red, orange, yellow and green of the mockup.

@@ -26,7 +26,7 @@ const palette: Record<MapLevel, { color: string; ink: string; tint: string }> = 
 	danger: { color: '#f57c00', ink: '#1a1d21', tint: '#fdecdb' },
 	warning: { color: '#f9c80e', ink: '#1a1d21', tint: '#fdf5d6' },
 	watch: { color: '#7cc242', ink: '#1a1d21', tint: '#edf5e2' },
-	normal: { color: '#cfd4da', ink: '#1a1d21', tint: '#f2f4f7' },
+	normal: { color: '#a9e6fc', ink: '#1a1d21', tint: '#e8f8fe' },
 	'no-data': { color: '#8f969e', ink: '#1a1d21', tint: '#f2f4f7' }
 };
 

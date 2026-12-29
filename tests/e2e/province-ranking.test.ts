@@ -144,7 +144,7 @@ test('the accessibility tree gives every Province’s tooltip values without the
 	page
 }) => {
 	await open(page);
-	const pageTree = await page.locator('body').ariaSnapshot();
+	const pageTree = await page.getByRole('main').ariaSnapshot();
 	expect(pageTree, 'the map SVG stays out of the accessibility tree').not.toMatch(
 		/- (img|graphics)/
 	);

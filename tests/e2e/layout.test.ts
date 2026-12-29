@@ -5,6 +5,7 @@ import {
 	ADVICE_PUBLIC,
 	adviceCardText,
 	boxOf,
+	divisionLogo,
 	everyProvinceButton,
 	EDGE_PROVINCES,
 	expectedAdvice,
@@ -36,6 +37,30 @@ for (const viewport of [PHONE, WIDE_PHONE]) {
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		);
 		expect(overflow, 'no sideways scroll').toBe(0);
+	});
+}
+
+for (const { width, path } of [
+	{ width: 320, path: '/' },
+	{ width: 360, path: '/' },
+	{ width: 900, path: '/' },
+	{ width: 1280, path: '/' },
+	{ width: 1280, path: '/dashboard-image' }
+]) {
+	test(`shows the division's logo left of the title, on ${path} at ${width} px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(path);
+		const logo = divisionLogo(page);
+		await expect(logo).toBeVisible();
+		expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+		const [image, title] = [(await boxOf(logo))!, (await boxOf(pageSections(page).heading))!];
+		expect(image.left).toBeGreaterThanOrEqual(0);
+		expect(title.left).toBeGreaterThanOrEqual(image.right);
+		expect(title.right).toBeLessThanOrEqual(width);
+		expect(title.top).toBeLessThan(image.bottom);
+		expect(title.bottom).toBeGreaterThan(image.top);
 	});
 }
 

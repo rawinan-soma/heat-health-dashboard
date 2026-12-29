@@ -7,7 +7,7 @@
 | **Version** | 0.8 |
 | **Date** | 2026-12-29 |
 | **Status** | Draft |
-| **Derived from** | [PRD](prd.en.md) v0.7, [SRS](srs.en.md) v0.9, [TRD](trd.en.md) v0.9 and [Backend Schema](backend-schema.en.md) v0.7, all Draft. The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Other sources are issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype decides nothing beyond what #7 records. |
+| **Derived from** | [PRD](prd.en.md) v0.7, [SRS](srs.en.md) v0.9, [TRD](trd.en.md) v0.10 and [Backend Schema](backend-schema.en.md) v0.7, all Draft. The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Other sources are issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype decides nothing beyond what #7 records. |
 
 > **This document owns screens, routes, user flows, state transitions and menus by role.** UI rules that are requirements, and copy that carries a decision, live in SRS §3.1. Every flow cites the US-nn and FR-nn it comes from.
 

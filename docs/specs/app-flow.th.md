@@ -7,7 +7,7 @@
 | **เวอร์ชัน** | 0.8 |
 | **วันที่** | 2026-12-29 |
 | **สถานะ** | Draft |
-| **มาจาก** | [PRD](prd.th.md) v0.7, [SRS](srs.th.md) v0.9, [TRD](trd.th.md) v0.9 และ [Backend Schema](backend-schema.th.md) v0.7 ซึ่งทั้งหมดเป็น Draft คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft ค่าสถานะด้านล่างนำมาจาก FR และตรวจเทียบกับ Backend Schema §6 แล้ว (ดู §5) เอกสารนี้ยังใช้ issue #7 (การตัดสินใจเรื่องการจัดวาง), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md` และ prototype `prototypes/dashboard-layout/index.html` แบบ A ซึ่ง #7 เลือกเป็นการจัดวาง ส่วน prototype ไม่ได้ตัดสินใจสิ่งใดเกินกว่าที่ #7 บันทึกไว้ |
+| **มาจาก** | [PRD](prd.th.md) v0.7, [SRS](srs.th.md) v0.9, [TRD](trd.th.md) v0.10 และ [Backend Schema](backend-schema.th.md) v0.7 ซึ่งทั้งหมดเป็น Draft คำสั่ง `complete-document heat-health-dashboard` ของเจ้าของ repository คือการอนุญาตให้เขียนต่อจากเอกสาร Draft ค่าสถานะด้านล่างนำมาจาก FR และตรวจเทียบกับ Backend Schema §6 แล้ว (ดู §5) เอกสารนี้ยังใช้ issue #7 (การตัดสินใจเรื่องการจัดวาง), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md` และ prototype `prototypes/dashboard-layout/index.html` แบบ A ซึ่ง #7 เลือกเป็นการจัดวาง ส่วน prototype ไม่ได้ตัดสินใจสิ่งใดเกินกว่าที่ #7 บันทึกไว้ |
 
 > **เอกสารนี้เป็นเจ้าของหน้าจอ, route, user flow, การเปลี่ยนสถานะ และเมนูตามบทบาท** กฎ UI ที่เป็นความต้องการ และข้อความที่มีการตัดสินใจอยู่ในนั้น อยู่ใน SRS §3.1 ทุก flow อ้าง US-nn และ FR-nn ที่เป็นที่มา
 

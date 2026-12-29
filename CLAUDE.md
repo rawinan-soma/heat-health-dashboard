@@ -1,5 +1,9 @@
 # heat-health-dashboard
 
+## Branches and pull requests
+
+Start each work branch from the latest `main`, and open its pull request into `main`. Do not use `dev`: it is no longer a step before `main`.
+
 ## Agent skills
 
 ### Issue tracker

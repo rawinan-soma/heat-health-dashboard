@@ -215,6 +215,16 @@ export const expectedCardsApart: Omit<TodayCards, 'averages'> = {
 	hottest: 'จังหวัดที่มีค่าดัชนีความร้อนสูงสุด กรุงเทพมหานคร และอีก 21 จังหวัด 59.5 °C อันตรายมาก อุณหภูมิสูงสุด 35.8 °C'
 };
 
+/** Chiang Mai's answer for every Point, so no Province reaches a Risk Level. */
+export const coolRespond: RespondTmd = () => answers['50'];
+
+/** The cards for that answer: every Province reads the same, below เฝ้าระวัง. */
+export const expectedCoolCards: TodayCards = {
+	levels: levelCards(0, 0, 0, 0),
+	averages: 'ค่าสูงสุดเฉลี่ยของทั้งประเทศ อุณหภูมิสูงสุดเฉลี่ย 24.8 °C ดัชนีความร้อนสูงสุดเฉลี่ย 24.6 °C ปกติ',
+	hottest: 'จังหวัดที่มีค่าดัชนีความร้อนสูงสุด กรุงเทพมหานคร และอีก 76 จังหวัด 24.6 °C ปกติ อุณหภูมิสูงสุด 24.8 °C'
+};
+
 /** The recorded hours of `day` alone, moved by `tempOffsetC`. */
 const oneDay = (day: string, tempOffsetC = 0): FakeTmdAnswer => ({
 	kind: 'sample',

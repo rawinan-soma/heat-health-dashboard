@@ -1,8 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mapLevelStyle, type MapLevel } from '../../src/lib/map-level.ts';
+import { runFetchTmdEntry } from '../../src/lib/server/testing/fetch-tmd-entry.ts';
 import {
+	COOL_PORT,
 	E2E_URL,
 	EXPIRED_URL,
+	FETCH_AT,
+	FETCHED_NOW,
 	FETCHED_URL,
 	FULL_URL,
 	NEXT_MORNING_URL,
@@ -18,12 +22,15 @@ import {
 	textLines
 } from './page-layout.ts';
 import {
+	coolRespond,
 	expectedCardsApart,
+	expectedCoolCards,
 	expectedNational,
 	expectedTodayCards,
 	NO_DATA_TODAY_CARDS,
 	todayCards
 } from './scenario.ts';
+import { startServer } from './server.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
@@ -35,6 +42,34 @@ test('heads the page and its document with the new name', async ({ page }) => {
 	await page.goto('/dashboard-image');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
 	await expect(page).toHaveTitle(`ภาพแดชบอร์ด ${name}`);
+});
+
+/** What the page said before #114. The Dashboard Image keeps a "ข้อมูล ณ 13 ธ.ค." in its corner. */
+const OLD_TEXTS = [
+	'ดัชนีความร้อนรายจังหวัด',
+	'ดัชนีความร้อนเฉลี่ย',
+	'จำแนกตามระดับความเสี่ยง',
+	'10 จังหวัด',
+	'วันข้างหน้า',
+	'พรุ่งนี้',
+	'คาดการณ์สูงสุดวันนี้',
+	'(ข้อมูล ณ',
+	'ที่มา: WeatherAPI.com'
+];
+
+test('has none of the old name, headings and data-time wording, on the page and the Dashboard Image', async ({
+	page
+}) => {
+	for (const url of [FETCHED_URL, NEXT_MORNING_URL, EXPIRED_URL]) {
+		for (const path of ['/', '/dashboard-image']) {
+			await page.goto(url + path);
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			const html = await page.content();
+			const left = OLD_TEXTS.filter((text) => html.includes(text));
+			expect(left, url + path).toEqual([]);
+			if (path === '/') expect(html, url).not.toMatch(/ข้อมูล ณ \d/);
+		}
+	}
 });
 
 for (const { when, url, stamp } of [
@@ -89,6 +124,12 @@ for (const width of [320, 360, 390, 760, 761, 900, 1024, 1179, 1180, 1280, 1440]
 	});
 }
 
+/** The colours of a card at `level`, as `coloursOf` reads them. */
+const inColoursOf = (level: MapLevel) => {
+	const { color, ink, tint } = mapLevelStyle[level];
+	return { tint, border: color, band: { color, ink } };
+};
+
 /** The colours of a card, and of its title band where it has one. */
 const coloursOf = (page: Page, card: string) =>
 	page.locator(`[data-card="${card}"]`).evaluate((node) => {
@@ -111,10 +152,6 @@ const coloursOf = (page: Page, card: string) =>
 test('colours the level cards and the hottest card by their levels, and grey without a reading', async ({
 	page
 }) => {
-	const inColoursOf = (level: MapLevel) => {
-		const { color, ink, tint } = mapLevelStyle[level];
-		return { tint, border: color, band: { color, ink } };
-	};
 	for (const { url, hottest, grey } of [
 		{ url: FETCHED_URL, hottest: 'extreme-danger', grey: false },
 		{ url: FULL_URL, hottest: 'warning', grey: false },
@@ -129,6 +166,32 @@ test('colours the level cards and the hottest card by their levels, and grey wit
 			});
 		}
 		expect((await coloursOf(page, 'averages')).band).toEqual({ color: '#1e3f73', ink: '#ffffff' });
+	}
+});
+
+test('draws the hottest card at ปกติ in the colours of that level, with its temperature, and no card grey', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'it starts its own server, so one project runs it');
+	const databasePath = test.info().outputPath('cool.db');
+	const server = await startServer({
+		PORT: String(COOL_PORT),
+		DATABASE_PATH: databasePath,
+		FIXED_NOW: FETCHED_NOW.toISOString()
+	});
+	try {
+		const [fetched] = (
+			await runFetchTmdEntry({ databasePath, now: FETCH_AT, respond: coolRespond })
+		).results;
+		expect(fetched.status, fetched.stderr).toBe(0);
+		await page.goto(`http://127.0.0.1:${COOL_PORT}/`);
+		expect(await todayCards(page)).toEqual(expectedCoolCards);
+		expect(await coloursOf(page, 'hottest')).toEqual(inColoursOf('normal'));
+		for (const level of ['extreme-danger', 'danger', 'warning', 'watch'] as const)
+			expect(await coloursOf(page, level)).toEqual({ ...inColoursOf(level), band: null });
+	} finally {
+		await server.stop();
 	}
 });
 

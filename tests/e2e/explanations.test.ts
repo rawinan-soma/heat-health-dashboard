@@ -1,24 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FETCHED_URL } from './database.ts';
-import { expectedExplanations } from './expected-explanations.ts';
+import { expectedExplanations, infoButtons } from './expected-explanations.ts';
 import { boxOf, infoButton, inside, mapCanvas, pageSections } from './page-layout.ts';
 import { expectedProvinces } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
 const CHONBURI = '20';
-const LEVELS = ['อันตรายมาก', 'อันตราย', 'เตือนภัย', 'เฝ้าระวัง'];
-const { source, levels, averages, hottest, trend, regions, map, ranking } = expectedExplanations;
-
-/** Each info button on the page, by what it explains, with the dialog it opens. */
-const buttons = [
-	{ about: source.title, explains: source },
-	...LEVELS.map((level) => ({ about: `จำนวนจังหวัดระดับ${level}`, explains: levels })),
-	...[map, averages, hottest, ranking, trend, regions].map((explains) => ({
-		about: explains.title,
-		explains
-	}))
-];
+const { source, averages, hottest, regions, map } = expectedExplanations;
 
 const dialog = (page: Page) => page.getByRole('dialog');
 const closeButton = (page: Page) => dialog(page).getByRole('button', { name: 'ปิด', exact: true });
@@ -46,8 +35,8 @@ test('every info button names what it explains, and opens its dialog with the te
 	page
 }) => {
 	await open(page);
-	await expect(page.getByRole('button', { name: /^คำอธิบาย: / })).toHaveCount(buttons.length);
-	for (const { about, explains } of buttons) {
+	await expect(page.getByRole('button', { name: /^คำอธิบาย: / })).toHaveCount(infoButtons.length);
+	for (const { about, explains } of infoButtons) {
 		await infoButton(page, about).click();
 		await expect(dialog(page)).toHaveAccessibleName(explains.title);
 		await expect(dialog(page).getByRole('heading')).toHaveText(explains.title);
@@ -63,7 +52,7 @@ test('the page does not send the texts before a dialog opens', async ({ request 
 	expect(html).not.toContain(source.texts[0]);
 });
 
-for (const { about, explains } of buttons.filter((_, i) => [0, 1, 7, 9].includes(i))) {
+for (const { about, explains } of infoButtons.filter((_, i) => [0, 1, 7, 9].includes(i))) {
 	test(`"${about}" closes with its button, Escape and the backdrop, gives the focus back and keeps the pin`, async ({
 		page
 	}) => {
@@ -141,7 +130,7 @@ test('a finger opens a dialog anywhere on a 44 px target, and closes it on the b
 	});
 	const page = await context.newPage();
 	await open(page);
-	for (const { about, explains } of buttons) {
+	for (const { about, explains } of infoButtons) {
 		const button = infoButton(page, about);
 		await button.evaluate((node) => node.scrollIntoView({ block: 'center' }));
 		const box = (await boxOf(button))!;
@@ -270,7 +259,7 @@ test('the focus ring of an info button shows on every ground', async ({ page, br
 	for (const [about, colour] of [
 		[averages.title, 'rgb(255, 255, 255)'],
 		[hottest.title, 'rgb(255, 255, 255)'],
-		[`จำนวนจังหวัดระดับ${LEVELS[2]}`, 'rgb(26, 29, 33)']
+		['จำนวนจังหวัดระดับเตือนภัย', 'rgb(26, 29, 33)']
 	]) {
 		await infoButton(page, about).focus();
 		await page.keyboard.press('Shift+Tab');

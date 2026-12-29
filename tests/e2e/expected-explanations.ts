@@ -71,3 +71,26 @@ export const expectedExplanations = {
 		]
 	}
 };
+
+/** Each info button on the page, by what it explains, with the dialog it opens. */
+export const infoButtons = [
+	{ about: expectedExplanations.source.title, explains: expectedExplanations.source },
+	...['อันตรายมาก', 'อันตราย', 'เตือนภัย', 'เฝ้าระวัง'].map((level) => ({
+		about: `จำนวนจังหวัดระดับ${level}`,
+		explains: expectedExplanations.levels
+	})),
+	...(['map', 'averages', 'hottest', 'ranking', 'trend', 'regions'] as const).map((part) => ({
+		about: expectedExplanations[part].title,
+		explains: expectedExplanations[part]
+	}))
+];
+
+/** The trend's texts with 0, 1 and 2 days after today: none describes a day the chart lacks. */
+export const expectedTrendTexts = [
+	[...expectedExplanations.trend.texts.slice(0, 2), 'เส้นประแสดงวันนี้ โดยค่าของวันนี้มาจากกรมอุตุนิยมวิทยา'],
+	[
+		...expectedExplanations.trend.texts.slice(0, 2),
+		'เส้นประแสดงวันนี้และพรุ่งนี้ โดยค่าของวันนี้และพรุ่งนี้มาจากกรมอุตุนิยมวิทยา ถ้าข้อมูลของพรุ่งนี้ยังมาไม่ถึง 18.00 น. กราฟจะแสดงค่าสูงสุดเท่าที่มี และค่านี้อาจสูงขึ้นในรอบถัดไป'
+	],
+	expectedExplanations.trend.texts
+];

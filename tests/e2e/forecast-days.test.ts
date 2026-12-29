@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { runNode } from '../../src/lib/server/testing/spawn.ts';
 import { FETCHED_NOW, FEWER_DAYS_PORT, SHORT_DAYS_DATABASE_PATH } from './database.ts';
+import { expectedTrendTexts } from './expected-explanations.ts';
 import { infoButton, layoutBoxes, layoutProblems, pageSections } from './page-layout.ts';
 import { startServer } from './server.ts';
 
@@ -21,12 +22,6 @@ test('the web server does not start with FORECAST_DAYS above 2, and says why', a
 		'FORECAST_DAYS must be a whole number of days from 0 to 2, got 3'
 	);
 });
-
-/** What the trend's explanation says of the dashed line with 0 and 1 days after today. */
-const DASHED_LINE = [
-	'เส้นประแสดงวันนี้ โดยค่าของวันนี้มาจากกรมอุตุนิยมวิทยา',
-	'เส้นประแสดงวันนี้และพรุ่งนี้ โดยค่าของวันนี้และพรุ่งนี้มาจากกรมอุตุนิยมวิทยา ถ้าข้อมูลของพรุ่งนี้ยังมาไม่ถึง 18.00 น. กราฟจะแสดงค่าสูงสุดเท่าที่มี และค่านี้อาจสูงขึ้นในรอบถัดไป'
-];
 
 for (const { days, notes } of [
 	{ days: 0, notes: [] },
@@ -52,9 +47,9 @@ for (const { days, notes } of [
 			await expect(trend.getByRole('paragraph').locator('span')).toHaveText(notes);
 
 			await infoButton(page, 'แนวโน้มและการคาดการณ์').click();
-			const texts = page.getByRole('dialog').getByRole('paragraph');
-			await expect(texts).toHaveCount(3);
-			await expect(texts.last()).toHaveText(DASHED_LINE[days]);
+			await expect(page.getByRole('dialog').getByRole('paragraph')).toHaveText(
+				expectedTrendTexts[days]
+			);
 		} finally {
 			await server.stop();
 		}

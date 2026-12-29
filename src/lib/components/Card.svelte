@@ -28,6 +28,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+		min-height: 3.625rem;
 		margin: -0.75rem -1rem 0.75rem;
 		padding: 0.5rem 1rem;
 		border-radius: calc(var(--radius-box) - 1px) calc(var(--radius-box) - 1px) 0 0;
@@ -36,6 +37,10 @@
 		font-size: 1rem;
 		font-weight: 600;
 		line-height: 1.4;
+	}
+	.card :global(.band h2) {
+		flex: 1;
+		min-width: 0;
 	}
 	.card :global(.band small) {
 		display: block;

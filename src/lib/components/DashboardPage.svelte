@@ -9,12 +9,13 @@
 	import { provinceShape } from '../province-shapes.ts';
 	import { dataTimeLine } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
-	import NationalCards from './NationalCards.svelte';
+	import LevelCards from './LevelCards.svelte';
 	import PressGuard from './PressGuard.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
 	import ProvinceRanking from './ProvinceRanking.svelte';
 	import RegionChart from './RegionChart.svelte';
 	import SiteFooter from './SiteFooter.svelte';
+	import SummaryCards from './SummaryCards.svelte';
 	import TrendChart from './TrendChart.svelte';
 
 	let {
@@ -80,14 +81,13 @@
 		<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
 		<main>
 			<div class="area cards">
-				<NationalCards
-					national={data.national}
-					levelCounts={data.levelCounts}
-					ranking={data.ranking}
-				/>
+				<LevelCards levelCounts={data.national.reading && data.levelCounts} />
 			</div>
 			<div class="area map">
 				<ProvinceMap provinces={data.provinces} {view} interactive={!image} {onmap} />
+			</div>
+			<div class="area summary">
+				<SummaryCards national={data.national} ranking={data.ranking} />
 			</div>
 			<div class="area ranking">
 				<ProvinceRanking
@@ -206,20 +206,22 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			grid-template-areas:
 				'cards cards'
-				'map ranking'
-				'trend regions'
+				'map summary'
+				'map trend'
+				'regions ranking'
 				'advice advice';
 		}
 	}
-	@container page (min-width: 1024px) {
+	@container page (min-width: 1180px) {
+		/* Of the eight tracks beside the map, a level card and the summary cards both take two. */
 		main {
-			grid-template-columns: repeat(12, minmax(0, 1fr));
-			grid-template-rows: auto 1fr auto auto;
+			grid-template-columns: 40.9% repeat(8, minmax(0, 1fr));
+			grid-template-rows: auto auto 1fr auto;
 			grid-template-areas:
-				'map map map map cards cards cards cards cards cards cards cards'
-				'map map map map trend trend trend trend trend trend trend trend'
-				'regions regions regions regions regions regions ranking ranking ranking ranking ranking ranking'
-				'advice advice advice advice advice advice advice advice advice advice advice advice';
+				'map cards cards cards cards cards cards cards cards'
+				'map summary summary trend trend trend trend trend trend'
+				'map regions regions regions regions ranking ranking ranking ranking'
+				'advice advice advice advice advice advice advice advice advice';
 		}
 	}
 	@container page (min-width: 761px) {
@@ -228,6 +230,9 @@
 		}
 		.map {
 			grid-area: map;
+		}
+		.summary {
+			grid-area: summary;
 		}
 		.ranking {
 			grid-area: ranking;

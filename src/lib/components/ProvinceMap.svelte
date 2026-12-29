@@ -176,9 +176,6 @@
 </Card>
 
 <style>
-	h2 {
-		flex: 1;
-	}
 	/* 1rem keeps iOS from zooming the page into the field. */
 	select {
 		flex: none;
@@ -194,7 +191,8 @@
 		outline-color: var(--color-primary-content);
 	}
 	/*
-	 * On a phone (760 px or less) the legend is always under the map (#14). On a wider screen it sits
+	 * On a phone (760 px or less) the legend is always under the map (#14), and on a wide screen
+	 * (1180 px or more) too, where the map is as high as three rows of cards. Between them it sits
 	 * beside the map when the card has room for both.
 	 */
 	.map-box {
@@ -203,7 +201,7 @@
 	.map {
 		margin: 0;
 	}
-	@container page (min-width: 761px) {
+	@container page (761px <= width < 1180px) {
 		@container (min-width: 22rem) {
 			.map {
 				display: flex;
@@ -241,6 +239,11 @@
 		margin: 0 auto;
 		/* Else WebKit at times scrolls the page by hundreds of pixels as the tooltip comes and goes. */
 		overflow-anchor: none;
+	}
+	@container page (min-width: 1180px) {
+		.canvas {
+			max-width: 22.5rem;
+		}
 	}
 	svg {
 		display: block;

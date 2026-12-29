@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-### 2026-12-29 · [#PR](https://github.com/rawinan-soma/heat-health-dashboard/pull/PR) · ปิด / closes #114
+### 2026-12-29 · [#116](https://github.com/rawinan-soma/heat-health-dashboard/pull/116) · ปิด / closes #114
 
 **ภาษาไทย**
 

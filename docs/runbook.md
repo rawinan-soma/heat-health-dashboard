@@ -255,7 +255,7 @@ journalctl -u heat-health-fetch.service --since today | grep 'fetch: weatherapi'
 - Without a key the log has one line that says so.
 - Whatever happens here, TMD's data, the data time, the banner, `/health` and the job's exit code stay as they are. A job can therefore succeed while the day after tomorrow has no data.
 - The Dashboard Image waits until both parts have ended. When WeatherAPI is down, its retries can delay the image to about 16 minutes after the hour.
-- After midnight, the card of the day after tomorrow says "ไม่มีข้อมูล" until the 00:00 job has stored that day. That is right.
+- After midnight, the trend chart shows a dash for the day after tomorrow until the 00:00 job has stored that day. That is right.
 
 ### Exit codes of a fetch job
 
@@ -326,7 +326,7 @@ To stop using WeatherAPI, empty `WEATHERAPI_KEY`. The values already fetched sta
 
 ### The Dashboard Image after each fetch job
 
-When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job, because only a run of the job removes an image whose forecast has expired. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The header button `บันทึกเป็นภาพ (รอบ HH.MM น.)` then downloads it. Its time, and the one in the file's name, is the hour of the fetch. After a fetch with fewer than 67 Points, the data time on the page and on the image is an earlier hour. The job takes well under a minute; systemd stops it after 5 minutes. After a fetch job that ended late in its hour, it can run beside the next hour's fetch. The image is then still right for its hour. If the job is still running when that fetch ends, systemd starts no second one, and the button says `ภาพยังไม่พร้อม` until the next hour or until you [make the image by hand](#making-the-image-by-hand).
+When `heat-health-fetch.service` ends, whether it succeeded or failed, systemd starts `heat-health-dashboard-image.service` once (ADR 0005). It must follow every fetch job, because only a run of the job removes an image whose forecast has expired. It runs `docker compose run --rm -T dashboard-image` in a container named `heat-health-dashboard-image-unit`, after a fetch or a start by hand alike. The job opens the page at `http://heat-health-web:3000/dashboard-image` over the Compose network, not through the tunnel, and photographs it. It writes the JPG into the `images` volume, which `web` reads only. The button `บันทึกเป็นภาพ (รอบ HH.MM น.)` then downloads it. Its time, and the one in the file's name, is the hour of the fetch. After a fetch with fewer than 67 Points, the data time on the page and on the image is an earlier hour. The job takes well under a minute; systemd stops it after 5 minutes. After a fetch job that ended late in its hour, it can run beside the next hour's fetch. The image is then still right for its hour. If the job is still running when that fetch ends, systemd starts no second one, and the button says `ภาพยังไม่พร้อม` until the next hour or until you [make the image by hand](#making-the-image-by-hand).
 
 Check that the image followed a fetch, for example after the first fetch and after each deploy:
 
@@ -487,7 +487,7 @@ Before each GitHub Release, do these and write the results in the release notes:
 3. **Lighthouse.** In Chrome DevTools, Lighthouse, mode Navigation, device Mobile, on `https://heat.example.org/`. Record the Performance, Accessibility, Best practices and SEO scores.
 4. **Accessibility by hand.**
    - Keyboard only: Tab reaches every Province name in the ranking, Enter or Space pins its tooltip on the map, Escape closes it, and the focus is always visible. "ดูเพิ่มเติม" opens the list of all 77 Provinces, Enter on a name closes it and pins that Province, and Escape closes it, keeps the pin and returns the focus to the button.
-   - Screen reader (NVDA on Windows, or VoiceOver on iPhone): the heading, the data time, the four national cards, the Province Ranking, the forecast, each Region's value and level, the number of Provinces at each level, every Province's level in the table, the shade note under the legend, the advice and the emergency text that ends with "โทร 1669" are read. The map itself is skipped.
+   - Screen reader (NVDA on Windows, or VoiceOver on iPhone): the heading, the data time, the number of Provinces at each of the four levels, the averages card, the hottest card, the Province Ranking, the notes under the trend chart, each Region's value and level, an explanation dialog and its close button, every Province's level in the table, the shade note under the legend, the advice and the emergency text that ends with "โทร 1669" are read. The map itself is skipped.
    - Zoom to 200% and a 360 px wide screen: nothing is cut off and the page does not scroll sideways.
 
    Record who checked, with which browser and reader, and what failed.

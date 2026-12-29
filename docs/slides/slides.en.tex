@@ -13,7 +13,7 @@
 \subtitle{Executive summary: version 1.0.0 of the system}
 \institute[{Division of Occupational and Environmental Diseases}]{Division of Occupational and Environmental Diseases, Department of Disease Control}
 \author{Prepared by Document-writer (AI agent)}
-\date{24 December 2026}
+\date{29 December 2026}
 
 \begin{document}
 
@@ -55,7 +55,7 @@
         \mkh{One page, the Department's levels}
         \begin{itemize}\small
           \item Worked out as the Thai Meteorological Department does.
-          \item The ten hottest Provinces, with the advice.
+          \item The number of Provinces at each level, the five hottest Provinces, and the advice.
           \item The emergency number 1669 on the same page.
         \end{itemize}
       \end{mkcard}
@@ -67,7 +67,7 @@
     \column{0.48\textwidth}
       \begin{mkcard}[height=50mm]
         \mkh{In scope}
-        {\footnotesize One public Thai page; today's map, which zooms to a Region; national figures; a short forecast; a 5-day trend; the ten hottest Provinces; the mean of each Region; the number of Provinces at each level; the Department of Health advice; the emergency number 1669; a button that saves the page as an image.\par}
+        {\footnotesize One public Thai page; today's map, which zooms to a Region; national figures; a short forecast; a 5-day trend; the five hottest Provinces, with a list of all 77; the mean of each Region; the number of Provinces at each level; an explanation of each figure; the Department of Health advice; the emergency number 1669; a button that saves the page as an image.\par}
       \end{mkcard}
     \column{0.48\textwidth}
       \begin{mkcard}[mksoft,height=50mm]
@@ -83,8 +83,8 @@
   \begin{columns}[T,onlytextwidth]
     \column{0.25\textwidth}\mkstep{1}{Collect}{\footnotesize The Thai Meteorological Department's forecast, one place a Province. Day after tomorrow: WeatherAPI.com.}{Every hour}
     \column{0.25\textwidth}\mkstep{2}{Rate}{\footnotesize The day's highest heat index: watch, warning, danger or extreme danger.}{Bangkok: Phra Nakhon}
-    \column{0.25\textwidth}\mkstep{3}{Show}{\footnotesize Map by level; national average for today and 2 more days; 5-day trend from the forecasts kept.}{Each page view}
-    \column{0.25\textwidth}\mkstep{4}{Advise}{\footnotesize The ten hottest Provinces, advice for each level, and 1669.}{Same page}
+    \column{0.25\textwidth}\mkstep{3}{Show}{\footnotesize Map by level; national average for today; one chart of the past 5 days, today and 2 more days.}{Each page view}
+    \column{0.25\textwidth}\mkstep{4}{Advise}{\footnotesize The Provinces at each level, the five hottest, the advice, and 1669.}{Same page}
   \end{columns}
   \vfill
   \mknote{No data}{A Province with no data says so, never “safe”. A banner shows when no recent forecast is left.}
@@ -105,9 +105,9 @@
   \renewcommand\arraystretch{1.4}\small
   \begin{tabular}{L{0.18\textwidth}L{0.36\textwidth}L{0.38\textwidth}}
     \mkthead \mkth{Type} & \mkth{Benefit} & \mkth{Evidence / baseline} \\
-    Quantitative & The page loads quickly on a phone. & About 246 KB compressed. A release is blocked past set limits. \\
+    Quantitative & The page loads quickly on a phone. & About 301 KB compressed. A release is blocked past set limits. \\
     \mkalt Quantitative & The level always matches the number shown. & Checked against reference values and the official heat index chart. \\
-    Qualitative & Staff can explain every level. & Each rule is fixed in writing. \\
+    Qualitative & Staff can explain every level. & The page explains each figure. \\
     \mkalt Qualitative & Screen reader and keyboard users get the same information. & Checked automatically to the international accessibility standard. \\
     Health impact & Not yet known. & Baseline not yet measured. \\
   \end{tabular}

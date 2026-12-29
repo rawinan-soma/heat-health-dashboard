@@ -11,7 +11,7 @@
 Added
 
 - การ์ดสี่ใบบอกจำนวนจังหวัดในแต่ละระดับ คือ อันตรายมาก อันตราย เตือนภัย และเฝ้าระวัง แสดงครบทุกระดับแม้จำนวนเป็น 0
-- ปุ่ม "i" ข้างตัวเลข กราฟ ตาราง และแผนที่ เปิดหน้าต่างที่อธิบายว่าค่านั้นมาจากไหน
+- ปุ่ม "i" ที่เวลาของข้อมูล การ์ด กราฟ ตารางอันดับ และแผนที่ เปิดหน้าต่างที่อธิบายว่าค่านั้นมาจากไหน
 - การ์ดจังหวัดที่ร้อนที่สุดบอกอุณหภูมิสูงสุดของจังหวัดนั้นด้วย
 - หน้าต่างรายชื่อครบ 77 จังหวัดปิดได้ด้วยการกดพื้นที่นอกหน้าต่าง
 
@@ -34,7 +34,7 @@ Removed
 Added
 
 - Four cards show how many Provinces are at each level: อันตรายมาก, อันตราย, เตือนภัย and เฝ้าระวัง. Every level shows, also when its number is 0.
-- An "i" button beside each number, chart, table and the map opens a dialog that says where the value comes from.
+- An "i" button at the data time, each card and chart, the ranking and the map opens a dialog that says where the value comes from.
 - The card of the hottest Province also gives its maximum temperature.
 - The list of all 77 Provinces also closes with a press outside it.
 

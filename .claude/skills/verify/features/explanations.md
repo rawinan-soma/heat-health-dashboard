@@ -1,6 +1,6 @@
 # Explanations
 
-A small round button with an "i" stands next to each number, chart, table and the map, and after the data-time line (#114). A press opens a dialog that says where the number comes from. The page has eleven such buttons and eight dialogs, because the four level cards open the same one. A button is named `คำอธิบาย: <what it explains>`. A dialog has a title band, the text and `ปิด`, and scrolls inside when the screen is short. It closes with `ปิด`, Escape or a press on the backdrop, then gives the focus back to its button and leaves a pin on the map in place. The Dashboard Image has no such button.
+A small round button with an "i" stands in each card and chart, the ranking and the map, and after the data-time line (#114). A press opens a dialog that says where the number comes from. The page has eleven such buttons and eight dialogs, because the four level cards open the same one. A button is named `คำอธิบาย: <what it explains>`. A dialog has a title band, the text and `ปิด`, and scrolls inside when the screen is short. It closes with `ปิด`, Escape or a press on the backdrop, then gives the focus back to its button and leaves a pin on the map in place. The Dashboard Image has no such button.
 
 ## Sub-features
 

@@ -225,7 +225,7 @@ For backup, `heat-health-backup.timer` starts `ops/backup.sh` at 02:00 Asia/Bang
 
 ### 10.1 Pipeline
 
-CI runs with `TZ=UTC` on every pull request, and on every push to `main`, `dev` and `spec/**` (#76). It runs the following commands (#13, #14, #15, #24).
+CI runs with `TZ=UTC` on every pull request, and on every push to `main` and `spec/**` (#76). It runs the following commands (#13, #14, #15, #24).
 
 - `pnpm check` runs svelte-check.
 - `pnpm lint` runs prettier and eslint.
@@ -285,7 +285,7 @@ NFR-16 sets no coverage percentage and leaves to the TRD the behaviours that mus
 
 | Version | Date | Author | Change |
 |---|---|---|---|
-| 0.10 | 2026-12-29 | Claude, for the repository owner | Pull requests go into `main` directly, and `dev` is no longer used (owner's decision, 2026-12-29). The branch rule is in §10.2. |
+| 0.10 | 2026-12-29 | Claude, for the repository owner | Pull requests go into `main` directly, and `dev` is no longer used (owner's decision, 2026-12-29). CI no longer runs on a push to `dev`: §10. |
 | 0.9 | 2026-12-29 | Claude, for the repository owner | One writing style for the whole set, with §1 and §10 in shorter parts. The class diagram now has the Regions, the bar charts, the dialog and the zoom to a Region (#93 to #97), and §1 and the component table name the Outlook on the trend chart (#45). OQ-05, OQ-23 and the rest of OQ-34 and OQ-35 are marked as awaiting a decision. No design decision changed. |
 | 0.8 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): the component table and class diagram, the `/` route, NFR-22's row and the read-model tests. The dialog of all 77 Provinces (#94): the component table, NFR-21's row and the accessibility tests. The chart of the Regions (#95): the component table, TD-12, TD-14, the `/` route, the read-model and E2E tests. The chart of the Provinces at each level (#96): the component table, TD-12, the `/` route and the E2E tests. The map's zoom to a Region (#97): the component table, §3, TD-11, NFR-21's row and the E2E tests. |
 | 0.7 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI (#87; ADR 0008): TD-21, and §1, the component table, TD-05 to TD-07, TD-16, TD-17, §5, §7 to §12. §2 and §12 also describe the Partial Day of #82. |

@@ -1,14 +1,14 @@
-# Checks every pull request and every push to main, dev and spec/**, and publishes the tested image
+# Checks every pull request and every push to main and spec/**, and publishes the tested image
 # from main. The workflow never deploys and holds no TMD token: tests use a fake TMD. The only secret
 # it uses is the run's own GITHUB_TOKEN, with packages: write in the publish job alone.
 name: CI
 
 # A work branch runs only through its pull request, so a push to it starts one run, and none before
-# the pull request is open. A push to dev or spec/** while a pull request from that branch is open
+# the pull request is open. A push to spec/** while a pull request from that branch is open
 # starts two: one for the branch and one for the pull request.
 on:
   push:
-    branches: [main, dev, 'spec/**']
+    branches: [main, 'spec/**']
   pull_request:
 
 permissions: {}

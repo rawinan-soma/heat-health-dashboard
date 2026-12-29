@@ -2,12 +2,22 @@
 	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import { scaleLinear, scalePoint } from 'd3-scale';
 	import { celsius, mapLevelOf, mapLevelStyle } from '../map-level.ts';
-	import type { NationalDay } from '../server/dashboard.ts';
+	import type { ForecastDay, NationalDay } from '../server/dashboard.ts';
 	import { thaiShortDate } from '../thai-date.ts';
 	import Card from './Card.svelte';
 
-	/** `trend` is the past days from History, `outlook` today and the forecast days. */
-	let { trend, outlook }: { trend: NationalDay[]; outlook: NationalDay[] } = $props();
+	let {
+		trend,
+		national,
+		forecast
+	}: {
+		/** The past days, from History. */
+		trend: NationalDay[];
+		/** Today, the first day of the Outlook. */
+		national: NationalDay;
+		/** The days after today, which end the Outlook. */
+		forecast: ForecastDay[];
+	} = $props();
 
 	type Source = 'trend' | 'outlook';
 	type ChartDay = NationalDay & { source: Source };
@@ -16,11 +26,11 @@
 	const HEIGHT = 190;
 	const margin = { top: 26, right: 12, bottom: 44, left: 32 };
 
+	const outlook = $derived<NationalDay[]>([national, ...forecast]);
 	const days: ChartDay[] = $derived([
 		...trend.map((day) => ({ ...day, source: 'trend' as const })),
 		...outlook.map((day) => ({ ...day, source: 'outlook' as const }))
 	]);
-	const today = $derived(outlook[0]?.date);
 	const points = $derived(
 		days.flatMap((day) =>
 			day.reading ? [{ ...day, value: day.reading.nationalHeatIndex, reading: day.reading }] : []
@@ -65,6 +75,16 @@
 		}))
 	]);
 	const step = $derived(x.step());
+
+	/** What a reader must know of a forecast day: that its value may yet rise, or that it is not TMD's. */
+	const notes = $derived(
+		forecast.flatMap(({ date, reading, source }) => {
+			if (source === 'weatherapi') return [`${thaiShortDate(date)}: ที่มา WeatherAPI.com`];
+			if (reading?.coveredUntil === undefined) return [];
+			const hour = String(reading.coveredUntil).padStart(2, '0');
+			return [`${thaiShortDate(date)}: ข้อมูลถึง ${hour}.00 น.`];
+		})
+	);
 </script>
 
 <Card tag="section" class="trend" aria-labelledby="trend-heading">
@@ -73,22 +93,20 @@
 		<span>
 			<span class="phrase">แนวโน้ม {trend.length} วันที่ผ่านมา</span>
 			<span class="phrase">และการคาดการณ์ {outlook.length} วัน</span>
-			<small>ดัชนีความร้อนเฉลี่ยทั้งประเทศ</small>
+			<small>ดัชนีความร้อนสูงสุดเฉลี่ยทั้งประเทศ</small>
 		</span>
 	</h2>
 	<svg viewBox="0 0 {WIDTH} {HEIGHT}" aria-hidden="true">
-		{#if today}
-			<rect
-				class="today"
-				data-date={today}
-				x={x(today)! - step / 2}
-				y={4}
-				width={step}
-				height={HEIGHT - 4}
-				rx="6"
-			/>
-			<text class="today-label" x={x(today)} y={17} text-anchor="middle">วันนี้</text>
-		{/if}
+		<rect
+			class="today"
+			data-date={national.date}
+			x={x(national.date)! - step / 2}
+			y={4}
+			width={step}
+			height={HEIGHT - 4}
+			rx="6"
+		/>
+		<text class="today-label" x={x(national.date)} y={17} text-anchor="middle">วันนี้</text>
 		{#each y.ticks(4) as tick (tick)}
 			<line class="grid" x1={margin.left} x2={WIDTH - margin.right} y1={y(tick)} y2={y(tick)} />
 			<text class="tick" x={margin.left - 6} y={y(tick)} dy="0.32em" text-anchor="end">{tick}</text>
@@ -146,9 +164,14 @@
 			ค่าคาดการณ์
 		</li>
 	</ul>
+	{#if notes.length}
+		<p class="notes">
+			{#each notes as note (note)}<span>{note}</span>{/each}
+		</p>
+	{/if}
 	<div class="visually-hidden">
 		<table>
-			<caption>ดัชนีความร้อนเฉลี่ยทั้งประเทศ {trend.length} วันที่ผ่านมา</caption>
+			<caption>ดัชนีความร้อนสูงสุดเฉลี่ยทั้งประเทศ {trend.length} วันที่ผ่านมา</caption>
 			<thead>
 				<tr><th scope="col">วันที่</th><th scope="col">ดัชนีความร้อน</th><th scope="col">ระดับ</th></tr>
 			</thead>
@@ -245,6 +268,15 @@
 	.legend svg {
 		width: 40px;
 		margin: 0;
+	}
+	.notes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+		justify-content: center;
+		margin: 0.25rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.8125rem;
 	}
 	/* On a wrapper, not the table: Firefox draws a table's caption outside the clipped box. */
 	.visually-hidden {

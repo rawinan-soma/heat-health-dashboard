@@ -8,8 +8,6 @@
 	import { provinceShape } from '../province-shapes.ts';
 	import { dataTimeLine } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
-	import ForecastCards from './ForecastCards.svelte';
-	import LevelChart from './LevelChart.svelte';
 	import NationalCards from './NationalCards.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
 	import ProvinceRanking from './ProvinceRanking.svelte';
@@ -81,7 +79,7 @@
 			{@render headerEnd?.()}
 		</header>
 		<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
-		<main class:no-forecast={!data.forecast.length}>
+		<main>
 			<div class="area cards">
 				<NationalCards
 					national={data.national}
@@ -102,16 +100,10 @@
 					onselect={select}
 				/>
 			</div>
-			{#if data.forecast.length}
-				<div class="area forecast"><ForecastCards forecast={data.forecast} /></div>
-			{/if}
 			<div class="area trend">
-				<TrendChart trend={data.trend} outlook={[data.national, ...data.forecast]} />
+				<TrendChart trend={data.trend} national={data.national} forecast={data.forecast} />
 			</div>
 			<div class="area regions"><RegionChart regions={data.regions} /></div>
-			<div class="area counts">
-				<LevelChart levelCounts={data.levelCounts} missingProvinces={data.missingProvinces} />
-			</div>
 			<div class="area advice"><AdviceTable /></div>
 		</main>
 		<SiteFooter />
@@ -215,16 +207,7 @@
 			grid-template-areas:
 				'cards cards'
 				'map ranking'
-				'forecast trend'
-				'regions counts'
-				'advice advice';
-		}
-		main.no-forecast {
-			grid-template-areas:
-				'cards cards'
-				'map ranking'
-				'trend trend'
-				'regions counts'
+				'trend regions'
 				'advice advice';
 		}
 	}
@@ -234,15 +217,8 @@
 			grid-template-rows: auto 1fr auto auto;
 			grid-template-areas:
 				'map map map map cards cards cards cards cards cards cards cards'
-				'map map map map forecast forecast forecast trend trend trend trend trend'
-				'regions regions regions regions counts counts counts counts ranking ranking ranking ranking'
-				'advice advice advice advice advice advice advice advice advice advice advice advice';
-		}
-		main.no-forecast {
-			grid-template-areas:
-				'map map map map cards cards cards cards cards cards cards cards'
 				'map map map map trend trend trend trend trend trend trend trend'
-				'regions regions regions regions counts counts counts counts ranking ranking ranking ranking'
+				'regions regions regions regions regions regions ranking ranking ranking ranking ranking ranking'
 				'advice advice advice advice advice advice advice advice advice advice advice advice';
 		}
 	}
@@ -253,9 +229,6 @@
 		.map {
 			grid-area: map;
 		}
-		.forecast {
-			grid-area: forecast;
-		}
 		.ranking {
 			grid-area: ranking;
 		}
@@ -264,9 +237,6 @@
 		}
 		.regions {
 			grid-area: regions;
-		}
-		.counts {
-			grid-area: counts;
 		}
 		.advice {
 			grid-area: advice;

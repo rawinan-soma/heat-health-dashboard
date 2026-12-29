@@ -74,8 +74,3 @@ export function dataTimeLine({
 	const slot = date === today ? time : `${thaiShortDate(date)} ${time}`;
 	return `คาดการณ์สูงสุดวันนี้ ${thaiDate(today)} (ข้อมูล ณ ${slot})`;
 }
-
-/** A forecast card's heading for `date`, `offset` days after today: tomorrow by name, later days by date alone. */
-export function forecastDayLabel(offset: number, date: string): string {
-	return offset === 1 ? `พรุ่งนี้ ${thaiShortDate(date)}` : thaiShortDate(date);
-}

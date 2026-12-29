@@ -18,7 +18,7 @@ import {
 } from './database.ts';
 import { copyImage, runDashboardImage } from './image-job.ts';
 import { layoutBoxes, layoutProblems, regionSelect, zoomProblems } from './page-layout.ts';
-import { expectedForecastCards } from './scenario.ts';
+import { WEATHERAPI_NOTE } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
@@ -75,13 +75,12 @@ test('renders the image page in the wide-screen layout with its Data Time, addre
 	await expect(page.getByText('ข้อมูล ณ 13 ธ.ค. 2569 06.00 น.')).toBeVisible();
 	await expect(page.getByText(SITE_URL)).toBeVisible();
 	await expect(page.getByText('ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com')).toBeVisible();
-	await expect(page.locator('.forecast li')).toHaveText(expectedForecastCards(2), {
-		useInnerText: true
-	});
+	await expect(page.getByText(WEATHERAPI_NOTE)).toBeVisible();
 	await expect(page.getByRole('link', { name: /บันทึกเป็นภาพ/ })).toHaveCount(0);
 	await expect(page.getByRole('tooltip')).toHaveCount(0);
 	await expect(page.getByText(TAP_HINT), 'nothing can be tapped in an image').toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'ดูเพิ่มเติม' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^คำอธิบาย/ })).toHaveCount(0);
 	await expect(page.locator('dialog')).toHaveCount(0);
 	await expect(regionSelect(page)).toHaveCount(0);
 	expect(await zoomProblems(page, null), 'the whole country').toEqual([]);

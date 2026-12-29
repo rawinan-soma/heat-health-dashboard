@@ -30,11 +30,11 @@ The highest hourly Heat Index at a Point over one calendar day (Asia/Bangkok). A
 **Province Heat Index**:
 A Province's Daily Max Heat Index: the value at its Point. It describes that Point, so another part of the Province, or another Bangkok khet, may be hotter.
 
-**National Heat Index** (ค่าเฉลี่ยทั้งประเทศ):
+**National Heat Index** (ดัชนีความร้อนสูงสุดเฉลี่ยทั้งประเทศ):
 The mean of the Province Heat Indexes for one day, over the Provinces that have a reading that day (all 77 when none is missing). It averages the unrounded values, then rounds half up to one decimal place and is classified like a Province Heat Index. A Province with no reading is left out, never counted as zero.
 _Avoid_: National max, country heat index
 
-**Region Heat Index** (ค่าเฉลี่ยรายภาค):
+**Region Heat Index** (ดัชนีความร้อนสูงสุดเฉลี่ยรายภาค):
 The mean of today's Province Heat Indexes in one Region, over its Provinces with a reading, averaged, rounded and classified as for the National Heat Index. A Region has a value only when at least half of its Provinces have a reading; otherwise it has no value.
 _Avoid_: Regional max, zone average
 
@@ -43,7 +43,7 @@ The National Heat Index of each of the five days before today, from History only
 _Avoid_: History chart, past forecast
 
 **Outlook** (การคาดการณ์):
-The National Heat Index of today and the next two days. Today and tomorrow come from the Current Forecast. Today has a value only when the Current Forecast covers it from 10:00 to 18:00. Tomorrow also has a value when it is a Partial Day. Its forecast card then shows its Covered Until, and the chart does not. The day after tomorrow comes from WeatherAPI.com only, never from TMD, and its card names that source. A Point has a value for it only when WeatherAPI.com gave every hour from 10:00 to 18:00, and for at most 24 hours after that fetch. At midnight a day passes from WeatherAPI.com to the Current Forecast, so its value can change although the weather forecast did not.
+The National Heat Index of today and the next two days, which the page shows on the chart after the Trend. Today and tomorrow come from the Current Forecast. Today has a value only when the Current Forecast covers it from 10:00 to 18:00. Tomorrow also has a value when it is a Partial Day. A note under the chart then gives its Covered Until. The day after tomorrow comes from WeatherAPI.com only, never from TMD, and a note under the chart names that source. A Point has a value for it only when WeatherAPI.com gave every hour from 10:00 to 18:00, and for at most 24 hours after that fetch. At midnight a day passes from WeatherAPI.com to the Current Forecast, so its value can change although the weather forecast did not.
 _Avoid_: Forecast trend, prediction, ค่าพยากรณ์
 
 **Partial Day** (วันที่ข้อมูลยังไม่ครบ):
@@ -61,11 +61,11 @@ The Department of Health category a Province Heat Index falls into: เฝ้า
 _Avoid_: Alert level, severity, danger level
 
 **Dangerous Province** (จังหวัดระดับอันตรายมากและอันตราย):
-A Province whose Risk Level today is อันตรายมาก or อันตราย. The page does not count them as one group: two cards count the Provinces at the two highest Risk Levels present today, which may be lower ones, a chart counts them at every level, and the Province Ranking names the hottest.
+A Province whose Risk Level today is อันตรายมาก or อันตราย. The page does not count them as one group: four cards count the Provinces at each Risk Level, and the Province Ranking names the hottest.
 _Avoid_: Hot province, alert province
 
 **Province Ranking** (อันดับจังหวัด):
-The Provinces with a reading today, the highest Province Heat Index first. The page shows the first ten, whatever their Risk Level, and the whole ranking on request.
+The Provinces with a reading today, the highest Province Heat Index first. The page shows the first five, whatever their Risk Level, and the whole ranking on request.
 _Avoid_: Top list, hottest provinces
 
 ### Fetching

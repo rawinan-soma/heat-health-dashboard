@@ -1,16 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dateBkk } from '../../src/lib/server/bangkok-time.ts';
-import { thaiShortDate } from '../../src/lib/thai-date.ts';
-import {
-	EXPIRED_URL,
-	FETCHED_NOW,
-	FETCHED_URL,
-	GAP_URL,
-	NEXT_MORNING_NOW,
-	NEXT_MORNING_URL,
-	TREND_URL
-} from './database.ts';
-import { expectedNational, expectedTrend, PARTIAL_TREND_DAY, todayHeatIndex } from './scenario.ts';
+import { EXPIRED_URL, FETCHED_URL, GAP_URL, NEXT_MORNING_URL, TREND_URL } from './database.ts';
+import { expectedNational, expectedTrend, PARTIAL_TREND_DAY, WEATHERAPI_NOTE } from './scenario.ts';
 
 const trend = (page: Page) =>
 	page.getByRole('region', { name: /^แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ 3 วัน/ });
@@ -18,7 +8,16 @@ const trend = (page: Page) =>
 type Source = 'trend' | 'outlook';
 
 /** The servers' day in Asia/Bangkok: the first day of the Outlook. */
-const FETCHED_TODAY = dateBkk(FETCHED_NOW);
+const FETCHED_TODAY = expectedNational.outlook[0].date;
+
+/** The Outlook where every Point reads the recorded hours, over the same days. */
+const sampleOutlook = expectedNational.outlook.map((day, i) => ({
+	...day,
+	value: ['38.2', '37.2', '36.4'][i]
+}));
+
+/** What the page notes under the legend about the days of the Outlook. */
+const notes = (page: Page) => trend(page).getByRole('paragraph').locator('span');
 
 /** Each marker of `source` with its date and value as the DOM states them, left to right. */
 const markers = (page: Page, source: Source = 'trend') =>
@@ -75,22 +74,21 @@ test.describe('with values for four of the five days', () => {
 		);
 	});
 
-	test('follows the trend with the Outlook of today and the forecast days, as the cards give them', async ({
+	test('follows the trend with the Outlook of today and the forecast days, with the source of the last', async ({
 		page
 	}) => {
 		await page.goto('/');
-		const outlook = await shownOutlook(page);
-		expect(outlook).toEqual(await cardOutlook(page));
-		expect(outlook.every((day) => day.value !== '—')).toBe(true);
+		expect(await shownOutlook(page)).toEqual(sampleOutlook);
+		await expect(notes(page)).toHaveText([WEATHERAPI_NOTE]);
 		const shown = await markers(page, 'outlook');
 		expect(shown.map(({ date, value }) => ({ date, value }))).toEqual(
-			outlook.map(({ date, value }) => ({ date, value }))
+			sampleOutlook.map(({ date, value }) => ({ date, value }))
 		);
 		const lastTrendX = (await markers(page)).at(-1)!.x;
 		expect(shown.every((point) => point.x > lastTrendX)).toBe(true);
 		await expect(trend(page).locator('text.day')).toHaveText([
 			...expectedTrend.map((d) => d.label),
-			...outlook.map((d) => d.label)
+			...sampleOutlook.map((d) => d.label)
 		]);
 	});
 
@@ -112,15 +110,18 @@ test.describe('with values for four of the five days', () => {
 
 	test('highlights today and explains both lines in a legend', async ({ page }) => {
 		await page.goto('/');
-		const [today] = await cardOutlook(page);
-		await expect(trend(page).locator('rect.today')).toHaveAttribute('data-date', today.date);
+		await expect(trend(page).locator('rect.today')).toHaveAttribute('data-date', FETCHED_TODAY);
 		await expect(trend(page).locator('text.today-label')).toHaveText('วันนี้');
 		await expect(trend(page).getByRole('listitem')).toHaveText(['ข้อมูลย้อนหลัง', 'ค่าคาดการณ์']);
 	});
 
 	test('gives the same values as a table for screen readers', async ({ page }) => {
 		await page.goto('/');
-		const rows = trend(page).getByRole('table').locator('tbody tr');
+		const table = trend(page).getByRole('table', {
+			name: 'ดัชนีความร้อนสูงสุดเฉลี่ยทั้งประเทศ 5 วันที่ผ่านมา',
+			exact: true
+		});
+		const rows = table.locator('tbody tr');
 		await expect(rows).toHaveText(
 			expectedTrend.map(({ label, heatIndex, level }) =>
 				heatIndex
@@ -149,14 +150,13 @@ async function expectDashedLineFrom(page: Page, date: string) {
 	expect(start.y).toBeCloseTo(Number(await point.getAttribute('cy')), 3);
 }
 
-/** Expects the Outlook's markers on the days of the cards that have a value. */
-async function expectOutlookAsCards(page: Page, today: string) {
-	const cards = (await cardOutlook(page, today)).filter((day) => day.value !== '—');
+/** Expects the days of the Outlook, with a marker on each that has a value. */
+async function expectOutlook(page: Page, days: { date: string; label: string; value: string }[]) {
+	expect(await shownOutlook(page)).toEqual(days);
 	const outlook = await markers(page, 'outlook');
 	expect(outlook.map(({ date, value }) => ({ date, value }))).toEqual(
-		cards.map(({ date, value }) => ({ date, value }))
+		days.filter(({ value }) => value !== '—').map(({ date, value }) => ({ date, value }))
 	);
-	expect(outlook[0].date).toBe(today);
 }
 
 test.describe('on the first day, after one fetch', () => {
@@ -167,8 +167,7 @@ test.describe('on the first day, after one fetch', () => {
 		expect(await markers(page)).toEqual([]);
 		await expect(trend(page).locator('path[data-source="trend"]')).toHaveCount(0);
 		await expect(trend(page).locator('text.value.trend')).toHaveText(Array(5).fill('—'));
-		await expectOutlookAsCards(page, FETCHED_TODAY);
-		expect(await markers(page, 'outlook')).toHaveLength(3);
+		await expectOutlook(page, expectedNational.outlook);
 		await expectDashedLineFrom(page, FETCHED_TODAY);
 	});
 });
@@ -179,11 +178,15 @@ test.describe('the next morning', () => {
 	test('draws the first day as the one past point, joined to the Outlook', async ({ page }) => {
 		await page.goto('/');
 		expect((await markers(page)).map(({ date, value }) => ({ date, value }))).toEqual([
-			{ date: FETCHED_TODAY, value: expectedNational.today.heatIndex }
+			{ date: FETCHED_TODAY, value: expectedNational.outlook[0].value }
 		]);
-		await expectOutlookAsCards(page, dateBkk(NEXT_MORNING_NOW));
 		// WeatherAPI gave only the day that is tomorrow now, which comes from TMD.
-		expect(await markers(page, 'outlook')).toHaveLength(2);
+		await expectOutlook(page, [
+			{ date: '2026-12-14', label: '14 ธ.ค.', value: '37.3' },
+			{ date: '2026-12-15', label: '15 ธ.ค.', value: '37.3' },
+			{ date: '2026-12-16', label: '16 ธ.ค.', value: '—' }
+		]);
+		await expect(notes(page), 'also without a value').toHaveText(['16 ธ.ค.: ที่มา WeatherAPI.com']);
 		await expectDashedLineFrom(page, FETCHED_TODAY);
 	});
 });
@@ -194,7 +197,7 @@ test.describe('with no values for yesterday', () => {
 	test('starts the dashed line at today, leaving the earlier day unjoined', async ({ page }) => {
 		await page.goto('/');
 		expect((await markers(page)).map((point) => point.date)).toEqual(['2026-12-11']);
-		await expectOutlookAsCards(page, FETCHED_TODAY);
+		await expectOutlook(page, sampleOutlook);
 		await expectDashedLineFrom(page, FETCHED_TODAY);
 	});
 });
@@ -236,20 +239,4 @@ function shownOutlook(page: Page) {
 				value: node.nextElementSibling!.textContent!.trim()
 			}))
 		);
-}
-
-/** Today's National Heat Index card and the forecast cards, as the Outlook must show them. */
-async function cardOutlook(page: Page, today = FETCHED_TODAY) {
-	const todayValue = await todayHeatIndex(page);
-	const forecast = await page.locator('.forecast li').evaluateAll((nodes) =>
-		nodes.map((node) => ({
-			date: node.getAttribute('data-date')!,
-			value: node.querySelector('.value')!.textContent!.trim()
-		}))
-	);
-	return [{ date: today, value: todayValue }, ...forecast].map(({ date, value }) => ({
-		date,
-		label: thaiShortDate(date),
-		value: value.replace(' °C', '')
-	}));
 }

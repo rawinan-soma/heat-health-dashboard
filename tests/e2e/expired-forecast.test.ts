@@ -7,7 +7,7 @@ test.use({ baseURL: EXPIRED_URL });
 test('no value older than 24 hours is shown: the banner is up, every Province is grey, and the page says when its data was last fetched', async ({
 	page
 }) => {
-	await expectNoForecastPage(page, 'ข้อมูล ณ 12 ธ.ค. 2569 06.00 น.');
+	await expectNoForecastPage(page, 'ข้อมูล ณ วันที่ 12 ธ.ค. 2569 เวลา 06.00 น.');
 });
 
 test('/health is unavailable once every Point has expired', async ({ request }) => {

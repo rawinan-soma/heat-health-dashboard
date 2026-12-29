@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { FETCHED_URL } from './database.ts';
+import { EXPIRED_URL, FETCHED_URL, REGIONS_URL, SHORT_DAYS_URL } from './database.ts';
 import {
 	ADVICE_AT_RISK,
 	ADVICE_PUBLIC,
@@ -11,11 +11,13 @@ import {
 	EMERGENCY_LINES,
 	expectedAdvice,
 	expectedFooterLines,
+	infoButton,
 	inside,
 	layoutBoxes,
 	layoutProblems,
 	mapCanvas,
 	pageSections,
+	sidewaysScroll,
 	textLines,
 	WIDE_MIN_WIDTH
 } from './page-layout.ts';
@@ -26,23 +28,32 @@ test.use({ baseURL: FETCHED_URL });
 const SHADE_NOTE = 'ดัชนีความร้อนเป็นค่าในที่ร่ม หากอยู่กลางแดดจัดอาจสูงขึ้นได้ถึง 7.5 °C (OSHA)';
 
 const PHONE = { width: 360, height: 800 };
-const WIDE_PHONE = { width: 430, height: 932 };
-const TABLET = { width: 900, height: 1000 };
 const DESKTOP = { width: 1280, height: 900 };
 
-for (const viewport of [PHONE, WIDE_PHONE]) {
-	test(`stacks the parts in one column in the order of #92 with the legend under the map, at ${viewport.width} px`, async ({
+for (const width of [360, 390, 430, 760, 761, 900, 1024, 1179, 1180, 1280, 1440]) {
+	test(`lays the parts out as #114 has them, with no sideways scroll, at ${width} px`, async ({
 		page
 	}) => {
-		await page.setViewportSize(viewport);
-		await page.goto('/');
-		expect(layoutProblems(await layoutBoxes(page), viewport.width)).toEqual([]);
-		const overflow = await page.evaluate(
-			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
-		);
-		expect(overflow, 'no sideways scroll').toBe(0);
+		await page.setViewportSize({ width, height: 900 });
+		// A tie and long level names, one short name, and no reading at all.
+		for (const url of [REGIONS_URL, SHORT_DAYS_URL, EXPIRED_URL]) {
+			await page.goto(url);
+			await page.evaluate(() => document.fonts.ready);
+			expect(layoutProblems(await layoutBoxes(page), width), url).toEqual([]);
+			expect(await sidewaysScroll(page), url).toBe(0);
+		}
 	});
 }
+
+test('does not scroll sideways at 320 px, where the layout is that of a phone', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 800 });
+	await page.goto(REGIONS_URL);
+	await page.evaluate(() => document.fonts.ready);
+	expect(layoutProblems(await layoutBoxes(page), 320)).toEqual([]);
+	expect(await sidewaysScroll(page)).toBe(0);
+});
 
 for (const { width, path } of [
 	{ width: 320, path: '/' },
@@ -68,15 +79,7 @@ for (const { width, path } of [
 	});
 }
 
-test('puts the cards on top, the map beside the ranking and the forecast beside the trend, at 900 px', async ({
-	page
-}) => {
-	await page.setViewportSize(TABLET);
-	await page.goto('/');
-	expect(layoutProblems(await layoutBoxes(page), TABLET.width)).toEqual([]);
-});
-
-for (const width of [320, 360, 761, 768, 1024, 1280]) {
+for (const width of [320, 360, 390, 760, 761, 900, 1024, 1179, 1180, 1280, 1440]) {
 	test(`keeps the ranking table and its button inside their card, at ${width} px`, async ({
 		page
 	}) => {
@@ -89,30 +92,32 @@ for (const width of [320, 360, 761, 768, 1024, 1280]) {
 	});
 }
 
-for (const width of [320, 360, 1024, 1280, 1440]) {
+for (const width of [320, 360, 390, 761, 900, 1024, 1179, 1180, 1280, 1440]) {
 	test(`breaks the trend heading only between its two phrases, at ${width} px`, async ({
 		page
 	}) => {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/');
 		await page.evaluate(() => document.fonts.ready);
-		const heading = pageSections(page).trend.getByRole('heading', { level: 2 });
+		const { trend } = pageSections(page);
+		const heading = trend.getByRole('heading', { level: 2 });
+		const info = (await boxOf(infoButton(page, 'แนวโน้มและการคาดการณ์')))!;
 		const past = heading.getByText('แนวโน้ม 5 วันที่ผ่านมา', { exact: true });
 		const coming = heading.getByText('และการคาดการณ์ 3 วัน', { exact: true });
 		for (const phrase of [past, coming]) {
 			// An inline element has one client rect per line it is on.
 			expect(await phrase.evaluate((node) => node.getClientRects().length)).toBe(1);
-			expect(inside((await boxOf(phrase))!, (await boxOf(heading))!)).toBe(true);
+			const box = (await boxOf(phrase))!;
+			expect(inside(box, (await boxOf(trend))!)).toBe(true);
+			expect(box.right).toBeLessThanOrEqual(info.left);
 		}
 		const [first, second] = [(await boxOf(past))!, (await boxOf(coming))!];
-		// The wide screen's trend card has room for both phrases on one line since #92.
-		if (width < WIDE_MIN_WIDTH) expect(second.top).toBeGreaterThan(first.top);
-		else expect(second.left).toBeGreaterThanOrEqual(first.right);
+		if (width >= WIDE_MIN_WIDTH) expect(second.top, 'on one line').toBe(first.top);
 	});
 }
 
 for (const { width, path } of [
-	...[360, 375, 480, 761, 900, 1024, 1280].map((width) => ({ width, path: '/' })),
+	...[360, 375, 480, 761, 900, 1024, 1180, 1280].map((width) => ({ width, path: '/' })),
 	{ width: 1280, path: '/dashboard-image' }
 ]) {
 	test(`writes the emergency text on three lines from one left edge, and the shade note under the legend, on ${path} at ${width} px`, async ({
@@ -154,22 +159,6 @@ test.describe('on a 360 px phone', () => {
 
 test.describe('on a wide screen', () => {
 	test.use({ viewport: DESKTOP });
-
-	test('puts the map on the left, the cards over the forecast and the trend, and the Regions, the counts and the ranking under them', async ({
-		page
-	}) => {
-		await page.goto('/');
-		expect(layoutProblems(await layoutBoxes(page), DESKTOP.width)).toEqual([]);
-	});
-
-	test('stacks the two forecast days', async ({ page }) => {
-		await page.goto('/');
-		const days = pageSections(page).forecast.getByRole('listitem');
-		await expect(days).toHaveCount(2);
-		const [tomorrow, dayAfter] = [await boxOf(days.first()), await boxOf(days.last())];
-		expect(dayAfter!.top).toBeGreaterThanOrEqual(tomorrow!.bottom);
-		expect(dayAfter!.left).toBe(tomorrow!.left);
-	});
 
 	test('shows the advice as a table with one row per level, lowest first', async ({ page }) => {
 		await page.goto('/');

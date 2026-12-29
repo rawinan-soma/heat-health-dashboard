@@ -18,7 +18,7 @@ const labels: Record<MapLevel, string> = {
 /**
  * Each level's colours, which mark levels only and are used for nothing else: `color` fills the map,
  * the legend swatch and the badge, `ink` is the badge's text on `color`, and `tint` is the
- * background of the level's row in the advice table and of its national card. DESIGN.md lists the same
+ * background of the level's row in the advice table and of its card. DESIGN.md lists the same
  * values.
  */
 const palette: Record<MapLevel, { color: string; ink: string; tint: string }> = {
@@ -33,11 +33,13 @@ const palette: Record<MapLevel, { color: string; ink: string; tint: string }> = 
 /** A value in °C as the page shows it, with one decimal place. */
 export const celsius = (value: number) => `${value.toFixed(1)} °C`;
 
-/** Each band's range runs from its minimum to just below the next band, at the 0.1 °C rounding. */
+/** The highest value of a band under the highest: just below the next band, at the 0.1 °C rounding. */
+export const bandMax = (index: number) => riskLevels[index - 1].min - 0.1;
+
 function bandRange(index: number): string {
 	const { min } = riskLevels[index];
 	if (index === 0) return `≥ ${celsius(min)}`;
-	return `${min.toFixed(1)}–${celsius(riskLevels[index - 1].min - 0.1)}`;
+	return `${min.toFixed(1)}–${celsius(bandMax(index))}`;
 }
 
 /** Legend order, highest first. */

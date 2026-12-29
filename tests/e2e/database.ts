@@ -114,6 +114,9 @@ export const REGIONS_URL = `http://127.0.0.1:${REGIONS_PORT}`;
 /** forecast-days.test.ts serves the fetched database here with fewer forecast days. */
 export const FEWER_DAYS_PORT = 4183;
 
+/** today-cards.test.ts serves a database of its own here, where no Province reaches a Risk Level. */
+export const COOL_PORT = 4185;
+
 /**
  * A copy of the full database with a year of older hours, which the render-time gate makes and
  * starts its own servers on, one at a time.

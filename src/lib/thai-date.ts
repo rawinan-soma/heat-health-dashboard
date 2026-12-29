@@ -53,29 +53,11 @@ export function thaiDateTime(instant: Date): string {
 }
 
 /**
- * The line under the page's title: the day the values forecast and the Data Time, whose date is
- * given only when it is not today. Without a reading today it names the Data Time alone. Null when
- * there is no Data Time.
+ * The line under the page's name, from the Data Time alone: "ข้อมูล ณ วันที่ 13 ธ.ค. 2569" and
+ * "เวลา 11.00 น.". It may break only between the two. Null when there is no Data Time.
  */
-export function dataTimeLine({
-	today,
-	dataTime,
-	hasReading
-}: {
-	/** The Asia/Bangkok day the page shows, YYYY-MM-DD. */
-	today: string;
-	dataTime: Date | null;
-	hasReading: boolean;
-}): string | null {
+export function dataTimeLine(dataTime: Date | null): { date: string; time: string } | null {
 	if (!dataTime) return null;
-	if (!hasReading) return `ข้อมูล ณ ${thaiDateTime(dataTime)}`;
 	const { date, hour, minute } = bangkokParts(dataTime);
-	const time = `${hour}.${minute} น.`;
-	const slot = date === today ? time : `${thaiShortDate(date)} ${time}`;
-	return `คาดการณ์สูงสุดวันนี้ ${thaiDate(today)} (ข้อมูล ณ ${slot})`;
-}
-
-/** A forecast card's heading for `date`, `offset` days after today: tomorrow by name, later days by date alone. */
-export function forecastDayLabel(offset: number, date: string): string {
-	return offset === 1 ? `พรุ่งนี้ ${thaiShortDate(date)}` : thaiShortDate(date);
+	return { date: `ข้อมูล ณ วันที่ ${thaiDate(date)}`, time: `เวลา ${hour}.${minute} น.` };
 }

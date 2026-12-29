@@ -1,12 +1,13 @@
 <script lang="ts">
 	import DashboardPage from '../../lib/components/DashboardPage.svelte';
+	import { PAGE_NAME, PAGE_NAME_ENGLISH } from '../../lib/page-name.ts';
 	import { thaiDateTime } from '../../lib/thai-date.ts';
 
 	let { data } = $props();
 </script>
 
 <svelte:head>
-	<title>ภาพแดชบอร์ด ดัชนีความร้อนรายจังหวัด</title>
+	<title>ภาพแดชบอร์ด {PAGE_NAME} {PAGE_NAME_ENGLISH}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

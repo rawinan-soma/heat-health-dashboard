@@ -16,6 +16,7 @@ import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { mapLevels, mapLevelStyle, type MapLevel } from '../../../../src/lib/map-level.ts';
+import { PAGE_NAME, PAGE_NAME_ENGLISH } from '../../../../src/lib/page-name.ts';
 import { provinces } from '../../../../src/lib/reference/index.ts';
 import { regionOf, regions, type Region } from '../../../../src/lib/reference/regions.ts';
 import { dateBkk, hourlySlotAt } from '../../../../src/lib/server/bangkok-time.ts';
@@ -46,6 +47,7 @@ import {
 	everyProvinceDialog,
 	expectedAdvice,
 	expectedFooterLines,
+	infoButton,
 	inside,
 	layoutBoxes,
 	layoutProblems,
@@ -57,6 +59,11 @@ import {
 	tooltipProblems,
 	zoomProblems
 } from '../../../../tests/e2e/page-layout.ts';
+import {
+	expectedExplanations,
+	expectedTrendTexts,
+	infoButtons
+} from '../../../../tests/e2e/expected-explanations.ts';
 import { tabToProvince } from '../../../../tests/e2e/keyboard.ts';
 import { pointInsideProvince } from '../../../../tests/e2e/province-point.ts';
 import {
@@ -66,12 +73,12 @@ import {
 	PAGE_BUDGET
 } from '../../../../tests/gates/measure.ts';
 import {
-	expectedForecastCards,
+	coolRespond,
+	expectedCardsApart,
+	expectedCoolCards,
 	expectedNational,
 	expectedProvinces,
 	expectedRanking,
-	expectedCounts,
-	expectedCountsApart,
 	expectedRegions,
 	expectedRegionsApart,
 	expectedShortDays,
@@ -88,9 +95,8 @@ import {
 	SERVER_ERROR,
 	shortDaysRespond,
 	todayCards,
-	todayHeatIndex,
 	trendRespond,
-	WEATHERAPI_SOURCE,
+	WEATHERAPI_NOTE,
 	type RegionBar,
 	type TodayCards
 } from '../../../../tests/e2e/scenario.ts';
@@ -103,7 +109,7 @@ const usage =
   image   --run <id> [--url <url>]   (makes the Dashboard Image with the job entry, or the dashboard-image container of a compose run; --url is for a node run)
   doctor  --run <id>
   backup  --run <id>                 (a --target compose run: backup while writing, then restore)
-  drive   <page|layout|map|tooltip|zoom|provinces|dialog|cards|trend|charts|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
+  drive   <page|layout|map|tooltip|zoom|provinces|dialog|explanations|cards|trend|charts|health|weight|a11y> --run <id> [--browser chromium|firefox] [--viewport <w>x<h>] [prov codes...]
   stop    --run <id>
   list
 
@@ -113,7 +119,8 @@ Scenarios: ${Object.entries(scenarios)
 
 const ROOT = resolve(import.meta.dirname, '../../../..');
 const RUNS = join(ROOT, '.verify');
-const TITLE = 'ดัชนีความร้อนรายจังหวัด';
+const HEADING = new RegExp(`<h1[^>]*>${PAGE_NAME}`);
+const TITLE = `${PAGE_NAME} ${PAGE_NAME_ENGLISH}`;
 
 /** What the fake TMD answers the fetch job on its Asia/Bangkok day. */
 type Answers = (day: string) => RespondTmd;
@@ -132,24 +139,22 @@ type Scenario = {
 	pinned?: {
 		levels: Record<string, string>;
 		tooltip?(provCode: string): string;
-		/** The national cards, for a page showing `shown` days after today. */
-		cards?(shown: number): PinnedCards;
+		/** The data-time line, or null for none, and today's cards. */
+		cards?: PinnedCards;
+		/** Today and the two days after it on the chart, of which the page shows FORECAST_DAYS + 1. */
+		outlook?: OutlookDay[];
 		/** The trend's days, oldest first, as `<date> <value or ->`. */
 		trend?: string[];
 		/** The Province Ranking's rows, or its one no-data line. */
 		ranking?: string[];
 		/** What the chart of the Regions shows, in its order. */
 		regions?: RegionBar[];
-		/** What the chart of the counts shows, as `<level> <count>`, and the line under it. */
-		counts?: string[];
 	};
 };
 
-type PinnedCards = TodayCards & {
-	stamp: string;
-	forecastHeading: string | null;
-	forecast: string[];
-};
+type PinnedCards = Partial<TodayCards> & { stamp: string | null };
+/** A day's value on the chart, or a dash, and what the page notes about the day under the legend. */
+type OutlookDay = { value: string; note?: string };
 
 const provinceName = (code: string) => provinces.find((p) => p.prov_code === code)?.prov_th ?? code;
 
@@ -169,12 +174,17 @@ function pinnedNoData(provCodes: string[]): NonNullable<Scenario['pinned']> {
 	};
 }
 
-const forecastHeading = (days: number) =>
-	days ? `การคาดการณ์ ${days} วันข้างหน้า ดัชนีความร้อนเฉลี่ยทั้งประเทศ` : null;
-
-/** The card of 2026-12-15 while the server's day is 12-13: WeatherAPI's recorded day, or none. */
-const DAY_AFTER = expectedForecastCards(2)[1];
-const DAY_AFTER_NO_DATA = `15 ธ.ค. — ไม่มีข้อมูล ${WEATHERAPI_SOURCE}`;
+const [TODAY, TOMORROW, DAY_AFTER]: OutlookDay[] = expectedNational.outlook.map(({ value }, i) =>
+	i === 2 ? { value, note: WEATHERAPI_NOTE } : { value }
+);
+const NO_VALUE: OutlookDay = { value: '—' };
+/** The day after tomorrow without a value from WeatherAPI, which the page still names. */
+const DAY_AFTER_NO_DATA: OutlookDay = { value: '—', note: WEATHERAPI_NOTE };
+/** Tomorrow when every Point's hours stop at 11:00. */
+const PARTIAL_TOMORROW: OutlookDay = {
+	value: expectedShortDays.outlook[1],
+	note: expectedShortDays.notes[0]
+};
 
 const MALFORMED_PROVINCES = ['95', '96'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
@@ -184,11 +194,23 @@ const RECORDED = expectedProvinces['65'];
 const recordedTooltip = (code: string) =>
 	`${provinceName(code)} ดัชนีความร้อน ${RECORDED.heatIndex} °C ระดับ ${RECORDED.label} อุณหภูมิสูงสุด ${RECORDED.maxTemp} °C`;
 
-/** The first ten rows of the ranking when these Provinces all have the recorded hours. */
+/** The first five rows of the ranking when these Provinces all have the recorded hours. */
 const recordedRanking = (codes: string[]) =>
 	codes
-		.slice(0, 10)
+		.slice(0, 5)
 		.map((code, i) => `${i + 1} ${provinceName(code)} ${RECORDED.heatIndex} °C ${RECORDED.label}`);
+
+/** The cards when every Province has the recorded hours. */
+const FULL_CARDS: TodayCards = {
+	levels: [
+		'ระดับอันตรายมาก 0 จังหวัด',
+		'ระดับอันตราย 0 จังหวัด',
+		'ระดับเตือนภัย 77 จังหวัด',
+		'ระดับเฝ้าระวัง 0 จังหวัด'
+	],
+	averages: 'ค่าสูงสุดเฉลี่ยของทั้งประเทศ อุณหภูมิสูงสุดเฉลี่ย 34.1 °C ดัชนีความร้อนสูงสุดเฉลี่ย 38.2 °C เตือนภัย',
+	hottest: 'จังหวัดที่มีค่าดัชนีความร้อนสูงสุด กรุงเทพมหานคร และอีก 76 จังหวัด 38.2 °C เตือนภัย อุณหภูมิสูงสุด 34.1 °C'
+};
 
 const scenarios: Record<string, Scenario> = {
 	e2e: {
@@ -200,15 +222,10 @@ const scenarios: Record<string, Scenario> = {
 				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
 			),
 			tooltip: expectedTooltip,
-			cards: (shown) => ({
-				stamp: expectedNational.stamp,
-				...expectedTodayCards(),
-				forecastHeading: forecastHeading(shown),
-				forecast: expectedForecastCards(shown)
-			}),
+			cards: { stamp: expectedNational.stamp, ...expectedTodayCards() },
+			outlook: [TODAY, TOMORROW, DAY_AFTER],
 			ranking: expectedRanking,
-			regions: expectedRegions,
-			counts: [...expectedCounts, 'ไม่มีข้อมูล 1 จังหวัด']
+			regions: expectedRegions
 		}
 	},
 	regions: {
@@ -217,8 +234,8 @@ const scenarios: Record<string, Scenario> = {
 		fetch: () => regionsRespond,
 		pinned: {
 			...pinnedNoData(MISSING_WEST_PROVINCES),
-			regions: expectedRegionsApart,
-			counts: [...expectedCountsApart, 'ไม่มีข้อมูล 3 จังหวัด']
+			cards: { stamp: expectedNational.stamp, ...expectedCardsApart },
+			regions: expectedRegionsApart
 		}
 	},
 	'weatherapi-fails': {
@@ -231,30 +248,42 @@ const scenarios: Record<string, Scenario> = {
 				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
 			),
 			tooltip: expectedTooltip,
-			cards: (shown) => ({
-				stamp: expectedNational.stamp,
-				...expectedTodayCards(),
-				forecastHeading: forecastHeading(shown),
-				forecast: [expectedForecastCards(2)[0], DAY_AFTER_NO_DATA].slice(0, shown)
-			})
+			cards: { stamp: expectedNational.stamp, ...expectedTodayCards() },
+			outlook: [TODAY, TOMORROW, DAY_AFTER_NO_DATA]
 		}
 	},
 	full: {
 		description:
-			'every Point answers the recorded hours, so all 77 Points are stored and every Province is เตือนภัย, all tied as the hottest, with 0 at อันตราย on the first level card',
+			'every Point answers the recorded hours, so all 77 Points are stored and every Province is เตือนภัย, all tied as the hottest',
 		fetch: () => () => ({ kind: 'sample' }),
 		pinned: {
 			levels: { '10': 'warning' },
 			tooltip: recordedTooltip,
-			ranking: recordedRanking(provinces.map((p) => p.prov_code)),
-			counts: ['ปกติ 0', 'เฝ้าระวัง 0', 'เตือนภัย 77', 'อันตราย 0', 'อันตรายมาก 0']
+			cards: { stamp: expectedNational.stamp, ...FULL_CARDS },
+			outlook: [{ value: RECORDED.heatIndex! }, { value: '37.2' }, DAY_AFTER],
+			ranking: recordedRanking(provinces.map((p) => p.prov_code))
+		}
+	},
+	cool: {
+		description:
+			'every Point answers the hours of Chiang Mai in e2e, so every Province is ปกติ: the four level cards read 0 and the hottest card has the colours of ปกติ (tests/e2e/scenario.ts)',
+		fetch: () => coolRespond,
+		pinned: {
+			levels: { '10': 'normal', '50': 'normal' },
+			cards: { stamp: expectedNational.stamp, ...expectedCoolCards }
 		}
 	},
 	'all-fail': {
 		description:
 			'every Point answers HTTP 500 on every attempt, so the slot ends failed with nothing stored',
 		fetch: () => () => SERVER_ERROR,
-		expectFailure: true
+		expectFailure: true,
+		pinned: {
+			...pinnedNoData(provinces.map((p) => p.prov_code)),
+			cards: { stamp: null, ...NO_DATA_TODAY_CARDS },
+			outlook: [NO_VALUE, NO_VALUE, DAY_AFTER],
+			ranking: ['ไม่มีข้อมูล']
+		}
 	},
 	expired: {
 		description:
@@ -263,24 +292,21 @@ const scenarios: Record<string, Scenario> = {
 		fetchesAt: [new Date('2026-12-11T23:01:00Z')],
 		pinned: {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
-			cards: (shown) => ({
-				stamp: 'ข้อมูล ณ 12 ธ.ค. 2569 06.00 น.',
-				...NO_DATA_TODAY_CARDS,
-				forecastHeading: forecastHeading(shown),
-				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', DAY_AFTER_NO_DATA]
-			}),
+			cards: { stamp: 'ข้อมูล ณ วันที่ 12 ธ.ค. 2569 เวลา 06.00 น.', ...NO_DATA_TODAY_CARDS },
+			outlook: [NO_VALUE, NO_VALUE, DAY_AFTER_NO_DATA],
 			trend: ['2026-12-08 -', '2026-12-09 -', '2026-12-10 -', '2026-12-11 -', '2026-12-12 38.2'],
-			ranking: ['ไม่มีข้อมูล'],
-			counts: ['ไม่มีข้อมูล']
+			ranking: ['ไม่มีข้อมูล']
 		}
 	},
 	'empty-hours': {
 		description:
-			'every Point answers the recorded hours, but those from 12:00 on 12-14 come with "data":[] as TMD sent them on 2026-12-21 (#81), so the run is ok with 77 Points and the card of tomorrow shows a Partial Day covered to 11:00',
+			'every Point answers the recorded hours, but those from 12:00 on 12-14 come with "data":[] as TMD sent them on 2026-12-21 (#81), so the run is ok with 77 Points and the chart notes that tomorrow is a Partial Day covered to 11:00',
 		fetch: () => () => ({ kind: 'sample', empty: (time) => time >= '2026-12-14T12' }),
 		pinned: {
 			levels: { '10': 'warning' },
-			tooltip: recordedTooltip
+			tooltip: recordedTooltip,
+			cards: { stamp: expectedNational.stamp, ...FULL_CARDS },
+			outlook: [{ value: RECORDED.heatIndex! }, PARTIAL_TOMORROW, DAY_AFTER]
 		}
 	},
 	'absurd-hour': {
@@ -351,27 +377,19 @@ const scenarios: Record<string, Scenario> = {
 				Object.entries(expectedProvinces).map(([code, { level }]) => [code, level])
 			),
 			tooltip: expectedTooltip,
-			cards: (shown) => ({
-				stamp: 'คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 18.00 น.)',
-				...expectedTodayCards(),
-				forecastHeading: forecastHeading(shown),
-				forecast: ['พรุ่งนี้ 14 ธ.ค. 23.2 °C ปกติ', DAY_AFTER]
-			})
+			cards: { stamp: 'ข้อมูล ณ วันที่ 13 ธ.ค. 2569 เวลา 18.00 น.', ...expectedTodayCards() },
+			outlook: [TODAY, { value: '23.2' }, DAY_AFTER]
 		}
 	},
 	'short-days': {
 		description:
-			'every TMD forecast ends at 11:00 on 12-14, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, and tomorrow Chonburi lacks 09:00, so Chonburi has no data, and the card of tomorrow shows a Partial Day covered to 11:00 (tests/e2e/scenario.ts)',
+			'every TMD forecast ends at 11:00 on 12-14, and today Chonburi lacks 18:00 and Chiang Mai only the hours before 10:00, and tomorrow Chonburi lacks 09:00, so Chonburi has no data, and the chart notes that tomorrow is a Partial Day covered to 11:00 (tests/e2e/scenario.ts)',
 		fetch: () => shortDaysRespond,
 		pinned: {
 			levels: expectedShortDays.levels,
 			tooltip: (code) => expectedShortDays.tooltips[code as '20' | '50'],
-			cards: (shown) => ({
-				stamp: expectedNational.stamp,
-				...expectedShortDays.today,
-				forecastHeading: forecastHeading(shown),
-				forecast: expectedShortDays.forecast
-			}),
+			cards: { stamp: expectedNational.stamp, ...expectedShortDays.today },
+			outlook: [{ value: expectedShortDays.outlook[0] }, PARTIAL_TOMORROW, DAY_AFTER],
 			ranking: expectedShortDays.ranking
 		}
 	},
@@ -384,14 +402,9 @@ const scenarios: Record<string, Scenario> = {
 		}),
 		pinned: {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
-			cards: (shown) => ({
-				stamp: 'ข้อมูล ณ 13 ธ.ค. 2569 06.00 น.',
-				...NO_DATA_TODAY_CARDS,
-				forecastHeading: forecastHeading(shown),
-				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', DAY_AFTER]
-			}),
-			ranking: ['ไม่มีข้อมูล'],
-			counts: ['ไม่มีข้อมูล']
+			cards: { stamp: expectedNational.stamp, ...NO_DATA_TODAY_CARDS },
+			outlook: [NO_VALUE, { value: '37.2' }, DAY_AFTER],
+			ranking: ['ไม่มีข้อมูล']
 		}
 	},
 	trend: {
@@ -419,7 +432,12 @@ const scenarios: Record<string, Scenario> = {
 	empty: {
 		description: 'no fetch at all, as on a first deploy',
 		fetch: null,
-		pinned: { levels: {}, ranking: ['ไม่มีข้อมูล'] }
+		pinned: {
+			levels: {},
+			cards: { stamp: null, ...NO_DATA_TODAY_CARDS },
+			outlook: [NO_VALUE, NO_VALUE, DAY_AFTER_NO_DATA],
+			ranking: ['ไม่มีข้อมูล']
+		}
 	}
 };
 
@@ -790,8 +808,7 @@ async function waitReady(run: Run, timeoutMs = 60_000) {
 		if (!targetOf(run).isUp()) break;
 		try {
 			const response = await fetch(`${run.url}/`);
-			const heading = new RegExp(`<h1[^>]*>${TITLE}</h1>`);
-			if (response.status === 200 && heading.test(await response.text())) return;
+			if (response.status === 200 && HEADING.test(await response.text())) return;
 		} catch {
 			// Not listening yet.
 		}
@@ -964,6 +981,9 @@ async function doctor(args: string[]) {
 	if (!healthy) process.exit(1);
 }
 
+/** Longer than the double click whose second press the page ignores (PressGuard.svelte). */
+const DOUBLE_CLICK_MS = 600;
+
 type RecipeContext = { page: Page; run: Run; out: string; codes: string[] };
 /** `detail` goes to result.json only, to keep the printed summary short. */
 type RecipeResult = { ok: boolean; detail?: unknown; [key: string]: unknown };
@@ -999,13 +1019,13 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		};
 	},
 
-	async layout({ page, run, out }) {
+	async layout({ page, out }) {
 		await page.goto('/', { waitUntil: 'networkidle' });
 		const width = page.viewportSize()!.width;
 		const phone = width <= PHONE_MAX_WIDTH;
 		const sections = pageSections(page);
 		const collapse = (texts: string[]) => texts.map((t) => t.replace(/\s+/g, ' ').trim());
-		const problems = layoutProblems(await layoutBoxes(page), width, run.forecastDays);
+		const problems = layoutProblems(await layoutBoxes(page), width);
 		const overflowX = await page.evaluate(
 			() => document.documentElement.scrollWidth > document.documentElement.clientWidth
 		);
@@ -1182,7 +1202,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 	async provinces({ page, run, out }) {
 		await page.goto('/', { waitUntil: 'networkidle' });
 		const section = pageSections(page).ranking;
-		const buttons = section.getByRole('button');
+		const buttons = section.locator('button[data-prov-code]');
 		const lines = await (
 			(await buttons.count()) ? section.locator('tbody tr') : section.locator('p')
 		).evaluateAll((nodes) =>
@@ -1326,15 +1346,9 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		const shown = {
 			stamp: await text(dataTimeStamp(page)),
 			...(await todayCards(page)),
-			forecastHeading: await text(page.locator('#forecast-heading')),
-			forecast: await page
-				.locator('.forecast li')
-				.evaluateAll((nodes) =>
-					nodes.map((n) => (n as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
-				),
 			badges: await page.locator('.badge').allInnerTexts()
 		};
-		const expected = scenarios[run.scenario].pinned?.cards?.(run.forecastDays);
+		const expected = scenarios[run.scenario].pinned?.cards;
 		const mismatches = expected
 			? (Object.keys(expected) as (keyof PinnedCards)[])
 					.filter((key) => JSON.stringify(shown[key]) !== JSON.stringify(expected[key]))
@@ -1351,7 +1365,6 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		writeFileSync(join(out, 'cards.aria.yml'), await page.locator('main').ariaSnapshot());
 		return {
 			ok: mismatches.length === 0,
-			forecastDays: run.forecastDays,
 			pinned: Boolean(expected),
 			shown,
 			mismatches
@@ -1392,10 +1405,9 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			const point = outlookPoints.find((p) => p.date === date);
 			return `${date} ${point?.value ?? '-'}`;
 		});
-		const cards = [
-			(await todayHeatIndex(page)).trim(),
-			...(await page.locator('.forecast li .value').allInnerTexts()).map((t) => t.trim())
-		].map((text) => text.replace(' °C', ''));
+		const notes = await section.getByRole('paragraph').locator('span').allInnerTexts();
+		const averages = (await todayCards(page)).averages;
+		const todayOnCard = /ดัชนีความร้อนสูงสุดเฉลี่ย (\S+)/.exec(averages)?.[1];
 		const table = (await section.locator('tbody tr').allInnerTexts()).map((t) =>
 			t.replace(/\s+/g, ' ').trim()
 		);
@@ -1403,8 +1415,17 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		const dashedLines = await section.locator('path[data-source="outlook"]').count();
 		const today = await section.locator('rect.today').getAttribute('data-date');
 		const legend = (await section.getByRole('listitem').allInnerTexts()).map((t) => t.trim());
-		const expected = scenarios[run.scenario].pinned?.trend;
+		const { trend: expected, outlook: expectedOutlook } = scenarios[run.scenario].pinned ?? {};
 		const mismatches: string[] = [];
+		if (expectedOutlook) {
+			const pinned = expectedOutlook.slice(0, 1 + run.forecastDays);
+			const got = JSON.stringify([outlookDays.map((day) => day.value), notes]);
+			const want = JSON.stringify([
+				pinned.map((day) => day.value),
+				pinned.flatMap((day) => day.note ?? [])
+			]);
+			if (got !== want) mismatches.push(`outlook and notes ${got}, expected ${want}`);
+		}
 		if (expected && JSON.stringify(shown) !== JSON.stringify(expected)) {
 			mismatches.push(`trend ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
 		}
@@ -1414,9 +1435,10 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 				mismatches.push(`${date} labelled ${value}, marker ${point?.value ?? 'none'}`);
 			}
 		});
-		outlookDays.forEach(({ date, value }, i) => {
-			if (value !== cards[i]) mismatches.push(`outlook ${date} ${value}, card ${cards[i]}`);
-		});
+		if (outlookDays[0]?.value !== todayOnCard)
+			mismatches.push(`today is ${outlookDays[0]?.value} on the chart, ${todayOnCard} on the card`);
+		if (outlookDays.length !== 1 + run.forecastDays)
+			mismatches.push(`${outlookDays.length} outlook days, expected ${1 + run.forecastDays}`);
 		if (outlookDays[0]?.date !== today) mismatches.push(`today highlight on ${today}`);
 		// The dashed line may join yesterday's marker but never an earlier day's.
 		const columns = await section
@@ -1436,7 +1458,8 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		}
 		if (trendDays.length !== 5) mismatches.push(`${trendDays.length} trend days, expected 5`);
 		if (
-			heading !== `แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ ${outlookDays.length} วัน ดัชนีความร้อนเฉลี่ยทั้งประเทศ`
+			heading !==
+			`แนวโน้ม 5 วันที่ผ่านมา และการคาดการณ์ ${outlookDays.length} วัน ดัชนีความร้อนสูงสุดเฉลี่ยทั้งประเทศ`
 		) {
 			mismatches.push(`heading ${heading}`);
 		}
@@ -1444,7 +1467,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		writeFileSync(join(out, 'trend.aria.yml'), await section.ariaSnapshot());
 		return {
 			ok: mismatches.length === 0,
-			pinned: Boolean(expected),
+			pinned: { trend: Boolean(expected), outlook: Boolean(expectedOutlook) },
 			points: points.length,
 			lines,
 			outlookPoints: outlookPoints.length,
@@ -1453,6 +1476,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			today,
 			shown,
 			outlook,
+			notes,
 			labels,
 			legend,
 			table,
@@ -1463,63 +1487,45 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 	async charts({ page, run, out }) {
 		await page.goto('/');
 		await page.evaluate(() => document.fonts.ready);
-		const { regions, counts } = pageSections(page);
+		const { regions } = pageSections(page);
 		const mismatches: string[] = [];
-		const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 		const same = (what: string, got: string[], expected: string[]) => {
 			if (JSON.stringify(got) !== JSON.stringify(expected))
 				mismatches.push(`${what} ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
 		};
-		/** The rows of a chart's table, after checking them, the colours and the labels. */
-		const read = async (
-			section: typeof regions,
-			row: (bar: Awaited<ReturnType<typeof barsOf>>[number]) => string
-		) => {
-			const bars = await barsOf(section);
-			const rows = (await section.locator('tbody tr').allInnerTexts()).map(collapse);
-			same('the table reads', rows, bars.map(row));
-			for (const { label, level, colour } of bars) {
-				if (level && colour !== (await legendColour(page, level)))
-					mismatches.push(`the bar of ${label} is not in the colour of ${level}`);
-			}
-			for (const text of await textOutsideItsColumn(section))
-				mismatches.push(`${text} is wider than its column`);
-			return rows;
-		};
-
-		const pinned = scenarios[run.scenario].pinned;
-		const regionRows = await read(regions, ({ label, text, level }) =>
-			level ? `${label} ${text} °C ${mapLevelStyle[level as MapLevel].label}` : `${label} — ไม่มีข้อมูล`
+		const bars = await barsOf(regions);
+		const rows = (await regions.locator('tbody tr').allInnerTexts()).map((text) =>
+			text.replace(/\s+/g, ' ').trim()
 		);
-		if (pinned?.regions)
+		same(
+			'the table reads',
+			rows,
+			bars.map(({ label, text, level }) =>
+				level
+					? `${label} ${text} °C ${mapLevelStyle[level as MapLevel].label}`
+					: `${label} — ไม่มีข้อมูล`
+			)
+		);
+		for (const { label, level, colour } of bars) {
+			if (level && colour !== (await legendColour(page, level)))
+				mismatches.push(`the bar of ${label} is not in the colour of ${level}`);
+		}
+		for (const text of await textOutsideItsColumn(regions))
+			mismatches.push(`${text} is wider than its column`);
+
+		const pinned = scenarios[run.scenario].pinned?.regions;
+		if (pinned)
 			same(
 				'the Regions show',
-				regionRows,
-				pinned.regions.map(({ name, value, level }) =>
+				rows,
+				pinned.map(({ name, value, level }) =>
 					[name, value ? `${value} °C` : '—', mapLevelStyle[level].label].join(' ')
 				)
 			);
-		const countRows = [
-			...((await counts.locator('.chart').count())
-				? await read(counts, ({ label, text }) => `${label} ${text}`)
-				: []),
-			...(await counts.getByRole('paragraph').allInnerTexts())
-		];
-		if (pinned?.counts) same('the counts show', countRows, pinned.counts);
 
 		await regions.screenshot({ path: join(out, 'regions.png') });
-		await counts.screenshot({ path: join(out, 'counts.png') });
-		writeFileSync(
-			join(out, 'charts.aria.yml'),
-			`${await regions.ariaSnapshot()}\n${await counts.ariaSnapshot()}\n`
-		);
-		return {
-			ok: mismatches.length === 0,
-			pinned: { regions: Boolean(pinned?.regions), counts: Boolean(pinned?.counts) },
-			regions: regionRows,
-			counts: countRows,
-			mismatches
-		};
+		writeFileSync(join(out, 'charts.aria.yml'), await regions.ariaSnapshot());
+		return { ok: mismatches.length === 0, pinned: Boolean(pinned), regions: rows, mismatches };
 	},
 
 	async health({ page }) {
@@ -1591,6 +1597,11 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			await more.evaluate((node) => node === document.activeElement),
 			'the focus is not back on the button'
 		);
+
+		await more.click();
+		await page.mouse.click(5, 5);
+		await dialog.waitFor({ state: 'detached' });
+		check((await pinned()).startsWith(name), `a press on the backdrop unpinned ${name}`);
 		return {
 			ok: problems.length === 0,
 			button: true,
@@ -1599,6 +1610,85 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			missing: missing.length,
 			violations,
 			lines
+		};
+	},
+
+	async explanations({ page, run, out }) {
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const problems: string[] = [];
+		const { width, height } = page.viewportSize()!;
+		const screen = { left: 0, top: 0, right: width, bottom: height };
+		const dialog = page.getByRole('dialog');
+		const close = dialog.getByRole('button', { name: 'ปิด', exact: true });
+		const pin = page.locator('[role="tooltip"][data-pinned="true"]');
+		const ranked = pageSections(page).ranking.locator('button[data-prov-code]').first();
+		const pinned = (await ranked.count()) > 0;
+		if (pinned) {
+			await ranked.click();
+			await pin.waitFor();
+		}
+
+		// The button of the source follows the data-time line, which a page without a Data Time lacks.
+		const hasSource = (await dataTimeStamp(page).count()) > 0;
+		const expected = infoButtons.filter(
+			({ explains }) => hasSource || explains !== expectedExplanations.source
+		);
+		const names = await page
+			.getByRole('button', { name: /^คำอธิบาย: / })
+			.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label')!));
+		const wanted = expected.map(({ about }) => `คำอธิบาย: ${about}`);
+		if (JSON.stringify([...names].sort()) !== JSON.stringify([...wanted].sort()))
+			problems.push(`the info buttons are ${JSON.stringify(names)}`);
+
+		const ways = {
+			'the close button': { open: 'mouse', close: () => close.click() },
+			Escape: { open: 'Enter', close: () => page.keyboard.press('Escape') },
+			'the backdrop': { open: 'mouse', close: () => page.mouse.click(5, 5) }
+		};
+		const seen = new Set<string>();
+		const violations: unknown[] = [];
+		for (const { about, explains } of expected) {
+			const button = infoButton(page, about);
+			const texts =
+				explains === expectedExplanations.trend
+					? expectedTrendTexts[run.forecastDays]
+					: explains.texts;
+			for (const [way, step] of Object.entries(ways)) {
+				if (step.open === 'mouse') {
+					await page.waitForTimeout(DOUBLE_CLICK_MS);
+					await button.click();
+				} else await button.press(step.open);
+				await dialog.waitFor();
+				const title = await dialog.getByRole('heading').innerText();
+				if (title !== explains.title) problems.push(`"${about}" opens "${title}"`);
+				const got = (await dialog.locator('p, li').allInnerTexts()).map((text) =>
+					text.replace(/\s+/g, ' ').trim()
+				);
+				if (JSON.stringify(got) !== JSON.stringify(texts))
+					problems.push(`"${about}" says ${JSON.stringify(got)}`);
+				if (!inside((await boxOf(dialog))!, screen)) problems.push(`"${about}" leaves the screen`);
+				if (!seen.has(title)) {
+					seen.add(title);
+					await page.screenshot({ path: join(out, `explanation-${seen.size}.png`) });
+					violations.push(...(await axeViolations(page)));
+				}
+				if (step.open === 'mouse') await page.waitForTimeout(DOUBLE_CLICK_MS);
+				await step.close();
+				await dialog.waitFor({ state: 'detached', timeout: 2000 });
+				if (!(await button.evaluate((node) => node === document.activeElement)))
+					problems.push(`${way} does not give the focus back to "${about}"`);
+				if (pinned && !(await pin.count())) problems.push(`${way} of "${about}" drops the pin`);
+			}
+		}
+		if (violations.length) problems.push('axe found a WCAG 2.2 AA violation');
+		return {
+			ok: problems.length === 0,
+			buttons: names,
+			dialogs: [...seen],
+			ways: Object.keys(ways),
+			pinned,
+			problems,
+			violations
 		};
 	},
 

@@ -4,17 +4,20 @@
 	import type { Snippet } from 'svelte';
 	import divisionLogo from '../assets/division-logo.png';
 	import type { Dashboard } from '../server/dashboard.ts';
+	import { explanations } from '../explanations.ts';
 	import { nextView, type MapEvent, type MapView } from '../map-focus.ts';
+	import { PAGE_NAME, PAGE_NAME_ENGLISH } from '../page-name.ts';
 	import { provinceShape } from '../province-shapes.ts';
 	import { dataTimeLine } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
-	import ForecastCards from './ForecastCards.svelte';
-	import LevelChart from './LevelChart.svelte';
-	import NationalCards from './NationalCards.svelte';
+	import InfoButton from './InfoButton.svelte';
+	import LevelCards from './LevelCards.svelte';
+	import PressGuard from './PressGuard.svelte';
 	import ProvinceMap from './ProvinceMap.svelte';
 	import ProvinceRanking from './ProvinceRanking.svelte';
 	import RegionChart from './RegionChart.svelte';
 	import SiteFooter from './SiteFooter.svelte';
+	import SummaryCards from './SummaryCards.svelte';
 	import TrendChart from './TrendChart.svelte';
 
 	let {
@@ -31,16 +34,9 @@
 		headerEnd?: Snippet;
 	} = $props();
 
-	const stamp = $derived(
-		dataTimeLine({
-			today: data.today,
-			dataTime: data.dataTime,
-			hasReading: data.national.reading !== null
-		})
-	);
+	const stamp = $derived(dataTimeLine(data.dataTime));
 
 	let view = $state.raw<MapView>({ region: null, focus: null });
-	let dialogOpen = $state(false);
 	const onmap = (event: MapEvent) => {
 		if (!image) view = nextView(view, event);
 	};
@@ -53,10 +49,12 @@
 
 <svelte:window
 	onkeydown={(event) => {
-		// The Escape that closes the dialog keeps the pin, also while the key is held down.
-		if (event.key === 'Escape' && !event.repeat && !dialogOpen) onmap({ kind: 'dismiss' });
+		// Held down, the Escape that closed a dialog keeps the pin.
+		if (event.key === 'Escape' && !event.repeat) onmap({ kind: 'dismiss' });
 	}}
 />
+
+<PressGuard />
 
 <div class="layout" class:image>
 	{#if data.fetchFailedBanner}
@@ -70,27 +68,29 @@
 		<header>
 			<div class="brand">
 				<img src={divisionLogo} alt="กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม" width="712" height="315" />
-				<h1>ดัชนีความร้อนรายจังหวัด</h1>
+				<h1>{PAGE_NAME} <span>{PAGE_NAME_ENGLISH}</span></h1>
 			</div>
-			{#if stamp}
-				<p class="stamp">
-					<CalendarClock size={18} aria-hidden="true" />
-					{stamp}
-				</p>
-			{/if}
-			{@render headerEnd?.()}
+			<div class="status">
+				{#if stamp}
+					<div class="stamp">
+						<CalendarClock size={18} aria-hidden="true" />
+						<p><span>{stamp.date}</span> <span>{stamp.time}</span></p>
+						{#if !image}<InfoButton explanation={explanations.source} />{/if}
+					</div>
+				{/if}
+				{@render headerEnd?.()}
+			</div>
 		</header>
 		<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
-		<main class:no-forecast={!data.forecast.length}>
+		<main>
 			<div class="area cards">
-				<NationalCards
-					national={data.national}
-					levelCounts={data.levelCounts}
-					ranking={data.ranking}
-				/>
+				<LevelCards levelCounts={data.national.reading && data.levelCounts} interactive={!image} />
 			</div>
 			<div class="area map">
 				<ProvinceMap provinces={data.provinces} {view} interactive={!image} {onmap} />
+			</div>
+			<div class="area summary">
+				<SummaryCards national={data.national} ranking={data.ranking} interactive={!image} />
 			</div>
 			<div class="area ranking">
 				<ProvinceRanking
@@ -98,20 +98,18 @@
 					provinces={data.provinces}
 					pinned={view.focus?.pinned ? view.focus.anchor.provCode : null}
 					interactive={!image}
-					bind:dialogOpen
 					onselect={select}
 				/>
 			</div>
-			{#if data.forecast.length}
-				<div class="area forecast"><ForecastCards forecast={data.forecast} /></div>
-			{/if}
 			<div class="area trend">
-				<TrendChart trend={data.trend} outlook={[data.national, ...data.forecast]} />
+				<TrendChart
+					trend={data.trend}
+					national={data.national}
+					forecast={data.forecast}
+					interactive={!image}
+				/>
 			</div>
-			<div class="area regions"><RegionChart regions={data.regions} /></div>
-			<div class="area counts">
-				<LevelChart levelCounts={data.levelCounts} missingProvinces={data.missingProvinces} />
-			</div>
+			<div class="area regions"><RegionChart regions={data.regions} interactive={!image} /></div>
 			<div class="area advice"><AdviceTable /></div>
 		</main>
 		<SiteFooter />
@@ -148,11 +146,8 @@
 		padding: 0 1rem;
 	}
 	header {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem 1.5rem;
-		align-items: center;
-		justify-content: space-between;
+		display: grid;
+		gap: 0.5rem;
 		padding: 1rem 0;
 	}
 	.brand {
@@ -173,26 +168,35 @@
 		font-weight: 600;
 		line-height: 1.25;
 	}
-	/* The line breaks inside its pill, so that the save button stays beside it. */
+	h1 span {
+		display: block;
+		color: var(--color-muted);
+		font-size: 0.65em;
+	}
+	.status {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+	}
 	.stamp {
-		display: inline-flex;
-		flex: 1 1 14rem;
-		max-width: max-content;
+		display: flex;
 		gap: 0.375rem;
 		align-items: center;
-		margin: 0;
 		padding: 0.25rem 0.75rem;
 		border-radius: 1.25rem;
+		font-size: clamp(0.875rem, 4.4cqi, 1rem);
 		background: var(--color-secondary);
 		color: var(--color-secondary-content);
 	}
 	.stamp :global(svg) {
 		flex: none;
 	}
-	@container page (max-width: 760px) {
-		header {
-			column-gap: 0.75rem;
-		}
+	.stamp :global(.info) {
+		margin-right: -0.5rem;
+	}
+	/* The line breaks only between its two parts, and inside its pill, beside the save button. */
+	.stamp span {
+		white-space: nowrap;
 	}
 	main {
 		display: grid;
@@ -214,36 +218,22 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			grid-template-areas:
 				'cards cards'
-				'map ranking'
-				'forecast trend'
-				'regions counts'
-				'advice advice';
-		}
-		main.no-forecast {
-			grid-template-areas:
-				'cards cards'
-				'map ranking'
-				'trend trend'
-				'regions counts'
+				'map summary'
+				'map trend'
+				'regions ranking'
 				'advice advice';
 		}
 	}
-	@container page (min-width: 1024px) {
+	@container page (min-width: 1180px) {
+		/* Of the eight tracks beside the map, a level card and the summary cards both take two. */
 		main {
-			grid-template-columns: repeat(12, minmax(0, 1fr));
-			grid-template-rows: auto 1fr auto auto;
+			grid-template-columns: 40.9% repeat(8, minmax(0, 1fr));
+			grid-template-rows: auto auto 1fr auto;
 			grid-template-areas:
-				'map map map map cards cards cards cards cards cards cards cards'
-				'map map map map forecast forecast forecast trend trend trend trend trend'
-				'regions regions regions regions counts counts counts counts ranking ranking ranking ranking'
-				'advice advice advice advice advice advice advice advice advice advice advice advice';
-		}
-		main.no-forecast {
-			grid-template-areas:
-				'map map map map cards cards cards cards cards cards cards cards'
-				'map map map map trend trend trend trend trend trend trend trend'
-				'regions regions regions regions counts counts counts counts ranking ranking ranking ranking'
-				'advice advice advice advice advice advice advice advice advice advice advice advice';
+				'map cards cards cards cards cards cards cards cards'
+				'map summary summary trend trend trend trend trend trend'
+				'map regions regions regions regions ranking ranking ranking ranking'
+				'advice advice advice advice advice advice advice advice advice';
 		}
 	}
 	@container page (min-width: 761px) {
@@ -253,8 +243,8 @@
 		.map {
 			grid-area: map;
 		}
-		.forecast {
-			grid-area: forecast;
+		.summary {
+			grid-area: summary;
 		}
 		.ranking {
 			grid-area: ranking;
@@ -264,9 +254,6 @@
 		}
 		.regions {
 			grid-area: regions;
-		}
-		.counts {
-			grid-area: counts;
 		}
 		.advice {
 			grid-area: advice;

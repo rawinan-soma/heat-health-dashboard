@@ -11,7 +11,7 @@ import { expectedEveryProvince, expectedProvinces, expectedTooltip } from './sce
 test.use({ baseURL: FETCHED_URL });
 
 const CHONBURI = '20';
-/** Not among the ten hottest. */
+/** Not among the five hottest. */
 const PHITSANULOK = '65';
 /** Has no reading. */
 const NARATHIWAT = '96';
@@ -55,6 +55,18 @@ test('the close button closes it and gives the focus back', async ({ page }) => 
 	await dialog(page).getByRole('button', { name: 'ปิด', exact: true }).click();
 	await expectClosed(page);
 	await expect(tooltip(page)).toHaveCount(0);
+});
+
+test('a click on the backdrop closes it, gives the focus back and keeps the pin', async ({
+	page
+}) => {
+	await openDialog(page);
+	await nameInDialog(page, CHONBURI).click();
+	await button(page).click();
+	await expect(dialog(page)).toBeVisible();
+	await page.mouse.click(5, 5);
+	await expectClosed(page);
+	await expectPinned(page, CHONBURI);
 });
 
 test('Escape closes it, gives the focus back and keeps the pin, which the next Escape drops', async ({

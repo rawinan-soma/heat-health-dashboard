@@ -46,10 +46,10 @@ function bangkokParts(instant: Date) {
 	};
 }
 
-/** An instant as Asia/Bangkok wall-clock time in the Buddhist era: "13 ธ.ค. 2569 06:01 น.". */
+/** An instant as Asia/Bangkok wall-clock time in the Buddhist era: "13 ธ.ค. 2569 06.01 น.". */
 export function thaiDateTime(instant: Date): string {
 	const { date, hour, minute } = bangkokParts(instant);
-	return `${thaiDate(date)} ${hour}:${minute} น.`;
+	return `${thaiDate(date)} ${hour}.${minute} น.`;
 }
 
 /**
@@ -68,9 +68,9 @@ export function dataTimeLine({
 	hasReading: boolean;
 }): string | null {
 	if (!dataTime) return null;
+	if (!hasReading) return `ข้อมูล ณ ${thaiDateTime(dataTime)}`;
 	const { date, hour, minute } = bangkokParts(dataTime);
 	const time = `${hour}.${minute} น.`;
-	if (!hasReading) return `ข้อมูล ณ ${thaiDate(date)} ${time}`;
 	const slot = date === today ? time : `${thaiShortDate(date)} ${time}`;
 	return `คาดการณ์สูงสุดวันนี้ ${thaiDate(today)} (ข้อมูล ณ ${slot})`;
 }

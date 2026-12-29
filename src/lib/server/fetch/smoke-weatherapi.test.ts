@@ -29,7 +29,7 @@ describe('WeatherAPI smoke test entry', () => {
 		expect(requests).toHaveLength(1);
 		expect(stdout.split('\n')).toEqual([
 			expect.stringMatching(/^smoke: point \d{4} \(.+\): 3 days, 24 hours of 2026-12-18$/),
-			'smoke: hottest hour, 18 ธ.ค. 2569 15:00 น.: 32.5 °C, 54%, Heat Index 36.4 °C',
+			'smoke: hottest hour, 18 ธ.ค. 2569 15.00 น.: 32.5 °C, 54%, Heat Index 36.4 °C',
 			'smoke: 10:00 to 18:00 is complete',
 			'smoke: ok',
 			''

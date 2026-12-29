@@ -72,7 +72,7 @@ test('renders the image page in the wide-screen layout with its Data Time, addre
 	await page.setViewportSize(PHONE);
 	await page.goto('/dashboard-image');
 	expect(layoutProblems(await layoutBoxes(page), 1280)).toEqual([]);
-	await expect(page.getByText('ข้อมูล ณ 13 ธ.ค. 2569 06:00 น.')).toBeVisible();
+	await expect(page.getByText('ข้อมูล ณ 13 ธ.ค. 2569 06.00 น.')).toBeVisible();
 	await expect(page.getByText(SITE_URL)).toBeVisible();
 	await expect(page.getByText('ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com')).toBeVisible();
 	await expect(page.locator('.forecast li')).toHaveText(expectedForecastCards(2), {

@@ -18,6 +18,7 @@ Changed
 - การ์ดนับจังหวัดสองใบแสดงสองระดับสูงสุดที่วันนี้มีจังหวัดอยู่ แทนที่จะเป็นอันตรายมากและอันตรายเสมอ ตัวอักษรใหญ่ขึ้น
 - อุณหภูมิสูงสุดเฉลี่ยและดัชนีความร้อนสูงสุดเฉลี่ยอยู่ในการ์ดใบเดียวกัน
 - บรรทัดเวลาบอกว่าค่าบนหน้าเว็บคาดการณ์ของวันใด และข้อมูลเป็นของเวลาใด เช่น "คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 11.00 น.)"
+- เวลาที่มุมขวาบนของภาพที่บันทึกเขียนด้วยจุดเหมือนบรรทัดเวลา เช่น "06.00 น."
 - ระดับ "ปกติ" เป็นสีฟ้าอ่อน ไม่ใช่สีเทา จึงแยกจาก "ไม่มีข้อมูล" ได้ง่ายขึ้น
 - ข้อความฉุกเฉินท้ายหน้าบอกอาการที่ควรโทร 1669 และตัวเลขใหญ่ขึ้น
 - คำแนะนำระดับเตือนภัยสำหรับประชาชนทั่วไปเป็นข้อความใหม่ของกรมอนามัย
@@ -34,6 +35,7 @@ Changed
 - The two cards that count Provinces show the two highest levels that have a Province today, not always อันตรายมาก and อันตราย. Their text is larger.
 - The mean maximum temperature and the mean Heat Index share one card.
 - The time line says which day the values forecast and when the data was fetched, such as "คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 11.00 น.)".
+- The time at the top right of the saved image has a dot, like the time line, such as "06.00 น.".
 - The level "ปกติ" (normal) is pale blue instead of grey, so it is easier to tell from "ไม่มีข้อมูล" (no data).
 - The emergency text at the bottom of the page names the symptoms to call 1669 for, and the number is larger.
 - The advice for the general public at เตือนภัย is a newer text of the Department of Health.

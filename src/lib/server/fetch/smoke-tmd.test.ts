@@ -28,12 +28,12 @@ describe('TMD smoke test entry', () => {
 		const { status, stdout, stderr } = await smoke();
 		expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
 		expect(stdout.split('\n')).toEqual([
-			'smoke: TMD has 16 ธ.ค. 2569 08:00 น. to 19 ธ.ค. 2569 07:00 น.',
+			'smoke: TMD has 16 ธ.ค. 2569 08.00 น. to 19 ธ.ค. 2569 07.00 น.',
 			expect.stringMatching(/^smoke: point \d{4} \(.+\), 48 hours from 2026-12-16: 40 hours$/),
 			expect.stringMatching(/^smoke: point \d{4} \(.+\), 24 hours from 2026-12-18: 24 hours$/),
-			'smoke: hottest of 16 hours, 16 ธ.ค. 2569 16:00 น.: 33.44 °C, 53.13%, Heat Index 38.2 °C',
-			'smoke: hottest of 24 hours, 17 ธ.ค. 2569 14:00 น.: 32.57 °C, 56.29%, Heat Index 37.2 °C',
-			'smoke: hottest of 24 hours, 18 ธ.ค. 2569 11:00 น.: 32.2 °C, 59.37%, Heat Index 37.3 °C',
+			'smoke: hottest of 16 hours, 16 ธ.ค. 2569 16.00 น.: 33.44 °C, 53.13%, Heat Index 38.2 °C',
+			'smoke: hottest of 24 hours, 17 ธ.ค. 2569 14.00 น.: 32.57 °C, 56.29%, Heat Index 37.2 °C',
+			'smoke: hottest of 24 hours, 18 ธ.ค. 2569 11.00 น.: 32.2 °C, 59.37%, Heat Index 37.3 °C',
 			'smoke: ok',
 			''
 		]);

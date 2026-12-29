@@ -2,6 +2,7 @@
 	import Download from '@lucide/svelte/icons/download';
 	import { resolve } from '$app/paths';
 	import DashboardPage from '../lib/components/DashboardPage.svelte';
+	import { PAGE_NAME, PAGE_NAME_ENGLISH } from '../lib/page-name.ts';
 
 	let { data } = $props();
 
@@ -11,7 +12,7 @@
 </script>
 
 <svelte:head>
-	<title>ดัชนีความร้อนรายจังหวัด</title>
+	<title>{PAGE_NAME} {PAGE_NAME_ENGLISH}</title>
 </svelte:head>
 
 <DashboardPage {data}>
@@ -39,6 +40,7 @@
 <style>
 	.save {
 		display: inline-flex;
+		flex: none;
 		gap: 0.375rem;
 		align-items: center;
 		margin-left: auto;

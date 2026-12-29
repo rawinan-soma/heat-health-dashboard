@@ -22,7 +22,7 @@
 		onselect: (provCode: string, from: 'table' | 'dialog') => void;
 	} = $props();
 
-	const SHOWN = 10;
+	const SHOWN = 5;
 
 	let more = $state<HTMLButtonElement>();
 	let open = $state(false);

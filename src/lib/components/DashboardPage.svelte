@@ -5,6 +5,7 @@
 	import divisionLogo from '../assets/division-logo.png';
 	import type { Dashboard } from '../server/dashboard.ts';
 	import { nextView, type MapEvent, type MapView } from '../map-focus.ts';
+	import { PAGE_NAME, PAGE_NAME_ENGLISH } from '../page-name.ts';
 	import { provinceShape } from '../province-shapes.ts';
 	import { dataTimeLine } from '../thai-date.ts';
 	import AdviceTable from './AdviceTable.svelte';
@@ -30,13 +31,7 @@
 		headerEnd?: Snippet;
 	} = $props();
 
-	const stamp = $derived(
-		dataTimeLine({
-			today: data.today,
-			dataTime: data.dataTime,
-			hasReading: data.national.reading !== null
-		})
-	);
+	const stamp = $derived(dataTimeLine(data.dataTime));
 
 	let view = $state.raw<MapView>({ region: null, focus: null });
 	const onmap = (event: MapEvent) => {
@@ -70,15 +65,17 @@
 		<header>
 			<div class="brand">
 				<img src={divisionLogo} alt="กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม" width="712" height="315" />
-				<h1>ดัชนีความร้อนรายจังหวัด</h1>
+				<h1>{PAGE_NAME} <span>{PAGE_NAME_ENGLISH}</span></h1>
 			</div>
-			{#if stamp}
-				<p class="stamp">
-					<CalendarClock size={18} aria-hidden="true" />
-					{stamp}
-				</p>
-			{/if}
-			{@render headerEnd?.()}
+			<div class="status">
+				{#if stamp}
+					<div class="stamp">
+						<CalendarClock size={18} aria-hidden="true" />
+						<p><span>{stamp.date}</span> <span>{stamp.time}</span></p>
+					</div>
+				{/if}
+				{@render headerEnd?.()}
+			</div>
 		</header>
 		<!-- The source order is the phone's reading order; the grid places the parts on wider screens. -->
 		<main>
@@ -141,11 +138,8 @@
 		padding: 0 1rem;
 	}
 	header {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem 1.5rem;
-		align-items: center;
-		justify-content: space-between;
+		display: grid;
+		gap: 0.5rem;
 		padding: 1rem 0;
 	}
 	.brand {
@@ -166,14 +160,20 @@
 		font-weight: 600;
 		line-height: 1.25;
 	}
-	/* The line breaks inside its pill, so that the save button stays beside it. */
+	h1 span {
+		display: block;
+		color: var(--color-muted);
+		font-size: 0.65em;
+	}
+	.status {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+	}
 	.stamp {
-		display: inline-flex;
-		flex: 1 1 14rem;
-		max-width: max-content;
+		display: flex;
 		gap: 0.375rem;
 		align-items: center;
-		margin: 0;
 		padding: 0.25rem 0.75rem;
 		border-radius: 1.25rem;
 		background: var(--color-secondary);
@@ -182,10 +182,9 @@
 	.stamp :global(svg) {
 		flex: none;
 	}
-	@container page (max-width: 760px) {
-		header {
-			column-gap: 0.75rem;
-		}
+	/* The line breaks only between its two parts, and inside its pill, beside the save button. */
+	.stamp span {
+		white-space: nowrap;
 	}
 	main {
 		display: grid;

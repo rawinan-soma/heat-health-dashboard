@@ -61,7 +61,7 @@ The Department of Health category a Province Heat Index falls into: เฝ้า
 _Avoid_: Alert level, severity, danger level
 
 **Dangerous Province** (จังหวัดระดับอันตรายมากและอันตราย):
-A Province whose Risk Level today is อันตรายมาก or อันตราย. The page counts them per Risk Level, and names them in the Province Ranking.
+A Province whose Risk Level today is อันตรายมาก or อันตราย. The page does not count them as one group: two cards count the Provinces at the two highest Risk Levels present today, which may be lower ones, a chart counts them at every level, and the Province Ranking names the hottest.
 _Avoid_: Hot province, alert province
 
 **Province Ranking** (อันดับจังหวัด):
@@ -82,7 +82,7 @@ _Avoid_: Job, sync
 The TMD forecast the page shows for today and tomorrow: for each Point and hour, the value from the latest fetch that had that hour. It also holds the hours TMD has for the day after tomorrow, which the page shows only once that day is tomorrow. Hours already past keep their last value, so a newer forecast that starts later in the day never lowers today's Daily Max Heat Index. A Point's forecast expires 24 hours after its last successful fetch.
 _Avoid_: Forecast Set, batch, snapshot
 
-**Data Time** (ข้อมูลล่าสุด):
+**Data Time** (ข้อมูล ณ):
 The time of the latest Scheduled Slot that fetched at least 67 of the 77 Points from TMD. It says when the data was last fetched, not when the forecast was issued.
 _Avoid_: Forecast time, issue time
 

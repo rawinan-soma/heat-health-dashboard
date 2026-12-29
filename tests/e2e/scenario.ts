@@ -39,7 +39,7 @@ export const WEATHERAPI_SOURCE = 'ที่มา: WeatherAPI.com';
  * two days after today. The second is WeatherAPI's, over all 77; TMD's own hours of it give 37.3.
  */
 export const expectedNational = {
-	dataTime: '13 ธ.ค. 2569 06:00 น.',
+	stamp: 'คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 06.00 น.)',
 	today: { maxTemp: '33.9', heatIndex: '38.3', label: 'เตือนภัย' },
 	days: [
 		{ heading: 'พรุ่งนี้ 14 ธ.ค.', heatIndex: '37.3', label: 'เตือนภัย' },
@@ -58,49 +58,45 @@ export function expectedForecastCards(shown: number): string[] {
 
 /** Today's four national card texts, whitespace collapsed. */
 export type TodayCards = {
-	maxTemp: string;
-	heatIndex: string;
-	extremeDanger: string;
-	danger: string;
+	averages: string;
+	hottest: string;
+	firstLevel: string;
+	secondLevel: string;
 };
 
 export function expectedTodayCards(): TodayCards {
 	const { maxTemp, heatIndex, label } = expectedNational.today;
 	return {
-		maxTemp: `อุณหภูมิสูงสุดเฉลี่ย ${maxTemp} °C`,
-		heatIndex: `ดัชนีความร้อนสูงสุดเฉลี่ย ${heatIndex} °C ${label}`,
-		extremeDanger: 'จังหวัดระดับอันตรายมาก 1 จังหวัด',
-		danger: 'จังหวัดระดับอันตราย 1 จังหวัด'
+		averages: `อุณหภูมิสูงสุดเฉลี่ย ${maxTemp} °C ดัชนีความร้อนสูงสุดเฉลี่ย ${heatIndex} °C ${label}`,
+		hottest: 'ดัชนีความร้อนสูงสุด กรุงเทพมหานคร 59.5 °C อันตรายมาก',
+		firstLevel: 'ระดับอันตรายมาก 1 จังหวัด',
+		secondLevel: 'ระดับอันตราย 1 จังหวัด'
 	};
 }
 
 /** The same cards when no Province has a reading today. */
 export const NO_DATA_TODAY_CARDS: TodayCards = {
-	maxTemp: 'อุณหภูมิสูงสุดเฉลี่ย — ไม่มีข้อมูล',
-	heatIndex: 'ดัชนีความร้อนสูงสุดเฉลี่ย — ไม่มีข้อมูล',
-	extremeDanger: 'จังหวัดระดับอันตรายมาก — ไม่มีข้อมูล',
-	danger: 'จังหวัดระดับอันตราย — ไม่มีข้อมูล'
-};
-
-/** Each card's `data-card`. */
-const cardId: Record<keyof TodayCards, string> = {
-	maxTemp: 'max-temp',
-	heatIndex: 'heat-index',
-	extremeDanger: 'extreme-danger',
-	danger: 'danger'
+	averages: 'อุณหภูมิสูงสุดเฉลี่ย — ดัชนีความร้อนสูงสุดเฉลี่ย — ไม่มีข้อมูล',
+	hottest: 'ดัชนีความร้อนสูงสุด — ไม่มีข้อมูล',
+	firstLevel: 'ระดับอันตรายมาก — ไม่มีข้อมูล',
+	secondLevel: 'ระดับอันตราย — ไม่มีข้อมูล'
 };
 
 /** The texts of today's four national cards on the page, whitespace collapsed. */
 export async function todayCards(page: Page): Promise<TodayCards> {
-	const text = async (card: keyof TodayCards) =>
-		(await page.locator(`[data-card="${cardId[card]}"]`).innerText()).replace(/\s+/g, ' ').trim();
+	const text = async (card: string) =>
+		(await page.locator(`[data-card="${card}"]`).innerText()).replace(/\s+/g, ' ').trim();
 	return {
-		maxTemp: await text('maxTemp'),
-		heatIndex: await text('heatIndex'),
-		extremeDanger: await text('extremeDanger'),
-		danger: await text('danger')
+		averages: await text('averages'),
+		hottest: await text('hottest'),
+		firstLevel: await text('first-level'),
+		secondLevel: await text('second-level')
 	};
 }
+
+/** The National Heat Index of today on its card, as "38.3 °C" or "—". */
+export const todayHeatIndex = (page: Page) =>
+	page.locator('[data-card="averages"] .value').last().innerText();
 
 /**
  * The Province Ranking's rows for that answer. The Provinces of the recorded hours all read 38.2, so
@@ -342,13 +338,13 @@ export const expectedShortDays = {
 		'10 ชัยนาท 38.2 °C เตือนภัย'
 	],
 	today: {
-		maxTemp: 'อุณหภูมิสูงสุดเฉลี่ย 34.1 °C',
-		heatIndex: 'ดัชนีความร้อนสูงสุดเฉลี่ย 38.3 °C เตือนภัย',
-		extremeDanger: 'จังหวัดระดับอันตรายมาก 0 จังหวัด',
-		danger: 'จังหวัดระดับอันตราย 1 จังหวัด'
+		averages: 'อุณหภูมิสูงสุดเฉลี่ย 34.1 °C ดัชนีความร้อนสูงสุดเฉลี่ย 38.3 °C เตือนภัย',
+		hottest: 'ดัชนีความร้อนสูงสุด เชียงใหม่ 46.8 °C อันตราย',
+		firstLevel: 'ระดับอันตราย 1 จังหวัด',
+		secondLevel: 'ระดับเตือนภัย 75 จังหวัด'
 	} satisfies TodayCards,
 	forecast: [
-		'พรุ่งนี้ 14 ธ.ค. 36.3 °C เตือนภัย ข้อมูลถึง 11:00 น.',
+		'พรุ่งนี้ 14 ธ.ค. 36.3 °C เตือนภัย ข้อมูลถึง 11.00 น.',
 		`15 ธ.ค. 36.4 °C เตือนภัย ${WEATHERAPI_SOURCE}`
 	],
 	outlook: ['38.3', '36.3', '36.4']

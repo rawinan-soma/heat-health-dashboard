@@ -29,7 +29,7 @@
 					<LevelBadge reading={day.reading} />
 					{#if day.reading?.coveredUntil !== undefined}
 						<span class="note">
-							ข้อมูลถึง {String(day.reading.coveredUntil).padStart(2, '0')}:00 น.
+							ข้อมูลถึง {String(day.reading.coveredUntil).padStart(2, '0')}.00 น.
 						</span>
 					{/if}
 					{#if day.source === 'weatherapi'}

@@ -1,6 +1,6 @@
 # Layout, advice and footer
 
-The page follows spec #92. On a phone (760 px or less) every part stacks in one column in reading order: the title and data time, the four national cards two by two, the map with its legend under it, the Province Ranking, the forecast, the trend, the chart of the Regions, the chart of the Provinces at each level, the Department of Health advice as one card per level, and the footer. On a wide screen (1024 px or more) the map with its legend beside it is on the left, two rows high. The national cards are in one row on the right, over the forecast with its days stacked and the wider trend. Under them the chart of the Regions, the chart of the Provinces at each level and the ranking share a row, equally wide. Then come the advice as a table and the footer, each at full width. Between the two widths the cards are in one row on top, the map is beside the ranking and the forecast beside the trend, and the two bar charts are side by side under them. With `FORECAST_DAYS` 0 there is no forecast card, and the trend takes its place too. The fetch-failed bar, when it shows, is above everything at full width. The footer has the lines of #14 as text, with no link anywhere on the page except the Dashboard Image download in the header (`dashboard-image.md`), and "กรณีฉุกเฉิน โทร 1669" is text, not a button or a `tel:` link. A tooltip near the map's top, left, right or bottom edge stays inside the map.
+The page follows spec #92. On a phone (760 px or less) every part stacks in one column in reading order: the title and data time, the four national cards two by two, the map with its legend under it, the Province Ranking, the forecast, the trend, the chart of the Regions, the chart of the Provinces at each level, the Department of Health advice as one card per level, and the footer. On a wide screen (1024 px or more) the map with its legend beside it is on the left, two rows high. The national cards are in one row on the right, over the forecast with its days stacked and the wider trend. Under them the chart of the Regions, the chart of the Provinces at each level and the ranking share a row, equally wide. Then come the advice as a table and the footer, each at full width. Between the two widths the cards are in one row on top, the map is beside the ranking and the forecast beside the trend, and the two bar charts are side by side under them. With `FORECAST_DAYS` 0 there is no forecast card, and the trend takes its place too. The fetch-failed bar, when it shows, is above everything at full width. The footer has the lines of #14 and the emergency text of #112 as text, with no link anywhere on the page except the Dashboard Image download in the header (`dashboard-image.md`), and the emergency text, three lines that end with "โทร 1669", is no button or `tel:` link. A tooltip near the map's top, left, right or bottom edge stays inside the map.
 
 ## Sub-features
 
@@ -10,7 +10,7 @@ The page follows spec #92. On a phone (760 px or less) every part stacks in one 
 - `fewer-days` leaves no hole in the grid with `FORECAST_DAYS` 0 or 1.
 - `advice-table` shows the advice as a table with a row per level, lowest first, on a screen wider than 760 px.
 - `advice-cards` shows the same advice as one card per level at 760 px or less.
-- `footer` shows every footer line of #14 and no "แหล่งข้อมูลอุตุนิยมวิทยา" line.
+- `footer` shows every footer line of #14, the emergency text on three lines, and no "แหล่งข้อมูลอุตุนิยมวิทยา" line.
 - `no-links` keeps the page free of links, including a `tel:` link on 1669.
 - `tooltip-edges` keeps the tooltip of a Province at the map's edges inside the map.
 
@@ -37,7 +37,7 @@ Preconditions:
 ## Gotchas
 
 - The rules and expectations live in `tests/e2e/page-layout.ts` and the breakpoints in `src/lib/breakpoints.ts`, which both `tests/e2e/layout.test.ts` and this recipe import. The recipe repeats the e2e journeys on purpose, to capture screenshots on a live run. Change a rule there once, never in the recipe alone.
-- The expected advice text and footer lines are in the same file. The advice is word for word from the owner's mockup. A failing comparison means the page changed the text. Fix the page, not the expectation, unless the owner changed the text.
+- The expected advice text and footer lines are in the same file. The advice is the Department of Health's, word for word: the owner's mockup, and #112 for one เตือนภัย text. A failing comparison means the page changed the text. Fix the page, not the expectation, unless the owner changed the text.
 - The edge Provinces are `57` (Chiang Rai), `58` (Mae Hong Son), `34` (Ubon Ratchathani) and `96` (Narathiwat, no data in `e2e`). The recipe clicks each with a mouse, which pins the tooltip, then presses Escape.
 - From 1024 px to about 1216 px the map card is too narrow for the legend beside the map, so the legend goes under it and the recipe reports `the legend is not beside the map`. Check the wide layout at 1280 px.
 - The colours and their contrast are not checked here. `src/lib/design.test.ts` checks them against `DESIGN.md`.

@@ -40,6 +40,7 @@ import {
 	adviceCardText,
 	barsOf,
 	boxOf,
+	dataTimeStamp,
 	EDGE_PROVINCES,
 	everyProvinceButton,
 	everyProvinceDialog,
@@ -87,6 +88,7 @@ import {
 	SERVER_ERROR,
 	shortDaysRespond,
 	todayCards,
+	todayHeatIndex,
 	trendRespond,
 	WEATHERAPI_SOURCE,
 	type RegionBar,
@@ -177,7 +179,6 @@ const DAY_AFTER_NO_DATA = `15 ธ.ค. — ไม่มีข้อมูล ${W
 const MALFORMED_PROVINCES = ['95', '96'];
 const MANY_MISSING_PROVINCES = ['57', '58', '63', '70', '71', '80', '81', '84', '90', '91', '96'];
 const THREE_PROVINCES = ['50', '65', '96'];
-const DATA_TIME = `ข้อมูลล่าสุด: ${expectedNational.dataTime}`;
 /** A Province with the recorded hours of a fetch on 2026-12-13. */
 const RECORDED = expectedProvinces['65'];
 const recordedTooltip = (code: string) =>
@@ -200,7 +201,7 @@ const scenarios: Record<string, Scenario> = {
 			),
 			tooltip: expectedTooltip,
 			cards: (shown) => ({
-				stamp: DATA_TIME,
+				stamp: expectedNational.stamp,
 				...expectedTodayCards(),
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedForecastCards(shown)
@@ -231,7 +232,7 @@ const scenarios: Record<string, Scenario> = {
 			),
 			tooltip: expectedTooltip,
 			cards: (shown) => ({
-				stamp: DATA_TIME,
+				stamp: expectedNational.stamp,
 				...expectedTodayCards(),
 				forecastHeading: forecastHeading(shown),
 				forecast: [expectedForecastCards(2)[0], DAY_AFTER_NO_DATA].slice(0, shown)
@@ -240,7 +241,7 @@ const scenarios: Record<string, Scenario> = {
 	},
 	full: {
 		description:
-			'every Point answers the recorded hours, so all 77 Points are stored and every Province is เตือนภัย, with no Province at อันตรายมาก or อันตราย',
+			'every Point answers the recorded hours, so all 77 Points are stored and every Province is เตือนภัย, all tied as the hottest, with 0 at อันตราย on the first level card',
 		fetch: () => () => ({ kind: 'sample' }),
 		pinned: {
 			levels: { '10': 'warning' },
@@ -263,7 +264,7 @@ const scenarios: Record<string, Scenario> = {
 		pinned: {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
-				stamp: 'ข้อมูลล่าสุด: 12 ธ.ค. 2569 06:00 น.',
+				stamp: 'ข้อมูล ณ 12 ธ.ค. 2569 06.00 น.',
 				...NO_DATA_TODAY_CARDS,
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. — ไม่มีข้อมูล', DAY_AFTER_NO_DATA]
@@ -351,7 +352,7 @@ const scenarios: Record<string, Scenario> = {
 			),
 			tooltip: expectedTooltip,
 			cards: (shown) => ({
-				stamp: 'ข้อมูลล่าสุด: 13 ธ.ค. 2569 18:00 น.',
+				stamp: 'คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 18.00 น.)',
 				...expectedTodayCards(),
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. 23.2 °C ปกติ', DAY_AFTER]
@@ -366,7 +367,7 @@ const scenarios: Record<string, Scenario> = {
 			levels: expectedShortDays.levels,
 			tooltip: (code) => expectedShortDays.tooltips[code as '20' | '50'],
 			cards: (shown) => ({
-				stamp: DATA_TIME,
+				stamp: expectedNational.stamp,
 				...expectedShortDays.today,
 				forecastHeading: forecastHeading(shown),
 				forecast: expectedShortDays.forecast
@@ -384,7 +385,7 @@ const scenarios: Record<string, Scenario> = {
 		pinned: {
 			...pinnedNoData(provinces.map((p) => p.prov_code)),
 			cards: (shown) => ({
-				stamp: DATA_TIME,
+				stamp: 'ข้อมูล ณ 13 ธ.ค. 2569 06.00 น.',
 				...NO_DATA_TODAY_CARDS,
 				forecastHeading: forecastHeading(shown),
 				forecast: ['พรุ่งนี้ 14 ธ.ค. 37.2 °C เตือนภัย', DAY_AFTER]
@@ -1012,7 +1013,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 
 		const footer = collapse(await sections.footer.locator('p').allInnerTexts());
 		if (JSON.stringify(footer) !== JSON.stringify(expectedFooterLines))
-			problems.push('the footer lines differ from #14');
+			problems.push('the footer lines differ from the expected ones');
 		// #48 adds one link, the Dashboard Image download in the header.
 		const links = await page
 			.locator('body a, body [href], [role="link"]')
@@ -1030,7 +1031,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			phone ? adviceCardText(row) : `${row.level} ${row.public} ${row.atRisk}`
 		);
 		if (JSON.stringify(advice) !== JSON.stringify(expectedRows))
-			problems.push(`the advice ${adviceForm} differs from the mockup`);
+			problems.push(`the advice ${adviceForm} differs from the expected text`);
 		const otherForm = phone
 			? await sections.advice.getByRole('table').count()
 			: await sections.advice.getByRole('listitem').count();
@@ -1323,7 +1324,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		const text = async (locator: Locator) =>
 			(await locator.count()) ? (await locator.innerText()).replace(/\s+/g, ' ').trim() : null;
 		const shown = {
-			stamp: await text(page.getByText('ข้อมูลล่าสุด:')),
+			stamp: await text(dataTimeStamp(page)),
 			...(await todayCards(page)),
 			forecastHeading: await text(page.locator('#forecast-heading')),
 			forecast: await page
@@ -1392,7 +1393,7 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 			return `${date} ${point?.value ?? '-'}`;
 		});
 		const cards = [
-			(await page.locator('[data-card="heat-index"] .value').innerText()).trim(),
+			(await todayHeatIndex(page)).trim(),
 			...(await page.locator('.forecast li .value').allInnerTexts()).map((t) => t.trim())
 		].map((text) => text.replace(' °C', ''));
 		const table = (await section.locator('tbody tr').allInnerTexts()).map((t) =>

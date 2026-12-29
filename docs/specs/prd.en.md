@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Document owner** | Awaiting a decision (OQ-05). The repository owner is `rawinan-soma` |
-| **Version** | 0.7 |
+| **Version** | 0.8 |
 | **Date** | 2026-12-29 |
 | **Status** | Draft |
 | **Documents derived from this one** | [SRS](srs.en.md) v0.9 (Draft) |
@@ -18,7 +18,7 @@ SRS §6.4 is the only open-question register for the document set, and this PRD 
 
 The Heat Health Dashboard is a public, Thai-language web page that shows the heat-related health Risk Level of every Province in Thailand each day, using the Department of Health (กรมอนามัย) criteria. It serves the general public, and public health staff use the same page (#14).
 
-The page shows today's Risk Level on a map, and the National Heat Index for today and the next 2 days with the 5-day trend. It shows how many Provinces are at อันตรายมาก and at อันตราย, the ten hottest Provinces, the mean of each Region and how many Provinces are at each level. It also has the Department of Health advice for each Risk Level and the emergency number 1669.
+The page shows today's Risk Level on a map, and the National Heat Index for today and the next 2 days with the 5-day trend. It names the hottest Province and shows how many Provinces are at the two highest Risk Levels of the day, the ten hottest Provinces, the mean of each Region and how many Provinces are at each level. It also has the Department of Health advice for each Risk Level and the emergency number 1669.
 
 #14 states the problem that the page solves (§2 item 1). No source yet states evidence for the problem or success metrics, so both are awaiting a decision (OQ-01, OQ-02).
 
@@ -68,14 +68,14 @@ No source states a MoSCoW priority for any story, so every Priority cell is awai
 |---|---|---|---|---|---|
 | US-01 | member of the general public | to see today's Risk Level of every Province on a map of Thailand (#1, #7) | I know which areas face which risk today | Awaiting a decision (OQ-03) | FR-08, FR-09, FR-10, FR-13 |
 | US-02 | member of the general public | to point at or tap one Province and see its name, Province Heat Index, Risk Level and maximum temperature (#7) | I can check one Province without reading a table | Awaiting a decision (OQ-03) | FR-09, FR-14 |
-| US-03 | member of the general public | to see today's National Heat Index, today's maximum temperature for the country (#1, #7), and how many Provinces are at อันตรายมาก and at อันตราย (#92). The country's maximum temperature is the mean of the Provinces' maximum temperatures (OQ-08) | I get the overall picture at a glance | Awaiting a decision (OQ-03) | FR-11, FR-15 |
+| US-03 | member of the general public | to see today's National Heat Index, today's maximum temperature for the country (#1, #7), the hottest Province, and how many Provinces are at the two highest Risk Levels of the day (#92, #112). The country's maximum temperature is the mean of the Provinces' maximum temperatures (OQ-08) | I get the overall picture at a glance | Awaiting a decision (OQ-03) | FR-11, FR-15 |
 | US-04 | member of the general public | to see the National Heat Index forecast, with its Risk Level, for the next 2 days (#1, #5, #19; tomorrow and the day after: OQ-10) | I can plan the coming days | Awaiting a decision (OQ-03) | FR-01, FR-11, FR-16 |
 | US-05 | member of the general public | to see how the National Heat Index changed over the last 5 days, continued by the forecast of today and the next days (#1, #9, #45; #20 says the past 5 days from history, which answers OQ-09 and awaits the owner's close) | I can tell whether the heat is rising or falling | Awaiting a decision (OQ-03) | FR-03, FR-11, FR-17 |
 | US-06 | member of the general public | to see the ten hottest Provinces with their Risk Level, also when none is dangerous (#1, #7, #92) | I find the hottest Provinces quickly | Awaiting a decision (OQ-03) | FR-18 |
 | US-07 | member of the general public | to pick a Province from that ranking, or from the full list of 77, and see where it is on the map (#7, #94) | I can locate it | Awaiting a decision (OQ-03) | FR-18 |
 | US-08 | member of the general public | to read the Department of Health advice for each Risk Level (#1; source of the wording: OQ-07) | I know how to protect myself | Awaiting a decision (OQ-03) | FR-19 |
 | US-09 | person in an at-risk group or an outdoor worker | to read the advice for my group at each Risk Level (prototype; OQ-07) | I can protect myself at work or at home | Awaiting a decision (OQ-03) | FR-19 |
-| US-10 | member of the general public | to see the emergency number 1669 (#1, #7) | I know whom to call in a heat emergency | Awaiting a decision (OQ-03) | FR-20 |
+| US-10 | member of the general public | to see when to call the emergency number 1669 (#1, #7, #112) | I know whom to call in a heat emergency | Awaiting a decision (OQ-03) | FR-20 |
 | US-11 | member of the general public | to see when the data was last updated, and to be told when no current forecast is available (#7, #9) | I do not act on outdated information | Awaiting a decision (OQ-03) | FR-06, FR-12, FR-21, FR-22, NFR-08 |
 | US-12 | member of the general public | to tell a Province with no data apart from a Province below every Risk Level ("ปกติ") (#1, #9) | I do not mistake missing data for safe conditions | Awaiting a decision (OQ-03) | FR-10, FR-12, FR-13, FR-22, NFR-23 |
 | US-13 | member of the general public on a phone | to use the whole dashboard on my phone (#7, #13) | I can check the risk wherever I am | Awaiting a decision (OQ-03) | NFR-01, NFR-02, NFR-03, NFR-13, NFR-22 |
@@ -97,9 +97,9 @@ No source states a MoSCoW priority for any story, so every Priority cell is awai
 | # | In scope | Reason / source |
 |---|---|---|
 | S1 | **The product is a public Thai-language web dashboard.** Anyone can open it. There is no login. The Thai page title is "ดัชนีความร้อนรายจังหวัด" (OQ-11). | `GLOSSARY.md`; #1 (scope; out of scope: login) |
-| S2 | **The page has the sections of the mockup and the charts of #92.** It has a Risk Level map by Province, and cards for the maximum temperature (OQ-08), the National Heat Index and the number of Provinces at อันตรายมาก and at อันตราย. It has the forecast, the 5-day trend with the Outlook, and the Province Ranking, which shows the ten hottest Provinces and all 77 on request. It has a chart of the Region Heat Index of the six Regions and a chart of the number of Provinces at each level. It also has the Department of Health advice table and the emergency number 1669. | #1 (scope); #7 (layout); #45 (Outlook); #92 (count cards, ranking); #94 (all 77); #95 (Regions); #96 (levels) |
+| S2 | **The page has the sections of the mockup and the charts of #92.** It has a Risk Level map by Province, and cards for the maximum temperature (OQ-08), the National Heat Index, the hottest Province and the number of Provinces at the two highest Risk Levels of the day. It has the forecast, the 5-day trend with the Outlook, and the Province Ranking, which shows the ten hottest Provinces and all 77 on request. It has a chart of the Region Heat Index of the six Regions and a chart of the number of Provinces at each level. It also has the Department of Health advice table and the emergency number 1669. | #1 (scope); #7 (layout); #45 (Outlook); #92 (count cards, ranking); #112 (hottest Province, levels of the day); #94 (all 77); #95 (Regions); #96 (levels) |
 | S3 | **The page covers all 77 Provinces, measured at 77 Points, one each.** The Points are the town of 76 Provinces and the centre of Phra Nakhon khet for Bangkok (#62). The Point file is on `main` (`data/thai_mueang_and_bkk_khet_coordinates.csv`, #16). | `GLOSSARY.md` (Point, Province, Province Heat Index); #1; #16; #62 (replaces #10) |
-| S4 | **The Risk Level follows the Department of Health criteria.** The levels are เฝ้าระวัง, เตือนภัย, อันตราย and อันตรายมาก. A value below 27.0 °C has no Risk Level and is shown in grey as "ปกติ". The page uses the criteria and the advice wording as the mockup shows them, without change. The wording is in `src/lib/advice.ts` (OQ-07). | `GLOSSARY.md` (Risk Level); #1; #3; #16 |
+| S4 | **The Risk Level follows the Department of Health criteria.** The levels are เฝ้าระวัง, เตือนภัย, อันตราย and อันตรายมาก. A value below 27.0 °C has no Risk Level and is shown in pale blue as "ปกติ" (#112). The page uses the criteria and the advice wording as the mockup shows them, without change, except one text that the owner replaced in #112. The wording is in `src/lib/advice.ts` (OQ-07). | `GLOSSARY.md` (Risk Level); #1; #3; #16 |
 | S5 | **The project computes the Heat Index with the NOAA/NWS method,** which is the method the Thai Meteorological Department uses. No provider's heat index is used, stored or shown. | ADR 0001; #6; #60 |
 | S6 | **The page shows the forecast for the next 2 days,** which are tomorrow and the day after (OQ-10). The number of days is a setting, from 0 to 2 (#65). The day after tomorrow comes from WeatherAPI.com, because TMD's forecast for it usually ends before the afternoon (#87). | #5, #65, #87; ADR 0008 |
 | S7 | **The 5-day trend uses history data only.** A day with no history data has no point on the trend. #20 says the past 5 days, so today is not one of them (OQ-09, awaiting the owner's close). Since #65 history is the last TMD value kept of each past hour and holds no observation. The Outlook that follows the trend on the chart comes from the forecast (#45). | #1; #9; #20; #45; #65 |
@@ -147,6 +147,7 @@ This list names what the scope leaves out, so nobody adds an item back without r
 
 | Version | Date | Author | Change | Approver |
 |---|---|---|---|---|
+| 0.8 | 2026-12-29 | Claude, for the repository owner | The page as its users asked for it (#112): §1, US-03, US-10, S2 and S4 | |
 | 0.7 | 2026-12-29 | Claude, for the repository owner | One writing style for the whole set. The document marks each item that is awaiting a decision. US-05, S2 and S7 now name the Outlook on the trend chart (#45). No scope item changed | |
 | 0.6 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, US-03, US-06, US-07, S2, S9 and S11. The list of all 77 Provinces (#94): US-07 and S2. The chart of the Regions (#95): §1, US-21 and S2. The chart of the Provinces at each level (#96): §1, US-22 and S2. The map's zoom to a Region (#97): US-23, S11 and X6 | |
 | 0.5 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI.com (#87): §2 item 3, §4, S6, S8, S10, X8 and X11 | |

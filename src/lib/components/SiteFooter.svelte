@@ -14,7 +14,14 @@
 			ไม่ควรใช้เป็นเกณฑ์เดียวในการตัดสินใจเรื่องความปลอดภัย โปรดติดตามประกาศของกรมอุตุนิยมวิทยา
 		</p>
 	</div>
-	<p class="emergency"><Phone size={22} aria-hidden="true" /> กรณีฉุกเฉิน โทร 1669</p>
+	<div class="emergency">
+		<Phone size={28} aria-hidden="true" />
+		<div>
+			<p>ถ้าพบผู้มีอาการ</p>
+			<p>สับสน ชัก หมดสติ หรือ กรณีฉุกเฉิน</p>
+			<p class="call">โทร 1669</p>
+		</div>
+	</div>
 </footer>
 
 <style>
@@ -44,7 +51,21 @@
 		gap: 0.5rem;
 		align-items: center;
 		color: var(--color-error);
-		font-size: 1.25rem;
+		font-size: 1.125rem;
 		font-weight: 600;
+		line-height: 1.75rem;
+	}
+	.emergency p {
+		margin: 0;
+	}
+	.emergency .call {
+		font-size: 2rem;
+		line-height: 2.5rem;
+	}
+	/* Three lines on every phone from 360 px; a narrower one has no room for the second. */
+	@container page (min-width: 360px) {
+		.emergency {
+			white-space: nowrap;
+		}
 	}
 </style>

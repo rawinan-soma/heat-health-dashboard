@@ -1,6 +1,6 @@
 # Risk Level map
 
-The page shows a map of Thailand's 77 Provinces, each coloured by today's Risk Level from its Province Heat Index, with a legend that names the four levels and their ranges, plus grey for normal and for no data. A choice in the card's title band zooms the map to one of the six Regions (#97).
+The page shows a map of Thailand's 77 Provinces, each coloured by today's Risk Level from its Province Heat Index, with a legend that names the four levels and their ranges, plus pale blue for normal (ปกติ) and grey for no data. Under the legend a note says that the Heat Index is a value in the shade (#112). A choice in the card's title band zooms the map to one of the six Regions (#97).
 
 ## Sub-features
 

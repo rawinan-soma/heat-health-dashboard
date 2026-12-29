@@ -9,6 +9,9 @@ export { PHONE_MAX_WIDTH, WIDE_MIN_WIDTH };
 export const divisionLogo = (page: Page) =>
 	page.getByRole('banner').getByRole('img', { name: 'กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม' });
 
+/** The line in the header with today's date and the Data Time. */
+export const dataTimeStamp = (page: Page) => page.getByRole('banner').locator('.stamp');
+
 /** The page's parts in the phone's reading order (#92), which is also their source order. */
 export const pageSections = (page: Page) => ({
 	heading: page.getByRole('heading', { level: 1 }),
@@ -57,6 +60,25 @@ export const textOutsideItsColumn = (section: Locator) =>
 			return fits ? [] : [node.textContent];
 		})
 	);
+
+/**
+ * The lines of text that `root` draws, top to bottom, each with the box of its text. A text node
+ * that wraps gives one entry per line, with its whole text in each.
+ */
+export const textLines = (root: Locator): Promise<{ text: string; box: Box }[]> =>
+	root.evaluate((element) => {
+		const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		const lines: { text: string; box: Box }[] = [];
+		while (nodes.nextNode()) {
+			const text = nodes.currentNode.textContent!.replace(/\s+/g, ' ').trim();
+			if (!text) continue;
+			const range = document.createRange();
+			range.selectNodeContents(nodes.currentNode);
+			for (const { left, top, right, bottom, width } of range.getClientRects())
+				if (width) lines.push({ text, box: { left, top, right, bottom } });
+		}
+		return lines;
+	});
 
 export type SectionName = keyof ReturnType<typeof pageSections>;
 export type Box = { left: number; top: number; right: number; bottom: number };
@@ -145,10 +167,10 @@ type Part =
 	| SectionName
 	| 'mapDrawing'
 	| 'legend'
-	| 'maxTempCard'
-	| 'heatIndexCard'
-	| 'extremeDangerCard'
-	| 'dangerCard';
+	| 'averagesCard'
+	| 'hottestCard'
+	| 'firstLevelCard'
+	| 'secondLevelCard';
 
 /** Every part's box, plus the map drawing, its legend and each national card. Null when missing. */
 export async function layoutBoxes(page: Page) {
@@ -158,10 +180,10 @@ export async function layoutBoxes(page: Page) {
 		boxes[name as SectionName] = await boxOf(locator);
 	boxes.mapDrawing = await boxOf(mapCanvas(page));
 	boxes.legend = await boxOf(page.getByRole('list', { name: 'ระดับความเสี่ยง' }));
-	boxes.maxTempCard = await boxOf(page.locator('[data-card="max-temp"]'));
-	boxes.heatIndexCard = await boxOf(page.locator('[data-card="heat-index"]'));
-	boxes.extremeDangerCard = await boxOf(page.locator('[data-card="extreme-danger"]'));
-	boxes.dangerCard = await boxOf(page.locator('[data-card="danger"]'));
+	boxes.averagesCard = await boxOf(page.locator('[data-card="averages"]'));
+	boxes.hottestCard = await boxOf(page.locator('[data-card="hottest"]'));
+	boxes.firstLevelCard = await boxOf(page.locator('[data-card="first-level"]'));
+	boxes.secondLevelCard = await boxOf(page.locator('[data-card="second-level"]'));
 	return boxes;
 }
 
@@ -215,12 +237,11 @@ export function layoutProblems(
 	const spans = (part: Box, left: Box, right: Box) =>
 		near(part.left, left.left) && near(part.right, right.right);
 
-	check(beside(b.heatIndexCard, b.maxTempCard), 'the first two cards are not side by side');
-	check(beside(b.dangerCard, b.extremeDangerCard), 'the count cards are not side by side');
+	check(beside(b.hottestCard, b.averagesCard), 'the first two cards are not side by side');
+	check(beside(b.secondLevelCard, b.firstLevelCard), 'the level cards are not side by side');
 	if (width <= PHONE_MAX_WIDTH) {
 		check(
-			under(b.extremeDangerCard, b.maxTempCard) &&
-				spans(b.cards, b.extremeDangerCard, b.heatIndexCard),
+			under(b.firstLevelCard, b.averagesCard) && spans(b.cards, b.firstLevelCard, b.hottestCard),
 			'the cards are not two by two'
 		);
 		const order = READING_ORDER.flatMap((name) => {
@@ -238,7 +259,7 @@ export function layoutProblems(
 		return problems;
 	}
 
-	check(beside(b.extremeDangerCard, b.heatIndexCard), 'the four cards are not in one row');
+	check(beside(b.firstLevelCard, b.hottestCard), 'the four cards are not in one row');
 	if (width < WIDE_MIN_WIDTH) {
 		check(under(b.map, b.cards), 'the map is not under the cards');
 		check(beside(b.ranking, b.map), 'the ranking does not fill the space beside the map');
@@ -291,7 +312,7 @@ export function layoutProblems(
 	return problems;
 }
 
-/** The Department of Health's advice, word for word from the mockup, lowest level first. */
+/** The Department of Health's advice, word for word, lowest level first. */
 export const expectedAdvice = [
 	{
 		level: 'เฝ้าระวัง 27.0–32.9 °C',
@@ -300,7 +321,7 @@ export const expectedAdvice = [
 	},
 	{
 		level: 'เตือนภัย 33.0–41.9 °C',
-		public: 'ดื่มน้ำบ่อย ๆ หลีกเลี่ยงกิจกรรมกลางแจ้งช่วง 10.00 – 16.00 น.',
+		public: 'ดื่มน้ำสะอาดบ่อยๆ หลีกเลี่ยงการทำกิจกรรมกลางแจ้ง สวมหมวก แว่นกันแดด กางร่มเมื่อออกกลางแจ้ง',
 		atRisk: 'ลดเวลาทำงานกลางแจ้ง สังเกตอาการตนเอง เพิ่มการพักในที่ร่ม'
 	},
 	{
@@ -321,14 +342,17 @@ export const ADVICE_AT_RISK = 'คำแนะนำสำหรับกลุ�
 export const adviceCardText = (row: (typeof expectedAdvice)[number]) =>
 	`${row.level} ${ADVICE_PUBLIC}: ${row.public} ${ADVICE_AT_RISK}: ${row.atRisk}`;
 
-/** Every footer line of #14, in order. */
+/** The emergency text at the end of the footer, one paragraph per line. */
+export const EMERGENCY_LINES = ['ถ้าพบผู้มีอาการ', 'สับสน ชัก หมดสติ หรือ กรณีฉุกเฉิน', 'โทร 1669'];
+
+/** Every footer line, in order. */
 export const expectedFooterLines = [
 	'จัดทำโดย กองโรคจากการประกอบอาชีพและสิ่งแวดล้อม กรมควบคุมโรค',
 	'เกณฑ์และคำแนะนำ: กรมอนามัย',
 	'ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com',
 	'ขอบเขตจังหวัด: กรมแผนที่ทหาร/OCHA (CC BY-IGO)',
 	'ข้อมูลนี้เป็นค่าคาดการณ์เพื่อเป็นข้อมูลทั่วไป อาจคลาดเคลื่อนจากสภาพจริง ไม่ควรใช้เป็นเกณฑ์เดียวในการตัดสินใจเรื่องความปลอดภัย โปรดติดตามประกาศของกรมอุตุนิยมวิทยา',
-	'กรณีฉุกเฉิน โทร 1669'
+	...EMERGENCY_LINES
 ];
 
 /** Provinces at the map's edges: Chiang Rai (top), Mae Hong Son (left), Ubon (right), Narathiwat (bottom). */

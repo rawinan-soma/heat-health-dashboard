@@ -1,8 +1,9 @@
 import type { RiskLevel } from './heat-index.ts';
 
 /**
- * The Department of Health's advice per Risk Level, word for word from the mockup's table, in the
- * mockup's order: the lowest level first.
+ * The Department of Health's advice per Risk Level, the lowest level first: word for word from the
+ * mockup's table, except เตือนภัย for the public, whose newer text the owner chose to show without the
+ * hours 10.00 – 16.00 (#112).
  */
 export const advice: readonly {
 	level: RiskLevel;
@@ -18,7 +19,7 @@ export const advice: readonly {
 	},
 	{
 		level: 'warning',
-		public: 'ดื่มน้ำบ่อย ๆ หลีกเลี่ยงกิจกรรมกลางแจ้งช่วง 10.00 – 16.00 น.',
+		public: 'ดื่มน้ำสะอาดบ่อยๆ หลีกเลี่ยงการทำกิจกรรมกลางแจ้ง สวมหมวก แว่นกันแดด กางร่มเมื่อออกกลางแจ้ง',
 		atRisk: 'ลดเวลาทำงานกลางแจ้ง สังเกตอาการตนเอง เพิ่มการพักในที่ร่ม'
 	},
 	{

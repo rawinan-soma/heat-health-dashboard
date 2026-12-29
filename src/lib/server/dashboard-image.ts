@@ -17,7 +17,7 @@ export type DashboardImageMeta = {
 };
 
 /**
- * The button's state. A ready image names its slot's time, HH:MM, and its file. That time is later
+ * The button's state. A ready image names its slot's time, HH.MM, and its file. That time is later
  * than the Data Time when the slot has fewer than 67 Points. A server with no image folder set makes
  * no Dashboard Image at all, so its state is `off`.
  */
@@ -70,10 +70,10 @@ function slotParts(slot: Date) {
 	return Object.fromEntries(slotClock.formatToParts(slot).map((part) => [part.type, part.value]));
 }
 
-/** A Scheduled Slot's Asia/Bangkok time, "06:00". */
+/** A Scheduled Slot's Asia/Bangkok time as the page writes it, "06.00". */
 export function slotTime(slot: Date): string {
 	const { hour, minute } = slotParts(slot);
-	return `${hour}:${minute}`;
+	return `${hour}.${minute}`;
 }
 
 /** The download name of a slot's image in Asia/Bangkok time: heat-health-2026-12-13-0600.jpg. */

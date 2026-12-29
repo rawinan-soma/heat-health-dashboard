@@ -4,7 +4,7 @@ Heat Health Dashboard (`heat-health-dashboard`) is a public Thai-language web pa
 
 | | |
 |---|---|
-| **SRS version** | 0.9 |
+| **SRS version** | 0.10 |
 | **Date** | 2026-12-29 |
 | **Status** | Draft. This SRS adds no requirement that the PRD, the glossary, ADR 0001 or a GitHub issue of the repository does not support. |
 | **Derived from** | [PRD](prd.en.md) v0.7 (Draft; the repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft); [`GLOSSARY.md`](../../GLOSSARY.md) and [ADR 0001](../adr/0001-compute-heat-index-with-nws.md) on `main` at 61116f8; issues [#1](https://github.com/rawinan-soma/heat-health-dashboard/issues/1) to [#13](https://github.com/rawinan-soma/heat-health-dashboard/issues/13) with all comments; the first-version spec [#14](https://github.com/rawinan-soma/heat-health-dashboard/issues/14) and its tickets #15 to #24 (created 2026-12-13); the change to TMD, [#60](https://github.com/rawinan-soma/heat-health-dashboard/issues/60) to [#68](https://github.com/rawinan-soma/heat-health-dashboard/issues/68); the Partial Day, [#82](https://github.com/rawinan-soma/heat-health-dashboard/issues/82); the day after tomorrow from WeatherAPI, [#87](https://github.com/rawinan-soma/heat-health-dashboard/issues/87); ADRs [0002](../adr/0002-one-attempt-per-slot-by-lease.md) to [0008](../adr/0008-day-after-tomorrow-from-weatherapi.md); the Point file `data/thai_mueang_and_bkk_khet_coordinates.csv` on `main` at 471251c; the research notes in [`docs/research/`](../research/) |
@@ -56,7 +56,7 @@ The sentence "This behaviour is deliberate" with the ⚠️ mark flags a decisio
 
 Every threshold, time limit and count comes from an issue, the glossary, ADR 0001 or a research note, and cites it. Figures that were measured say so and give the date, and most of them come from live API calls during research.
 
-Days are calendar days in Asia/Bangkok (glossary, Daily Max Heat Index). Instants are stored as epoch integers together with the Asia/Bangkok date. The fetch job works that date out from the timezone database at write time, and never from a fixed +7 offset (#9). The page shows dates and times in the Buddhist era, such as "13 ธ.ค. 2569 06:00 น." (OQ-18).
+Days are calendar days in Asia/Bangkok (glossary, Daily Max Heat Index). Instants are stored as epoch integers together with the Asia/Bangkok date. The fetch job works that date out from the timezone database at write time, and never from a fixed +7 offset (#9). The page shows dates and times in the Buddhist era, such as "13 ธ.ค. 2569" (OQ-18).
 
 ### 1.3 Scope
 
@@ -180,7 +180,7 @@ The other data owners impose these constraints.
 | # | Constraint | Consequence |
 |---|---|---|
 | C10 | **Province boundaries are CC BY-IGO and require attribution** (#4) | The footer credits กรมแผนที่ทหาร/OCHA (CC BY-IGO) (FR-23). |
-| C11 | **The Department of Health criteria and advice are used as the mockup shows them, without change** (#1, #3) | Thresholds are fixed in the glossary; the advice wording is the mockup's, word for word, in `src/lib/advice.ts` (OQ-07). |
+| C11 | **The Department of Health criteria and advice are used as the mockup shows them, without change** (#1, #3) | Thresholds are fixed in the glossary; the advice wording is the mockup's, word for word, in `src/lib/advice.ts` (OQ-07), except one Department of Health text that replaced the mockup's (#112). |
 | C12 | **WeatherAPI's Free plan gives 3 days, today included, 100,000 requests a month and 10 requests a second for one account** (#87; [research](../research/weatherapi-free-plan.md)) | After midnight the new day after tomorrow has no value until the 00:00 fetch stores one (FR-16). The number of requests is limited (NFR-04). Each deployment needs its own account (runbook). |
 | C13 | **WeatherAPI's terms require a credit by name and allow a forecast to be kept for at most 24 hours** (#87; same source) | The card and the footer name WeatherAPI.com (FR-16, FR-23). Values are hidden after 24 hours, deleted by the next fetch job, never kept as History and left out of the nightly backup (FR-05, NFR-10). The vzdump snapshot still holds them, which the owner must decide on (ADR 0008). |
 
@@ -262,15 +262,15 @@ The diagram shows the modules and types that meet the requirements of §4, and t
 
 **The product has one public Thai-language page, laid out as a grid on large screens and as a single column on phones** (S9; #7, #92). Screens, routes and flows are in App Flow §3 and §4, and this section holds only the UI rules that are requirements.
 
-> **The Risk Level colours must carry the Risk Level only, and this rule is a requirement.** Each colour has one meaning. Red, orange, yellow and bright green follow the mockup for the four Risk Levels, and grey is used for both "ปกติ" and "ไม่มีข้อมูล". Nothing else on the page uses these colours (#11).
+> **The Risk Level colours must carry the Risk Level only, and this rule is a requirement.** Each colour has one meaning. Red, orange, yellow and bright green follow the mockup for the four Risk Levels, pale blue is "ปกติ", and grey is "ไม่มีข้อมูล" (#112). Nothing else on the page uses these colours (#11).
 
 > **A colour must never be the only carrier of a Risk Level, and this rule is a requirement.** Every badge says its Risk Level in words. The badges for เตือนภัย and เฝ้าระวัง use dark text so they pass WCAG AA (#11, #13; NFR-23).
 
-> **The labels "ปกติ" and "ไม่มีข้อมูล" share the grey and must stay different, and this rule is a requirement.** Missing data does not show that a Province is safe. A reader must be able to tell the two apart by the words (US-12; #1, #9).
+> **The labels "ปกติ" and "ไม่มีข้อมูล" must stay different, and this rule is a requirement.** Missing data does not show that a Province is safe. A reader must be able to tell the two apart by the words (US-12; #1, #9).
 
 > **`DESIGN.md` holds the actual colour values**, so this document does not repeat them (#11, #22; OQ-12).
 
-All copy is Thai (S1). The footer wording of #12 is normative, with the weather line as #87 changed it. The advice wording is the mockup's, word for word (OQ-07). The register has the page title (OQ-11), the warning-bar text (OQ-17) and the date format (OQ-18). The table below lists the texts that carry a requirement.
+All copy is Thai (S1). The footer wording of #12 is normative, with the weather line as #87 changed it. The advice wording is the mockup's, word for word, except one text that #112 replaced (OQ-07). The register has the page title (OQ-11), the warning-bar text (OQ-17) and the date format (OQ-18). The table below lists the texts that carry a requirement.
 
 | Text on the page | What it carries |
 |---|---|
@@ -281,7 +281,8 @@ All copy is Thai (S1). The footer wording of #12 is normative, with the weather 
 | Card label "ข้อมูลถึง HH:00 น." | It says how far tomorrow's forecast reaches when tomorrow is a Partial Day (#82). |
 | Boundary line "ขอบเขตจังหวัด: กรมแผนที่ทหาร/OCHA (CC BY-IGO)" | It is the attribution that CC BY-IGO requires (C10; #12). |
 | Disclaimer "ข้อมูลนี้เป็นค่าคาดการณ์เพื่อเป็นข้อมูลทั่วไป อาจคลาดเคลื่อนจากสภาพจริง ไม่ควรใช้เป็นเกณฑ์เดียวในการตัดสินใจเรื่องความปลอดภัย โปรดติดตามประกาศของกรมอุตุนิยมวิทยา" | It says that the values are forecasts and are not the sole basis for a safety decision (C5; #12). |
-| Emergency line "กรณีฉุกเฉิน โทร 1669" | It gives the emergency number as text only (#7). |
+| Emergency text "ถ้าพบผู้มีอาการ" / "สับสน ชัก หมดสติ หรือ กรณีฉุกเฉิน" / "โทร 1669" | It says when to call and gives the emergency number, as text only (#7, #112). |
+| Shade note "ดัชนีความร้อนเป็นค่าในที่ร่ม หากอยู่กลางแดดจัดอาจสูงขึ้นได้ถึง 7.5 °C (OSHA)" | It says that every Heat Index on the page is a value in the shade (#112). No value on the page has the 7.5 °C added. |
 | "ปกติ" | The Province Heat Index is below 27.0 °C, so there is no Risk Level (glossary; #1). |
 | "ไม่มีข้อมูล" | The Province has no data that day. Its Point has expired or lacks an hour from 10:00 to 18:00, or tomorrow lacks an hour before its last one (#1, #9, #63, #65, #82). |
 
@@ -698,7 +699,7 @@ The purpose is to put each Province into a Department of Health category, with t
 #### Expected condition
 
 - The Province Heat Index is rounded half-up to one decimal place, and the rounded value is the one shown and classified (ADR 0001; #6).
-- The Risk Level is เฝ้าระวัง for 27.0 to 32.9, เตือนภัย for 33.0 to 41.9, อันตราย for 42.0 to 51.9 and อันตรายมาก for 52.0 and above. Below 27.0 there is no Risk Level and the Province is shown in grey as "ปกติ" (glossary; #1).
+- The Risk Level is เฝ้าระวัง for 27.0 to 32.9, เตือนภัย for 33.0 to 41.9, อันตราย for 42.0 to 51.9 and อันตรายมาก for 52.0 and above. Below 27.0 there is no Risk Level and the Province is shown in pale blue as "ปกติ" (glossary; #1, #112).
 
 #### Exception condition
 
@@ -811,7 +812,8 @@ The purpose is to show at a glance which Provinces face which risk today.
 
 #### Expected condition
 
-- A map of Thailand's 77 Provinces shows each Province in the colour of today's Risk Level, in grey for "ปกติ" and in grey for "ไม่มีข้อมูล", with a legend (#1, #7).
+- A map of Thailand's 77 Provinces shows each Province in the colour of today's Risk Level, in pale blue for "ปกติ" and in grey for "ไม่มีข้อมูล", with a legend (#1, #7, #112).
+- The shade note is always under the legend (#112).
 - Today means the current Asia/Bangkok date, and its values come from the Current Forecast (#1, "วันนี้ใช้ค่าคาดการณ์").
 - A choice in the map's title band offers "ทั่วประเทศ" (the whole country, the default) and the six Regions. A Region fills the map, which keeps its size. Every Province of the Region lies inside, and the others stay visible but faded (#92, #97).
 - The choice changes the map only, not the rest of the page or the text table of FR-26, and a reload brings back "ทั่วประเทศ" (#97).
@@ -831,7 +833,7 @@ The purpose is to show at a glance which Provinces face which risk today.
 
 > ⚠️ **The map shows today only, and it has no day selector, free zoom, pan, basemap or tile layer** (#7; X5, X6). The only zoom it has is to a Region (#97).
 
-The sources of this requirement are US-01, US-12, US-23, S2, S4, S11, S12 · #1, #7, #9, #92, #97 · X5, X6.
+The sources of this requirement are US-01, US-12, US-23, S2, S4, S11, S12 · #1, #7, #9, #92, #97, #112 · X5, X6.
 
 ### 4.14 FR-14: Show a Province's details on the map
 
@@ -887,18 +889,30 @@ The purpose is to give the overall picture at a glance.
 
 #### Acceptance criteria
 
-- The page has four cards for today, which are the National Heat Index, the maximum temperature, the number of Provinces at อันตรายมาก and the number at อันตราย.
-- The two counts equal the number of Provinces in those colours on the map.
+- The page has four cards for today, in this order: the averages, the hottest Province, and two cards that count the Provinces at a Risk Level.
+- The two level cards show the levels and numbers of the table below, and each number equals the number of Provinces in that colour on the map.
+- The hottest card names the first Province of the Province Ranking (FR-18).
 - When no Province has a value, no card shows a number.
 
 #### Expected condition
 
-- One card shows today's National Heat Index with a Risk Level badge (FR-11; #19). Another card shows today's maximum temperature for the country (#1, #7).
-- Two more cards show how many Provinces are at อันตรายมาก and how many at อันตราย today, 0 included. Each count equals the number of Provinces with that Risk Level on the map (#92, #93).
+- One card shows today's maximum temperature for the country (#1, #7), and under it today's National Heat Index with a Risk Level badge (FR-11; #19, #112).
+- One card, "ดัชนีความร้อนสูงสุด", shows the first Province of the Province Ranking, its Province Heat Index and its Risk Level badge, in the colours of its level. When others have the same rounded value, "และอีก N จังหวัด" says how many, without the named one (#112).
+- Two cards show how many Provinces are at exactly one Risk Level each. They are the two highest Risk Levels with a Province today, higher first (#112). "ปกติ" is not a Risk Level and never has a card.
+
+| Risk Levels with Provinces today | First card | Second card |
+|---|---|---|
+| Two or more | The highest | The next highest with a Province, also when a level between them has none |
+| Only อันตรายมาก | อันตรายมาก | อันตราย, 0 |
+| Only อันตราย | อันตรายมาก, 0 | อันตราย |
+| Only เตือนภัย | อันตราย, 0 | เตือนภัย |
+| Only เฝ้าระวัง | เตือนภัย, 0 | เฝ้าระวัง |
+| None, every Province with a value is "ปกติ" | เตือนภัย, 0 | เฝ้าระวัง, 0 |
+| No Province has a value | อันตรายมาก, a dash | อันตราย, a dash |
 
 #### Exception condition
 
-- When no Province has a value today, all four cards show a dash and "ไม่มีข้อมูล", and the count cards never show 0 (FR-22; #93).
+- When no Province has a value today, all four cards show a dash and "ไม่มีข้อมูล", and the level cards never show 0 (FR-22; #93).
 
 #### Alternative condition
 
@@ -906,14 +920,14 @@ The purpose is to give the overall picture at a glance.
 
 #### Workflow
 
-1. The page must compute today's National Heat Index and the country's maximum temperature, and count the Provinces at each Risk Level.
+1. The page must compute today's National Heat Index and the country's maximum temperature, rank the Provinces, count them at each Risk Level and choose the two levels to show.
 2. The page must show the four cards.
 
 > **The country's maximum temperature** is the mean of the maximum temperatures of the Provinces with data (OQ-08).
 
 > ⚠️ **A Risk Level for the National Heat Index is decided in #14 and #19, but the glossary defines Risk Level for a Province Heat Index only** (OQ-20).
 
-The sources of this requirement are US-03, S2 · glossary (National Heat Index, Dangerous Province) · #1, #7, #14, #19, #92, #93.
+The sources of this requirement are US-03, S2 · glossary (National Heat Index, Province Ranking, Risk Level) · #1, #7, #14, #19, #92, #93, #112.
 
 ### 4.16 FR-16: Show the forecast cards
 
@@ -1058,11 +1072,11 @@ The purpose is to tell readers how to protect themselves at each Risk Level.
 #### Acceptance criteria
 
 - The page shows the range and the advice of all four Risk Levels for both audiences.
-- The wording of the advice equals the wording of the mockup.
+- The wording of the advice equals the wording of the mockup, except the เตือนภัย text for "ประชาชนทั่วไป", which equals the text in #112.
 
 #### Expected condition
 
-- The page shows each Risk Level with its range and the Department of Health advice. The wording is the mockup's, without change (#1, #3).
+- The page shows each Risk Level with its range and the Department of Health advice. The wording is the mockup's, without change (#1, #3), except the เตือนภัย text for "ประชาชนทั่วไป". The owner replaced that one with a newer Department of Health text, and chose to leave out its hours 10.00 – 16.00 (#112).
 
 #### Exception condition
 
@@ -1076,9 +1090,9 @@ The purpose is to tell readers how to protect themselves at each Risk Level.
 
 1. The page must show the criteria and advice table, which becomes one card per Risk Level on phones (#7).
 
-> **The advice is for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", in the mockup's own words** (`src/lib/advice.ts`; OQ-07).
+> **The advice is for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง"** (`src/lib/advice.ts`; OQ-07).
 
-The sources of this requirement are US-08, US-09, S2, S4 · #1, #3, #7.
+The sources of this requirement are US-08, US-09, S2, S4 · #1, #3, #7, #112.
 
 ### 4.20 FR-20: Show the emergency number 1669
 
@@ -1092,12 +1106,12 @@ The purpose is to tell readers whom to call in a heat emergency.
 
 #### Acceptance criteria
 
-- The page shows "กรณีฉุกเฉิน โทร 1669" on phones and on computers.
+- The page shows "ถ้าพบผู้มีอาการ" / "สับสน ชัก หมดสติ หรือ กรณีฉุกเฉิน" / "โทร 1669" on three lines, on phones and on computers.
 - The page has no `tel:` link.
 
 #### Expected condition
 
-- The page shows "กรณีฉุกเฉิน โทร 1669" as text. On phones it is in the footer (#7).
+- The footer shows the emergency text, which says when to call and then "โทร 1669" in larger type (#112). On phones it is the last part of the footer (#7).
 
 #### Exception condition
 
@@ -1109,11 +1123,11 @@ The purpose is to tell readers whom to call in a heat emergency.
 
 #### Workflow
 
-1. The page must show the emergency line.
+1. The page must show the emergency text.
 
 > ⚠️ **1669 is text only, and it has no button and no `tel:` link and is not fixed on screen. This behaviour is deliberate** (#7; X13).
 
-The sources of this requirement are US-10, S2 · #7 · X13.
+The sources of this requirement are US-10, S2 · #7, #112 · X13.
 
 ### 4.21 FR-21: Show when the data was last updated
 
@@ -1133,21 +1147,23 @@ The purpose is to keep readers from acting on outdated information.
 
 #### Expected condition
 
-- The page shows "ข้อมูลล่าสุด" with the Data Time near its title: the latest slot that fetched at least 67 of the 77 Points, over all its attempts (#7, #60, #65).
+- A line near the title says which day the values forecast and gives the Data Time: the latest slot that fetched at least 67 of the 77 Points, over all its attempts (#7, #60, #65). It reads "คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 11.00 น.)" (#112).
+- When the Data Time is on another day than today, its date comes before the time, as in "(ข้อมูล ณ 12 ธ.ค. 23.00 น.)". This happens every night after midnight (#112).
 
 #### Exception condition
 
-- When no slot ever fetched 67 Points, the page shows no "ข้อมูลล่าสุด" (#65).
+- When no slot ever fetched 67 Points, the page has no such line (#65).
+- When no Province has a value today, the line says nothing about today, as in "ข้อมูล ณ 12 ธ.ค. 2569 06.00 น." (#112).
 
 #### Alternative condition
 
-- When the warning bar shows (FR-22), "ข้อมูลล่าสุด" still shows, so readers see how old the last data is (#65).
+- When the warning bar shows (FR-22), the Data Time still shows, so readers see how old the last data is (#65).
 
 #### Workflow
 
-1. The page must find the latest slot with at least 67 Points and show its time in the form "13 ธ.ค. 2569 06:00 น.".
+1. The page must find the latest slot with at least 67 Points and show its time, with a dot between the hours and the minutes.
 
-The sources of this requirement are US-11 · #7, #19, #60, #65.
+The sources of this requirement are US-11 · #7, #19, #60, #65, #112.
 
 ### 4.22 FR-22: Warn when no current forecast is left
 
@@ -1163,12 +1179,12 @@ The purpose is to tell readers plainly that the page has no current data, instea
 
 - The bar shows when no Point has a fetch in the last 24 hours, and all 77 Provinces are then "ไม่มีข้อมูล".
 - The bar does not show while at least one Point has a fetch in the last 24 hours.
-- The trend and "ข้อมูลล่าสุด" stay on the page while the bar shows.
+- The trend and the Data Time stay on the page while the bar shows.
 
 #### Expected condition
 
 - A full-width warning bar at the top of the page explains that the system could not fetch data (#7, #9).
-- Every Province is grey "ไม่มีข้อมูล" (#9). The past days of the trend and "ข้อมูลล่าสุด" stay (#65).
+- Every Province is grey "ไม่มีข้อมูล" (#9). The past days of the trend and the Data Time stay (#65).
 
 #### Exception condition
 
@@ -1428,13 +1444,13 @@ The purpose is to let readers see how many Provinces are at each level today.
 #### Acceptance criteria
 
 - The five numbers and the number of Provinces without a value add up to 77.
-- The numbers for อันตราย and อันตรายมาก equal the numbers on the count cards.
+- The number of a level equals the number on its level card, when it has one.
 - The line under the chart shows only when at least one Province has no value.
 
 #### Expected condition
 
 - A bar chart shows how many Provinces are at each level, in the order ปกติ, เฝ้าระวัง, เตือนภัย, อันตราย, อันตรายมาก. A level without a Province shows 0. The bars are drawn as in FR-28.
-- The numbers for อันตราย and อันตรายมาก are those of the count cards (FR-15).
+- The numbers are those of the level cards (FR-15), for the two levels that have a card.
 - A screen reader gets each level's number from a table.
 - The Dashboard Image has the same chart.
 
@@ -1696,7 +1712,7 @@ The sources of this requirement are US-12, US-14, S14 · #11, #13.
 | **Outlook** (การคาดการณ์) | The National Heat Index of today and the next two days. The day after tomorrow comes from WeatherAPI.com only. | Forecast trend, prediction, ค่าพยากรณ์ |
 | **Partial Day** (วันที่ข้อมูลยังไม่ครบ) | Tomorrow, when its forecast stops before 18:00 with no hour missing before its last one. | Provisional value, ค่าเบื้องต้น, preliminary forecast |
 | **Covered Until** (ข้อมูลถึง) | The last hour of a Partial Day that the forecast holds. | Forecast horizon, cut-off |
-| **Data Time** (ข้อมูลล่าสุด) | The latest slot that fetched at least 67 of the 77 Points from TMD. | Forecast time, issue time |
+| **Data Time** (ข้อมูล ณ) | The latest slot that fetched at least 67 of the 77 Points from TMD. | Forecast time, issue time |
 | **History** (ข้อมูลย้อนหลัง) | The last Current Forecast value of each hour of a past day. It is an archived forecast and holds no measurement. | Actuals, observations |
 
 The abbreviations used in this document are listed below.
@@ -1736,7 +1752,7 @@ The screens and flows (SC-nn, FL-nn) are in App Flow §3 and §4, and the decisi
 | FR-12 | Choose the values that may be shown | US-11, US-12, S12 | | #1, #60, #62, #65, #87 | 0008; TD-03, TD-06, TD-19, TD-21 | SC-01, FL-01, FL-02 | `point_hour`, `point_fetch`, `weatherapi_point_day` |
 | FR-13 | Today's Risk Level map | US-01, US-12, US-23, S2, S4, S11, S12 | Risk Level | #1, #7, #9, #92, #97 | TD-11 | SC-01, FL-01 | |
 | FR-14 | Province details on the map | US-02, US-23, S11 | | #7, #92, #97 | TD-11 | SC-01, FL-01, FL-05 | |
-| FR-15 | National cards | US-03, S2 | National Heat Index, Dangerous Province | #1, #7, #14, #19, #92, #93 | | SC-01, FL-02 | |
+| FR-15 | National cards | US-03, S2 | National Heat Index, Province Ranking, Risk Level | #1, #7, #14, #19, #92, #93, #112 | | SC-01, FL-02 | |
 | FR-16 | Forecast cards | US-04, US-19, S6 | Outlook, Partial Day, Covered Until | #1, #5, #7, #14, #19, #63, #65, #82, #87 | 0007, 0008; TD-07, TD-21 | SC-01, FL-02 | `point_hour`, `point_fetch`, `weatherapi_point_day` |
 | FR-17 | 5-day trend and Outlook | US-05, S7 | Trend, Outlook | #1, #9, #14, #20, #45, #46, #47, #63, #65 | TD-06, TD-12 | SC-01, FL-02 | `point_hour` |
 | FR-18 | Province Ranking | US-06, US-07, US-23, S2, S11 | Province Ranking, Risk Level | #1, #7, #21, #92, #93, #94, #97 | TD-11 | SC-01, FL-03, FL-05 | |
@@ -1861,6 +1877,7 @@ The screens and flows (SC-nn, FL-nn) are in App Flow §3 and §4, and the decisi
 | #95 | Region Heat Index chart | §2.2, FR-28 |
 | #96 | Chart of the Provinces at each level | §2.2, FR-29 |
 | #97 | Zoom of the map to a Region | §2.2, FR-13, FR-14, FR-18 |
+| #112 | National cards, data-time line, colour of ปกติ, shade note, emergency text and advice, as the page's users asked | §3.1, FR-10, FR-13, FR-15, FR-19, FR-20, FR-21, FR-29 (OQ-07, OQ-18) |
 | #45, #47 | The Outlook on the trend chart | FR-17 |
 | #46 | The source of each day in the trend table for screen readers | FR-17. The issue is still open and nothing of it is built. |
 
@@ -1904,7 +1921,7 @@ The matters awaiting a decision are OQ-01 to OQ-06, OQ-23 and OQ-24 in full, and
 | **OQ-04** | What milestones and target dates apply (first release; when infographic export X1 is picked up)? | PRD §6.3, §7 | unnamed (product owner) | **Awaiting a decision.** Plans releases; no FR changes. | #1 (X1 "after the first version") |
 | **OQ-05** | Who is the document owner and approver of the PRD (and of this document set)? | PRD header, §8 | unnamed | **Awaiting a decision.** Needed before any document can move from Draft to Approved. | none |
 | **OQ-06** | Who is the system operator who deploys the system and receives the `/health` alerts, and how many are there? | PRD §4; SRS §2.3 | unnamed | **Awaiting a decision.** Fills §2.3; sets the UptimeRobot contact (NFR-09). | #1, #13 |
-| **OQ-07** | Where is the mockup image (source of the 7 sections, the criteria and the advice wording)? What is the exact advice wording, and is advice given for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", as the prototype shows? | PRD §4, US-08, US-09, S4; SRS FR-19, C11 | unnamed (product owner) | Blocks the advice content of FR-19; decides whether US-09 is real. **Answered in the code, checked 2026-12-17: the page has the wording of the owner's mockup, word for word, for both audiences (`src/lib/advice.ts`).** The image itself is not in the repository. | #1, #3; prototype; #22 |
+| **OQ-07** | Where is the mockup image (source of the 7 sections, the criteria and the advice wording)? What is the exact advice wording, and is advice given for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", as the prototype shows? | PRD §4, US-08, US-09, S4; SRS FR-19, C11 | unnamed (product owner) | Blocks the advice content of FR-19; decides whether US-09 is real. **Answered in the code, checked 2026-12-17: the page has the wording of the owner's mockup, word for word, for both audiences (`src/lib/advice.ts`).** #112 replaced one text (FR-19). The image itself is not in the repository. | #1, #3; prototype; #22 |
 | **OQ-08** | How is the country's maximum temperature on the card defined? The glossary has no term; the prototype uses the mean of the Province maximum temperatures. | PRD US-03, S2; SRS FR-15 | unnamed | Defines the second card of FR-15; may need a glossary term. **Answered in the code, checked 2026-12-17: the mean of the Provinces' maximum temperatures, over the Provinces with data, rounded to one decimal after the mean. The card is titled "อุณหภูมิสูงสุดเฉลี่ย" (#93).** | #1, #7; prototype; #19 |
 | **OQ-09** | Is today one of the 5 days of the trend? The prototype ends the 5 days with today, but #9 says the trend uses history only, and today has no history. | PRD US-05, S7; SRS FR-17 | unnamed | Decides whether the trend has 5 history days or 4 plus a forecast point. **Answered 2026-12-13 by #20 ("5 วันที่ผ่านมา", history only): the past 5 days, today not included. The owner closes it.** | #1, #9, #20; prototype |
 | **OQ-10** | Which days does the forecast section show? #5 says "2 วันข้างหน้า (พรุ่งนี้และอีก 2 วัน)", which can read as 2 or 3 days; #1 Notes still say "คาดการณ์ 3 วัน"; #1 Decisions, #7 and the prototype show tomorrow and the day after. | PRD US-04, S6; SRS FR-16 | unnamed | Sets the default of FR-25 and the content of FR-16; **Answered 2026-12-16 by #60: today and the next two days. A setting above 2 is refused (#65).** | #1, #5, #7, #60 |
@@ -1915,7 +1932,7 @@ The matters awaiting a decision are OQ-01 to OQ-06, OQ-23 and OQ-24 in full, and
 | **OQ-15** | When some Provinces have no Province Heat Index for a day, is the National Heat Index the mean of the available Provinces, or is there no value? The first glossary said "the mean of all 77". This affects the card, the forecast and the trend. | SRS FR-11, FR-15, FR-16, FR-17 | unnamed | Without an answer a day that only some Provinces have has no defined national value. **Answered 2026-12-13 by #19: Provinces with no data are not counted in the mean. Answered 2026-12-14 by the owner on PR #33: a trend day has a point only when at most 10 Provinces lack a value for it. The glossary (National Heat Index, Trend) states both. Nothing is still open; the owner closes it.** | glossary; #9, #19, PR #33 |
 | **OQ-16** | When some but not all of Bangkok's 50 Points have no data, is Bangkok's Province Heat Index the highest of the available Points, or "ไม่มีข้อมูล"? | SRS FR-09 | unnamed | Using available Points can understate Bangkok (#10: the highest cell changes hourly); "no data" can grey Bangkok for one failed khet. **Answered 2026-12-16 by #62: Bangkok has one Point, so this case no longer exists.** | glossary; #9, #10 |
 | **OQ-17** | What is the Thai wording of the warning bar (and of any note on Provinces with no data)? The prototype's text is not a decision. | SRS FR-22, §3.1 | unnamed | Copy only. **Answered in the code, checked 2026-12-17: the bar says "ระบบดึงข้อมูลพยากรณ์อากาศไม่สำเร็จ จึงไม่มีข้อมูลดัชนีความร้อนในขณะนี้", and a Province with no data says "ไม่มีข้อมูล".** | #9; prototype |
-| **OQ-18** | Which time is shown as "last updated" (scheduled slot, start or end of the successful attempt), and how are dates and times shown (Buddhist or Gregorian era, format) on the update line, the forecast cards and the trend axis? | SRS FR-21, §1.2 | unnamed | Copy and formatting; affects tests. **Answered by #60 and #65 for which time: the Data Time, the slot's own time.** **The formats are answered in the code, checked 2026-12-17: "13 ธ.ค. 2569 06:00 น." on the update line; "พรุ่งนี้ 14 ธ.ค.", then the date alone, on the forecast cards; "14 ธ.ค." on the trend axis.** | #7, #9; prototype |
+| **OQ-18** | Which time is shown as "last updated" (scheduled slot, start or end of the successful attempt), and how are dates and times shown (Buddhist or Gregorian era, format) on the update line, the forecast cards and the trend axis? | SRS FR-21, §1.2 | unnamed | Copy and formatting; affects tests. **Answered by #60 and #65 for which time: the Data Time, the slot's own time.** **The formats are answered in the code, checked 2026-12-17: "คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 11.00 น.)" on the update line since #112; "พรุ่งนี้ 14 ธ.ค.", then the date alone, on the forecast cards; "14 ธ.ค." on the trend axis.** | #7, #9; prototype |
 | **OQ-19** | How is a Province's maximum temperature in the map tooltip defined: the highest hourly `temp_c` of the day at its Point? | SRS FR-14 | unnamed | Defines a value the tooltip must show; may need a glossary term. Only hourly `temp_c` is stored (#9), so `day.maxtemp_c` is not available. **Answered 2026-12-16 by #60 and #63: yes, the highest `temp_c` of all the hours the Point has that day, once every hour from 10:00 to 18:00 is there (FR-08). Without those hours the Province shows "ไม่มีข้อมูล".** | #7, #9, #60, #63 |
 | **OQ-20** | Do the National Heat Index card, the forecast cards and the trend show a Risk Level or colour for the National Heat Index? The glossary defines Risk Level for a Province Heat Index only. | SRS FR-15, FR-16, FR-17 | unnamed | If yes, the glossary needs to extend Risk Level to the National Heat Index. **Answered 2026-12-13 by #14 (story 6) and #19: the national card and the forecast cards carry a Risk Level badge, and in the code each dot of the trend has the colour of its Risk Level. The glossary entry is still awaiting a decision.** | glossary; #14, #19; prototype |
 | **OQ-21** | In the list of the most dangerous Provinces: what order, what each entry shows besides the name, and what the section shows when no Province is at อันตราย or อันตรายมาก? | SRS FR-18 | unnamed | Content and empty state of FR-18 (App Flow). **Answered 2026-12-13 by #21 for the groups, and in the code, checked 2026-12-17, for the rest: the highest Province Heat Index first within a level; each entry shows the name and the Province Heat Index; a level without a Province says "ไม่มีจังหวัดระดับอันตราย" or "ไม่มีจังหวัดระดับอันตรายมาก"; the section says "ไม่มีข้อมูล" when no Province has data.** Replaced 2026-12-23 by the Province Ranking of #92: FR-18. | #1, #7, #21 |
@@ -1994,6 +2011,7 @@ The three items below belong to the deployment.
 
 | Version | Date | Change |
 |---|---|---|
+| 0.10 | 2026-12-29 | **The page as its users asked for it (#112).** *Changed:* the four national cards (FR-15), the data-time line (FR-21), the emergency text (FR-20), one advice text (FR-19), the colour of "ปกติ" (§3.1, FR-10, FR-13), the numbers FR-29 repeats, and the answers of OQ-07 and OQ-18. *Added:* the shade note under the map's legend (§3.1, FR-13). |
 | 0.9 | 2026-12-29 | **Acceptance criteria for every FR, and one writing style for the whole set.** *Added:* the sections Acceptance criteria, Expected condition, Exception condition and Alternative condition in FR-01 to FR-29, the class diagram in §2.8.2, the Outlook on the trend chart in FR-17 (#45, #47) and the open issue #46. *Changed:* the wording of all sections, the use case diagram, which now has the public health staff, FR-28 and FR-29, and §6.4, which now marks what is awaiting a decision. No requirement changed its meaning. |
 | 0.8 | 2026-12-23 | **New layout, count cards and Province Ranking (#92, #93).** *Rewritten:* FR-18, which replaces the lists of Provinces at อันตรายมาก and อันตราย. *Changed:* §2.2, §3.1, FR-15, FR-26, §6.2, OQ-08, OQ-21 and OQ-48. *Added with #94:* the dialog with all 77 Provinces in FR-18, FR-26, §6.2 and OQ-48. *Added with #95:* FR-28 for the chart of the Region Heat Index, §2.2 and §6.2. *Added with #96:* FR-29 for the chart of the Provinces at each level, §2.2 and §6.2. *Added with #97:* the zoom to a Region in FR-13, FR-14 and FR-18, §2.2, §6.2 and OQ-47. |
 | 0.7 | 2026-12-23 | **The day after tomorrow comes from WeatherAPI (#87; ADR 0008).** *Added:* C12, C13, the WeatherAPI row of §3.3 and the part of FR-01 on that day. *Changed:* §1.1, §1.3, §2.1, P3, §2.2, §2.4, §2.5, §2.6, §3.1, CI2, FR-05, FR-06, FR-08, FR-12, FR-16, FR-23 to FR-25, FR-27, NFR-04, NFR-05, NFR-10, NFR-13, NFR-18, §6.1, §6.2, OQ-25, OQ-26, OQ-35, OQ-50 and §6.5. FR-08 and FR-16 now also describe the Partial Day of #82. |

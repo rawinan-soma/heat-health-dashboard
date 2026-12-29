@@ -4,6 +4,40 @@
 
 ## Unreleased
 
+### 2026-12-29 · [#113](https://github.com/rawinan-soma/heat-health-dashboard/pull/113) · ปิด / closes #112
+
+**ภาษาไทย**
+
+Added
+
+- การ์ด "ดัชนีความร้อนสูงสุด" บอกชื่อจังหวัดที่ร้อนที่สุดวันนี้พร้อมค่าและระดับ และบอกว่ามีอีกกี่จังหวัดที่ค่าเท่ากัน
+- ใต้คำอธิบายสีของแผนที่มีหมายเหตุว่าดัชนีความร้อนเป็นค่าในที่ร่ม หากอยู่กลางแดดจัดอาจสูงขึ้นได้ถึง 7.5 °C
+
+Changed
+
+- การ์ดนับจังหวัดสองใบแสดงสองระดับสูงสุดที่วันนี้มีจังหวัดอยู่ แทนที่จะเป็นอันตรายมากและอันตรายเสมอ ตัวอักษรใหญ่ขึ้น
+- อุณหภูมิสูงสุดเฉลี่ยและดัชนีความร้อนสูงสุดเฉลี่ยอยู่ในการ์ดใบเดียวกัน
+- บรรทัดเวลาบอกว่าค่าบนหน้าเว็บคาดการณ์ของวันใด และข้อมูลเป็นของเวลาใด เช่น "คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 11.00 น.)"
+- ระดับ "ปกติ" เป็นสีฟ้าอ่อน ไม่ใช่สีเทา จึงแยกจาก "ไม่มีข้อมูล" ได้ง่ายขึ้น
+- ข้อความฉุกเฉินท้ายหน้าบอกอาการที่ควรโทร 1669 และตัวเลขใหญ่ขึ้น
+- คำแนะนำระดับเตือนภัยสำหรับประชาชนทั่วไปเป็นข้อความใหม่ของกรมอนามัย
+
+**English**
+
+Added
+
+- The card "ดัชนีความร้อนสูงสุด" names today's hottest Province with its value and level, and says how many others have the same value.
+- A note under the map's legend says that the Heat Index is a value in the shade, and that strong sun can add up to 7.5 °C.
+
+Changed
+
+- The two cards that count Provinces show the two highest levels that have a Province today, not always อันตรายมาก and อันตราย. Their text is larger.
+- The mean maximum temperature and the mean Heat Index share one card.
+- The time line says which day the values forecast and when the data was fetched, such as "คาดการณ์สูงสุดวันนี้ 13 ธ.ค. 2569 (ข้อมูล ณ 11.00 น.)".
+- The level "ปกติ" (normal) is pale blue instead of grey, so it is easier to tell from "ไม่มีข้อมูล" (no data).
+- The emergency text at the bottom of the page names the symptoms to call 1669 for, and the number is larger.
+- The advice for the general public at เตือนภัย is a newer text of the Department of Health.
+
 ### 2026-12-29 · [#108](https://github.com/rawinan-soma/heat-health-dashboard/pull/108)
 
 **ภาษาไทย**

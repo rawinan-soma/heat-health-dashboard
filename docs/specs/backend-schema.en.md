@@ -149,7 +149,7 @@ The values below are computed and never stored. The App Flow shows them, but no 
 | Name | Values | Source |
 |---|---|---|
 | Risk Level | `เฝ้าระวัง` (27.0 to 32.9), `เตือนภัย` (33.0 to 41.9), `อันตราย` (42.0 to 51.9), `อันตรายมาก` (≥ 52.0) | Glossary; FR-10 |
-| Label below every Risk Level | `ปกติ` (Province Heat Index below 27.0, shown in grey) | #1; FR-10 |
+| Label below every Risk Level | `ปกติ` (Province Heat Index below 27.0, shown in pale blue) | #1, #112; FR-10 |
 | Label for no data | `ไม่มีข้อมูล` (no Province Heat Index) | #9; FR-09, FR-12 |
 
 ## 7. Data access and privacy

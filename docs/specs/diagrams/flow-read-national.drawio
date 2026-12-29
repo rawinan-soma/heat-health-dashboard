@@ -19,10 +19,10 @@
     <mxCell id="x1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" value="Warning bar (FR-22)&lt;br&gt;National cards show no value (FR-15)&lt;br&gt;The Data Time stays (FR-21), and tomorrow's card shows a dash&lt;br&gt;and &quot;ไม่มีข้อมูล&quot; (FR-16). The next card depends on WeatherAPI alone (#87)" vertex="1">
      <mxGeometry height="90" width="604" x="903" y="561" as="geometry" />
     </mxCell>
-    <mxCell id="a1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="Data Time under the title (FR-21): the latest slot&lt;br&gt;with at least 67 Points, in the Buddhist era" vertex="1">
+    <mxCell id="a1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="Forecast day and Data Time under the title (FR-21): the&lt;br&gt;latest slot with at least 67 Points, in the Buddhist era" vertex="1">
      <mxGeometry height="90" width="439" x="223" y="441" as="geometry" />
     </mxCell>
-    <mxCell id="a2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Card: today's National Heat Index with Risk Level badge,&lt;br&gt;mean of Provinces with data (FR-11, FR-15, #19; OQ-20)&lt;br&gt;Card: country maximum temperature (OQ-08)" vertex="1">
+    <mxCell id="a2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" value="Averages card: maximum temperature (OQ-08) and National Heat&lt;br&gt;Index with badge (FR-11, #19; OQ-20). Hottest Province card.&lt;br&gt;Two cards: Provinces at the two highest Risk Levels (FR-15)" vertex="1">
      <mxGeometry height="90" width="861" x="12" y="561" as="geometry" />
     </mxCell>
     <mxCell id="a3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" value="One forecast card per configured day after today, default 2&lt;br&gt;(FR-16, FR-25): tomorrow from TMD, the next from WeatherAPI,&lt;br&gt;always with &quot;ที่มา: WeatherAPI.com&quot; (#87)" vertex="1">

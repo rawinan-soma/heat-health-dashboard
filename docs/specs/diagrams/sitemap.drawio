@@ -25,7 +25,7 @@
     <mxCell id="t" value="1 · Title and time of the data (FR-21)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="308" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="c" value="2 · Four national cards, two by two: maximum temperature, National Heat Index, Provinces at อันตรายมาก and at อันตราย (FR-15)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+    <mxCell id="c" value="2 · Four national cards, two by two: the averages, the hottest Province, Provinces at the two highest Risk Levels of the day (FR-15)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="376" width="400" height="60" as="geometry" />
     </mxCell>
     <mxCell id="m" value="3 · Risk Level map with the choice of a Region (#97), Province details (tooltip, pin, highlight) and legend, under the map on phones&lt;br&gt;(FR-13, FR-14)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
@@ -43,7 +43,7 @@
     <mxCell id="a" value="7 · Department of Health criteria and advice: table on large screens, cards on phones (FR-19)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="716" width="400" height="60" as="geometry" />
     </mxCell>
-    <mxCell id="o" value="8 · Footer: producer, sources, disclaimer and &amp;quot;กรณีฉุกเฉิน โทร 1669&amp;quot;&lt;br&gt;(FR-23, FR-20)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+    <mxCell id="o" value="8 · Footer: producer, sources, disclaimer, emergency text&lt;br&gt;(FR-23, FR-20)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
      <mxGeometry x="40" y="784" width="400" height="60" as="geometry" />
     </mxCell>
     <mxCell id="lg" value="Large screens use a grid (#92). The map with its legend is on the left and 2 rows tall. On the right are the four national cards in a row, then the forecast beside the wider trend. The next row has the chart of the Regions, the chart of the Provinces at each level and the Province Ranking, equally wide. The advice table follows at full width, and the footer is last." style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#ffffff;strokeColor=#999999;fontSize=11;align=left;spacingLeft=6;" vertex="1" parent="1">

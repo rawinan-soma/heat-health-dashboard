@@ -4,7 +4,7 @@
 |---|---|
 | **Document owner** | Awaiting a decision (OQ-05) |
 | **Platform** | The web, with one public page rendered on the server (TRD §6) |
-| **Version** | 0.8 |
+| **Version** | 0.9 |
 | **Date** | 2026-12-29 |
 | **Status** | Draft |
 | **Derived from** | [PRD](prd.en.md) v0.7, [SRS](srs.en.md) v0.9, [TRD](trd.en.md) v0.10 and [Backend Schema](backend-schema.en.md) v0.7, all Draft. The repository owner's `complete-document heat-health-dashboard` command is the go-ahead to derive from a Draft. The state values below were taken from the FRs and checked against Backend Schema §6 (see §5). Other sources are issues #7 (layout decision), #14 (spec), #15, #19, #21, #22, `GLOSSARY.md`, and the prototype `prototypes/dashboard-layout/index.html` variant A, which #7 chose as the layout. The prototype decides nothing beyond what #7 records. |
@@ -64,7 +64,7 @@ Province details (tooltip), pin, highlight and the dialog of all 77 Provinces ar
 | **User class** | General public; Public health staff |
 | **References** | US-03, US-04, US-05, US-11, US-20 · FR-11, FR-15, FR-16, FR-17, FR-21, FR-22, FR-25 |
 | **Starting point** | The reader is on SC-01. |
-| **Result on success** | The reader knows when the data is from, today's National Heat Index and its Risk Level, the forecast for the configured days, and whether the heat rose or fell over the past 5 days. |
+| **Result on success** | The reader knows which day the values forecast and when the data is from, today's National Heat Index and its Risk Level, the hottest Province, how many Provinces are at the two highest Risk Levels of the day, the forecast for the configured days, and whether the heat rose or fell over the past 5 days. |
 
 ![FL-02 flow](diagrams/flow-read-national.png)
 
@@ -90,7 +90,7 @@ Province details (tooltip), pin, highlight and the dialog of all 77 Provinces ar
 | **User class** | General public, which includes at-risk groups and outdoor workers (SRS §2.3) |
 | **References** | US-08, US-09, US-10, US-13, US-15, US-16 · FR-19, FR-20, FR-23 |
 | **Starting point** | The reader is on SC-01. |
-| **Result on success** | The reader has read the Department of Health advice for each Risk Level, the emergency number 1669, who made the page, where the data comes from, and the disclaimer. |
+| **Result on success** | The reader has read the Department of Health advice for each Risk Level, when to call the emergency number 1669, who made the page, where the data comes from, and the disclaimer. |
 
 ![FL-04 flow](diagrams/flow-learn-advice.png)
 
@@ -196,7 +196,7 @@ This state applies when every Point's last successful fetch is more than 24 hour
 - The Province Ranking says "ไม่มีข้อมูล" and has no "ดูเพิ่มเติม" (FR-18, #94).
 - The chart of the Regions says "ไม่มีข้อมูล" for each of them (FR-28), and the chart of the Provinces at each level says it once (FR-29).
 - Tomorrow's forecast card shows a dash and "ไม่มีข้อมูล". The card of the day after tomorrow shows its WeatherAPI value if it still has one (FR-16, #87).
-- The "ข้อมูลล่าสุด" line still shows the Data Time when there was one (FR-21), and the trend still shows the History it has (FR-17).
+- The line under the title still shows the Data Time when there was one, and says nothing about today (FR-21; #112), and the trend still shows the History it has (FR-17).
 - The advice, 1669 and the footer always show (FR-19, FR-20, FR-23).
 - The page has no button to get started, because it waits for the next fetch.
 
@@ -206,7 +206,7 @@ This state applies when every Point's last successful fetch is more than 24 hour
 - When the forecast covers only a part of tomorrow, its card shows the value of the hours it has, its Risk Level and "ข้อมูลถึง HH:00 น." until a fetch covers the day to 18:00. With an hour missing in between, a Province has no value (FR-08, FR-16; #82).
 - When the day after tomorrow has no WeatherAPI value, for example after midnight until the 00:00 fetch ends, its card shows a dash, "ไม่มีข้อมูล" and "ที่มา: WeatherAPI.com". TMD's value never takes its place (FR-16; #87).
 - When the trend has no history, as on the day of the first TMD fetch, the five past days are empty and only today and the forecast days have values (FR-17, #65). The chart shows no message (OQ-46).
-- "ปกติ" and "ไม่มีข้อมูล" are both grey and never share a label (SRS §3.1).
+- "ปกติ" is pale blue and "ไม่มีข้อมูล" is grey, and they never share a label (SRS §3.1; #112).
 - The page arrives rendered from the server (TRD §6, TD-01), and the map is in that page too (OQ-33). No source sets a spinner, a skeleton or a maximum wait. An open page changes only on reload, and whether that is enough is awaiting a decision (OQ-51).
 - The public gets no notification of any kind, and the system sends no mail (SRS §2.4). The system operator gets email from UptimeRobot when SC-02 does not answer 200 (FR-24, CI4, FL-06).
 
@@ -214,6 +214,7 @@ This state applies when every Point's last successful fetch is more than 24 hour
 
 | Version | Date | Author | Change |
 |---|---|---|---|
+| 0.9 | 2026-12-29 | Claude, for the repository owner | The page as its users asked for it (#112): the sitemap, FL-02, FL-04, the diagrams of FL-01, FL-02 and FL-04, and §7. No screen, route or flow changed. |
 | 0.8 | 2026-12-29 | Claude, for the repository owner | One writing style for the whole set, and §7 in two parts. The diagrams of FL-01, FL-03 and §5.1 now have the zoom to a Region (#97) and the dialog of all 77 Provinces (#94), and FL-02 describes a dash in words. The sitemap names the Region choice and the dialog. No screen, route or flow changed. |
 | 0.7 | 2026-12-23 | Craftman for the repository owner | New layout, count cards and Province Ranking (#92, #93): §1, §3 and the sitemap, FL-03 and its diagram, FL-05, §5.1's diagram, §6 and §7. The dialog of all 77 Provinces (#94): FL-03, FL-05, §6 and §7. The chart of the Regions (#95) and the chart of the Provinces at each level (#96): §3, the sitemap and §7. The map's zoom to a Region (#97): §3, §5, §5.1 and §6. |
 | 0.6 | 2026-12-23 | Craftman for the repository owner | The day after tomorrow comes from WeatherAPI (#87): FL-02 and its diagram, §5, §5.2 and §7. §7 also describes the Partial Day of tomorrow (#82). |

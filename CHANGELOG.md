@@ -4,6 +4,22 @@
 
 ## Unreleased
 
+### 2026-12-30 · [#118](https://github.com/rawinan-soma/heat-health-dashboard/pull/118)
+
+**ภาษาไทย**
+
+Changed
+
+- คำแนะนำทุกระดับใช้ข้อความในภาพของกรมอนามัย เป็นข้อย่อย และเน้นคำสำคัญด้วยสีแดง ทั้งบนหน้าเว็บและในภาพที่บันทึก ข้อความดื่มน้ำของ #117 จึงเหลือแบบสั้น และมีเฉพาะระดับเตือนภัย
+- คอลัมน์ที่สองใช้ชื่อ "คำแนะนำสำหรับผู้ปฏิบัติงานกลางแจ้งและกลุ่มเสี่ยง"
+
+**English**
+
+Changed
+
+- The advice at every level has the text of the Department of Health's infographic, as bullets with the key words in red, on the page and in the saved image. The advice to drink water of #117 is short again, and only the level เตือนภัย has it.
+- The second column is now named "คำแนะนำสำหรับผู้ปฏิบัติงานกลางแจ้งและกลุ่มเสี่ยง".
+
 ### 2026-12-30 · [#117](https://github.com/rawinan-soma/heat-health-dashboard/pull/117)
 
 **ภาษาไทย**

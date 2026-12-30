@@ -7,7 +7,7 @@ export default defineConfig({
 	plugins: [tailwindcss(), sveltekit({ adapter: adapter() })],
 	test: {
 		expect: { requireAssertions: true },
-		include: ['src/**/*.test.ts'],
+		include: ['src/**/*.test.ts', 'tests/ops/**/*.test.ts'],
 		environment: 'node'
 	}
 });

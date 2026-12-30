@@ -40,7 +40,7 @@ The owner does both checks before the public can see any TMD data, and writes th
 ```sh
 pct create 220 local:vztmpl/<debian template>.tar.zst --hostname heat-health \
   --unprivileged 1 --features nesting=1,keyctl=1 \
-  --cores 1 --memory 1024 --rootfs local-lvm:10 \
+  --cores 1 --memory 1024 --rootfs local-lvm:20 \
   --net0 name=eth0,bridge=vmbr0,ip=192.0.2.20/24,gw=192.0.2.1 --onboot 1
 pct start 220
 ```
@@ -49,8 +49,11 @@ pct start 220
 
 ```sh
 docker compose version
+docker buildx version
 systemctl --version
 ```
+
+The deploy job reads GHCR with buildx. It keeps the images of 3 versions, about 1 GB each, and needs 3 GB free for the next one, which is why the example has a 20 GB disk.
 
 The timers name Asia/Bangkok themselves, so the LXC's own time zone does not move them. Set it anyway, so the logs read in Thai time: `timedatectl set-timezone Asia/Bangkok`.
 
@@ -92,7 +95,7 @@ Never paste the output of `docker compose config`: it prints the values from `.e
 - The app image, `ghcr.io/rawinan-soma/heat-health-dashboard`. `web`, `fetch` and `backup` run it.
 - The job image, `ghcr.io/rawinan-soma/heat-health-dashboard/dashboard-image`. It holds Chromium, which only this job needs, so the app image stays without it.
 
-In `.env`, set `IMAGE_TAG` to a published tag: `sha-` and the first 7 characters of a commit on `main` whose CI run passed, such as `IMAGE_TAG=sha-1a2b3c4`. CI publishes both images with that tag. While `IMAGE_TAG` is empty, `compose.yaml` names `sha-0000000`, which matches no image, and `docker compose pull` fails.
+In `.env`, set `IMAGE_TAG` to a published tag: `sha-` and the first 7 characters of a commit on `main` whose CI run passed, such as `IMAGE_TAG=sha-1a2b3c4`. CI publishes both images with that tag. You write it by hand only here; later [the deploy job](#4-deploy-and-upgrade) does. While `IMAGE_TAG` is empty, `compose.yaml` names `sha-0000000`, which matches no image, and `docker compose pull` fails.
 
 CI publishes images only for a push to `main`, so the work must reach `main` before its first deploy. GHCR makes a new package private. After the first publish, the repository owner opens each of the two packages on GitHub, `heat-health-dashboard` and `heat-health-dashboard/dashboard-image`, then Package settings, Change visibility, Public. Until then `docker compose pull` fails without a login.
 
@@ -129,7 +132,7 @@ systemctl list-timers 'heat-health-*'
 systemctl show -p OnSuccess -p OnFailure heat-health-fetch.service
 ```
 
-`list-timers` must show the next fetch at the next full hour and the next backup at 02:00, in Thai time. `systemd-analyze calendar '*-*-* *:00:00 Asia/Bangkok'` prints the next fetch time too. `systemctl show` must print `OnSuccess=heat-health-dashboard-image.service` and `OnFailure=heat-health-dashboard-image.service`. Do not enable `heat-health-dashboard-image.service`: it has no timer and no `[Install]` section, and the fetch unit starts it.
+`list-timers` must show the next fetch at the next full hour and the next backup at 02:00, in Thai time. `systemd-analyze calendar '*-*-* *:00:00 Asia/Bangkok'` prints the next fetch time too. `systemctl show` must print `OnSuccess=heat-health-dashboard-image.service` and `OnFailure=heat-health-dashboard-image.service`. Do not enable `heat-health-dashboard-image.service`: it has no timer and no `[Install]` section, and the fetch unit starts it. The command also copies the units of the deploy job. Do not enable `heat-health-deploy.timer` yet: [Install the deploy job](#install-the-deploy-job) does, once the dashboard runs.
 
 ### 1.8 Run the smoke test and the first fetch
 
@@ -366,28 +369,126 @@ A fetch job that ends while this runs starts the unit, and the two runs overlap.
 
 > ⚠️ **Not for the switch from WeatherAPI to TMD.** The first deploy of the TMD version deletes all data fetched so far. Follow [section 8](#8-switch-from-weatherapi-to-tmd) for it.
 
-To run a new version:
+Nobody logs in to the server for a normal deploy. A person orders a version on GitHub, and the server fetches it (ADR 0009). A merge into `main` alone does not change the live site.
 
-1. Look at what changed between the running commit and the new one. If the new commit changes `compose.yaml`, `.env.example`, `ops/` or this runbook, copy those files again. Keep your `.env`, and add any new setting of `.env.example` to it. If `ops/systemd/` changed, copy the units again and run `systemctl daemon-reload`.
-2. **LXC.** Take a backup by hand: `ops/backup.sh`. Note the file it names on its last line.
-3. In `.env`, set `IMAGE_TAG` to the new `sha-` tag ([1.4](#14-write-the-image-tag)).
-4. **LXC.** Pull and start:
+### Order a version
+
+Order a version that CI has published: `sha-` and the first 7 characters of a commit on `main` whose CI run passed. From any machine with `gh`:
+
+```sh
+gh workflow run deploy.yml -f version=sha-1a2b3c4
+```
+
+Or on GitHub: Actions, Deploy, Run workflow. The workflow checks the version and points the `production` tag of the app image at it. Its summary shows the answer to expect in the next step.
+
+If the workflow stops with `copy these files`, the version needs a new `compose.yaml`, `.env.example` or `ops/`, which reach the server only by hand. Follow [When files on the server change](#when-files-on-the-server-change).
+
+### Check the result
+
+`heat-health-deploy.timer` starts `ops/deploy.sh` every 5 minutes, at minute 4 of the hour first. When the tag names another version than `IMAGE_TAG` in `.env`, the script:
+
+1. checks that 3 GB are free, and pulls both images while the old version still serves the page,
+2. makes a backup with `ops/backup.sh`,
+3. writes the new tag in `.env` and starts `web`, which applies any new migration,
+4. checks that `web` is healthy and that `/health` answers 200. It accepts 503 when the old version did not answer 200 either, because `/health` answers 503 for old or missing TMD data too ([1.10](#110-set-up-the-uptime-monitor)),
+5. makes the Dashboard Image again and removes the images of all but the last 3 versions.
+
+See from anywhere which version runs, and compare it with the workflow's summary:
+
+```sh
+curl -s https://heat.example.org/_app/version.json
+```
+
+If it has not changed after 15 minutes, the server did not deploy the version, or went back. **LXC.** The log says why:
+
+```sh
+journalctl -u heat-health-deploy.service --since -1h | grep -v systemd
+```
+
+| The log says                    | What it means and what to do                                                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `running sha-...`               | The deploy worked.                                                                                                                               |
+| `failed its check`              | The version did not start or made `/health` worse. The server went back to the version before and refuses this one until you order another. |
+| `GB free on /`                  | The disk is too full. The old version still runs. Free some space; the next run tries again.                                                    |
+| `could not read`, `could not pull` | GHCR or the network did not answer. The old version still runs, and the next run tries again.                                                |
+| `the backup failed`             | The old version still runs. Read the lines above it. The next run tries again.                                                                  |
+| `does not start either`         | The old version did not start again and the site may be down. Run `docker compose ps -a` and `docker compose logs web`. The next run tries once more. |
+
+`systemctl --failed` lists `heat-health-deploy.service` for as long as the server does not run the ordered version. No alert covers this, so check the result of each order.
+
+To try a refused version again, order the version that runs now, wait 5 minutes, then order the refused one.
+
+### Go back to an earlier version
+
+Order the earlier version in the same way. Migrations add tables and columns and delete nothing, so an older image still runs on a database that a newer one migrated. The one exception is `0003_drop_weatherapi`, the migration of [the switch to TMD](#8-switch-from-weatherapi-to-tmd): an image from before the switch cannot run on a database it has migrated. If the data itself is wrong, [restore](#5-restore-a-backup) the backup that the deploy made. The log names it on a `backup:` line.
+
+### When files on the server change
+
+The server runs its own copies of `compose.yaml` and `ops/`, so that nothing in the repository can change its commands by itself.
+
+1. Look at what changed in those files between the running commit and the new one.
+2. **LXC.** Copy `compose.yaml`, `.env.example`, `ops/` and this runbook of the new commit to `/opt/heat-health-dashboard` ([1.2](#12-copy-the-project-files)). Keep your `.env`, and add any new setting of `.env.example` to it. If `ops/systemd/` changed, copy the units and run `systemctl daemon-reload` as in [1.7](#17-install-the-timers-and-the-units).
+3. Order the version, and say that the files are there:
 
    ```sh
-   docker compose --profile jobs pull
-   docker compose up -d
-   docker compose ps -a
+   gh workflow run deploy.yml -f version=sha-1a2b3c4 -F server_files_copied=true
    ```
 
-   `web` applies any new migration when it starts, and so does the next fetch. Check that `web` and `cloudflared` are healthy and the page loads. The next timer job and the Dashboard Image job after it use the new images; nothing else needs restarting. To see the new version's image at once, run `systemctl start heat-health-dashboard-image.service`.
+The deploy job starts only `web`. If `compose.yaml` changed `cloudflared`, run `docker compose up -d` on the LXC after the deploy.
 
-Migrations add tables and columns and delete nothing, so an older image still runs on a database that a newer one migrated. The one exception is `0003_drop_weatherapi`, the migration of [the switch to TMD](#8-switch-from-weatherapi-to-tmd): an image from before the switch cannot run on a database it has migrated. To go back to the old version, set the old tag back in `IMAGE_TAG` in `.env` and run `docker compose up -d`. If the data itself is wrong, [restore](#5-restore-a-backup) the backup from step 2.
+### Install the deploy job
 
-Deploy after this hour's fetch job has ended (`systemctl is-active heat-health-fetch.service` prints `inactive` or `failed`). Deploying while it runs is safe, since `docker compose up -d` does not touch a running fetch container, but that attempt finishes on the old image.
+Do this once, when the dashboard already runs, from a machine that reaches the LXC.
+
+1. **host.** Take a snapshot to go back to: `pct snapshot 220 before-deploy-job`.
+2. **LXC.** Check the parts the job needs, and note the running version:
+
+   ```sh
+   docker buildx version
+   df -h /
+   grep '^IMAGE_TAG=' /opt/heat-health-dashboard/.env
+   ```
+
+   `df` must show more than 3 GB free. The first deploy removes every image of this dashboard but the running version and the new one.
+3. **LXC.** Copy `ops/` and this runbook to `/opt/heat-health-dashboard` and make the scripts executable, as in [1.2](#12-copy-the-project-files). If `compose.yaml` on the server is older than the running version, copy that too.
+4. Order the version that runs now, so that the first run changes nothing:
+
+   ```sh
+   gh workflow run deploy.yml -f version=<IMAGE_TAG of step 2> -F server_files_copied=true
+   ```
+
+5. **LXC.** When the workflow has ended, install the units and try the job once by hand:
+
+   ```sh
+   cd /opt/heat-health-dashboard
+   cp ops/systemd/heat-health-deploy.service ops/systemd/heat-health-deploy.timer /etc/systemd/system/
+   systemctl daemon-reload
+   systemctl start heat-health-deploy.service && echo 'same version, nothing to do'
+   systemctl enable --now heat-health-deploy.timer
+   systemctl list-timers heat-health-deploy.timer
+   ```
+
+6. **host.** After the first real deploy has worked, remove the snapshot: `pct delsnapshot 220 before-deploy-job`. It holds the live database, and so WeatherAPI values.
+
+### Deploy without GitHub
+
+**LXC.** Stop the timer first, or it brings the ordered version back within 5 minutes. Then do by hand what the script does:
+
+```sh
+systemctl stop heat-health-deploy.timer
+ops/backup.sh   # note the file it names on its last line
+# set IMAGE_TAG in .env to the new sha- tag, then:
+docker compose --profile jobs pull
+docker compose up -d
+docker compose ps -a   # web and cloudflared healthy
+systemctl start heat-health-dashboard-image.service
+```
+
+Order the same version on GitHub as soon as you can, and then start the timer again: `systemctl start heat-health-deploy.timer`.
 
 ## 5. Restore a backup
 
-`ops/backup.sh` runs every night at 02:00 from `heat-health-backup.timer`. It copies the live database with `sqlite3 .backup` while `web` reads and a fetch may write, deletes the WeatherAPI rows from the copy, checks the copy with `PRAGMA integrity_check`, and keeps it in the `backups` volume as `heat-health-<UTC time>.db`. It keeps the newest 7. The WeatherAPI rows are left out because the terms allow a forecast to be kept for at most 24 hours. After a restore, the day after tomorrow has no data until the next fetch job. Its log:
+`ops/backup.sh` runs every night at 02:00 from `heat-health-backup.timer`. It copies the live database with `sqlite3 .backup` while `web` reads and a fetch may write, deletes the WeatherAPI rows from the copy, checks the copy with `PRAGMA integrity_check`, and keeps it in the `backups` volume as `heat-health-<UTC time>.db`. It then deletes the copies older than 30 days. [The deploy job](#4-deploy-and-upgrade) makes a copy in the same way before each deploy. The WeatherAPI rows are left out because the terms allow a forecast to be kept for at most 24 hours. After a restore, the day after tomorrow has no data until the next fetch job. Its log:
 
 ```sh
 journalctl -u heat-health-backup.service --since -7d
@@ -396,11 +497,11 @@ docker compose run --rm --no-deps backup ls -l /backups
 
 Each run logs a `start` line, the copy's size with its Fetch Run count, a `done` line and `backup: <file name>`. A failed run has no `done` line, and `systemctl status heat-health-backup.service` shows the unit failed.
 
-> ⚠️ **Not for a backup from before the switch to TMD.** For up to 7 nights after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). The block below refuses such a file and changes nothing, because this version would delete all it holds. Use [the way back](#after-step-5) instead, which restores it with the old version.
+> ⚠️ **Not for a backup from before the switch to TMD.** For up to 30 days after the switch, the `backups` volume still holds files with WeatherAPI data. Compare the time in the file's name, which is UTC, with the switch's row in [Records](#switch-to-tmd). The block below refuses such a file and changes nothing, because this version would delete all it holds. Use [the way back](#after-step-5) instead, which restores it with the old version.
 
-To restore a backup into the running LXC, for example after a bad deploy or a damaged database, use the block below. It stops the timers first: a fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
+To restore a backup into the running LXC, for example after a bad deploy or a damaged database, use the block below. Check first that no deploy is running: `systemctl is-active heat-health-deploy.service` must not print `activating`. The block stops the timers first: a fetch that starts after `docker volume rm` (from the timer, the timer's catch-up after a reboot, or by hand) would create a new empty database in the volume, and `ops/restore.sh` would then refuse; a fetch still running would make `docker volume rm` fail.
 
-> ⚠️ **A restore loses everything fetched after the chosen backup was made.** The next fetch brings back the forecast for today and the next two days, but TMD sends no past hours. A past day whose hours from 10:00 to 18:00 are not all in the backup is gone from the trend for good, and today can show no data until tomorrow. So choose the newest backup that is good. The block first copies the present database out of the volume as it is, even when it is damaged, to a new folder in `/root`. Do not take that copy with `ops/backup.sh`: it keeps only the newest 7 files, so it can delete the one you chose.
+> ⚠️ **A restore loses everything fetched after the chosen backup was made.** The next fetch brings back the forecast for today and the next two days, but TMD sends no past hours. A past day whose hours from 10:00 to 18:00 are not all in the backup is gone from the trend for good, and today can show no data until tomorrow. So choose the newest backup that is good. The block first copies the present database out of the volume as it is, even when it is damaged, to a new folder in `/root`. Do not take that copy with `ops/backup.sh`: it refuses a damaged database, and it deletes copies older than 30 days, so it can delete the one you chose.
 
 Put the date and time of the chosen file in place of `DATE-TIME`, then paste the block whole, with its parentheses:
 
@@ -410,7 +511,7 @@ set -euo pipefail
 cd /opt/heat-health-dashboard
 FILE=heat-health-DATE-TIME.db
 ops/restore.sh --check $FILE   # stops here, with nothing changed, if the file cannot be restored
-systemctl stop heat-health-fetch.timer heat-health-backup.timer
+systemctl stop heat-health-fetch.timer heat-health-backup.timer heat-health-deploy.timer
 if docker compose ps -a --format '{{.Service}} {{.State}}' | grep -E '^(fetch|backup) running$'; then
 	echo 'stop: wait for this job to end, then run the block again' >&2
 	exit 1
@@ -424,7 +525,7 @@ tar -tvf $BEFORE/data.tar   # lists heat-health.db, unless the volume had none
 docker volume rm heat-health-dashboard_data   # deletes the live database
 ops/restore.sh $FILE
 docker compose up -d
-systemctl start heat-health-fetch.timer heat-health-backup.timer
+systemctl start heat-health-fetch.timer heat-health-backup.timer heat-health-deploy.timer
 echo 'restore done'
 )
 ```
@@ -454,7 +555,7 @@ The restored LXC is a copy of production, with the production tunnel token, TMD 
 2. **LXC 292.** Stop the timers and the containers, and remove the secrets:
 
    ```sh
-   systemctl disable --now heat-health-fetch.timer heat-health-backup.timer
+   systemctl disable --now heat-health-fetch.timer heat-health-backup.timer heat-health-deploy.timer
    cd /opt/heat-health-dashboard
    docker compose down
    ```
@@ -497,9 +598,9 @@ Before each GitHub Release, do these and write the results in the release notes:
 
 Once a week. UptimeRobot alerts only on `/health`, so this check is how a failed backup or a full disk is found.
 
-1. **Timers. LXC.** `systemctl list-timers 'heat-health-*'`: both have a next and a last run. `systemctl --failed`: no `heat-health-*` unit.
+1. **Timers. LXC.** `systemctl list-timers 'heat-health-*'`: all three have a next and a last run. `systemctl --failed`: no `heat-health-*` unit. If `heat-health-deploy.service` is there, the server does not run the ordered version ([section 4](#check-the-result)).
 2. **Fetch log. LXC.** `journalctl -u heat-health-fetch.service --since -7d | grep -c 'fetch: run .* ok,'`: close to 168, one for each hour of the week. Fewer means slots that stayed short of a Point. The same command with `grep 'fetch: run'` lists every attempt, and with `grep 'fetch: weatherapi'` the WeatherAPI part, which no alert covers. `journalctl -u heat-health-dashboard-image.service --since -7d | grep 'dashboard-image:'`: one image after each fetch job.
-3. **Backups. LXC.** `docker compose run --rm --no-deps backup ls -l /backups`: 7 copies, the newest from this morning, sizes not smaller than before without a reason.
+3. **Backups. LXC.** `docker compose run --rm --no-deps backup ls -l /backups`: one copy for each of the last 30 nights and one for each deploy, the newest night from this morning, sizes not smaller than before without a reason.
 4. **Snapshots. host.** `pvesm list backup-store --vmid 220`: 7 snapshots, the newest from this morning.
 5. **TMD token.** Compare its expiry date in [Records](#tmd-token) with today, and [change it](#changing-the-tmd-token) before that date.
 6. **Disk.** **LXC** `df -h /` and `docker system df`. **host** `pvesm status` for `backup-store`. Act before either passes 80% used. The database grows only by the hours of past days; review it when the file passes 1 GB (`docker compose run --rm --no-deps backup ls -l /data`).
@@ -512,6 +613,8 @@ This is for a server that runs a version that fetches everything from WeatherAPI
 > ⚠️ **Starting the new version deletes the old data.** When `web` or a fetch job of the new version first opens the database, its migration `0003_drop_weatherapi` drops the old version's three tables: `forecast_hour` with every WeatherAPI forecast, `history_hour` with all history, and `fetch_run` with the fetch log. The trend chart starts again from nothing and gains one day per day; TMD has no past days to fill it with. **Do not start without the owner's order.** The only way back is the backup of step 2, with the old image and the old files.
 
 > ⚠️ **Read this section and fill in [Records](#records) in a copy that is not on the server.** Step 3 replaces the runbook on the server, and the way back puts the old one there again, which does not have this section.
+
+> ⚠️ **If the deploy job is installed, stop it first**, with `systemctl disable --now heat-health-deploy.timer`, and check that `systemctl is-active heat-health-deploy.service` does not print `activating`. It would change `IMAGE_TAG` back in the middle of these steps. Enable it again only when the version that then runs is also the one [ordered on GitHub](#order-a-version). It cannot run a version from before the switch.
 
 How the command blocks work:
 
@@ -545,7 +648,7 @@ cd /opt/heat-health-dashboard && docker compose ps -a   # no fetch container
 
 #### Step 2: back up the database and keep the copy apart
 
-The nightly backup keeps only the newest 7 files, so a copy that stays in the `backups` volume is gone within a week. This block keeps one outside it, together with the project folder and the units of the running version. Every run makes a new folder, so a second switch never mixes its files with those of the first:
+The nightly backup deletes old files, the old version all but the newest 7 and this one those older than 30 days. So a copy that stays in the `backups` volume does not last. This block keeps one outside it, together with the project folder and the units of the running version. Every run makes a new folder, so a second switch never mixes its files with those of the first:
 
 ```sh
 (

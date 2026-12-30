@@ -1,14 +1,14 @@
 <script lang="ts">
 	import HardHat from '@lucide/svelte/icons/hard-hat';
 	import Users from '@lucide/svelte/icons/users';
-	import { advice } from '../advice.ts';
+	import { advice, type AdviceItem } from '../advice.ts';
 	import type { RiskLevel } from '../heat-index.ts';
 	import { mapLevelStyle } from '../map-level.ts';
 	import Card from './Card.svelte';
 	import LevelFace from './LevelFace.svelte';
 
 	const PUBLIC = 'คำแนะนำสำหรับประชาชนทั่วไป';
-	const AT_RISK = 'คำแนะนำสำหรับกลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง';
+	const AT_RISK = 'คำแนะนำสำหรับผู้ปฏิบัติงานกลางแจ้งและกลุ่มเสี่ยง';
 </script>
 
 {#snippet levelName(level: RiskLevel, faceSize: number)}
@@ -17,6 +17,16 @@
 		<span class="name">{mapLevelStyle[level].label}</span>
 		<span class="range">{mapLevelStyle[level].range}</span>
 	</span>
+{/snippet}
+
+{#snippet items(list: readonly AdviceItem[])}
+	<ul>
+		{#each list as { strong, text } (text)}
+			<li>
+				{#if strong}<strong>{strong}</strong>{/if}{text}
+			</li>
+		{/each}
+	</ul>
 {/snippet}
 
 <!-- One of the two forms shows at a time: the table on a wide screen, a card per level on a phone. -->
@@ -37,8 +47,8 @@
 					<th scope="row">
 						<span class="level">{@render levelName(row.level, 40)}</span>
 					</th>
-					<td>{row.public}</td>
-					<td>{row.atRisk}</td>
+					<td>{@render items(row.public)}</td>
+					<td>{@render items(row.atRisk)}</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -46,10 +56,17 @@
 	<ol class="narrow">
 		{#each advice as row (row.level)}
 			{@const style = mapLevelStyle[row.level]}
-			<li data-level={row.level} style:background={style.tint} style:--level-color={style.color}>
+			<li
+				class="level-card"
+				data-level={row.level}
+				style:background={style.tint}
+				style:--level-color={style.color}
+			>
 				<h3 class="level">{@render levelName(row.level, 36)}</h3>
-				<p><strong>{PUBLIC}:</strong> {row.public}</p>
-				<p><strong>{AT_RISK}:</strong> {row.atRisk}</p>
+				<p>{PUBLIC}:</p>
+				{@render items(row.public)}
+				<p>{AT_RISK}:</p>
+				{@render items(row.atRisk)}
 			</li>
 		{/each}
 	</ol>
@@ -64,6 +81,7 @@
 	}
 	table {
 		width: 100%;
+		table-layout: fixed;
 		border-collapse: separate;
 		border-spacing: 0 0.25rem;
 	}
@@ -75,6 +93,7 @@
 		text-align: left;
 	}
 	thead th:first-child {
+		width: 14rem;
 		border-radius: var(--radius-field) 0 0 var(--radius-field);
 	}
 	thead th:last-child {
@@ -92,11 +111,9 @@
 		vertical-align: middle;
 	}
 	tbody th {
-		width: 14rem;
 		font-weight: 400;
 	}
 	td:last-child {
-		width: 36%;
 		border-left: 1px solid rgb(0 0 0 / 0.08);
 	}
 	.level {
@@ -120,16 +137,22 @@
 		padding: 0;
 		list-style: none;
 	}
-	li {
+	.level-card {
 		padding: 0.625rem 0.75rem;
 		border-left: 4px solid var(--level-color);
 		border-radius: var(--radius-field);
 	}
-	li p {
+	.level-card p {
 		margin: 0.375rem 0 0;
+		font-weight: 600;
 	}
-	li strong {
-		display: block;
+	ul {
+		margin: 0;
+		padding-left: 1.25rem;
+		list-style: disc;
+	}
+	strong {
+		color: var(--color-error);
 		font-weight: 600;
 	}
 	@container page (max-width: 760px) {

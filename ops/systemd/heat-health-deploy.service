@@ -1,0 +1,15 @@
+# One look at the `production` tag on GHCR, and a deploy when it names another version, started by
+# heat-health-deploy.timer. See ops/deploy.sh. It takes no version and no command from anywhere else.
+[Unit]
+Description=heat-health-dashboard deploy of the version tagged production
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=heat-health-deploy
+ExecStart=/opt/heat-health-dashboard/ops/deploy.sh
+# The pull gives up after 20 minutes, and each start of web after 3. A deploy cut off by this limit
+# or by a power loss is undone by the next run.
+TimeoutStartSec=45min

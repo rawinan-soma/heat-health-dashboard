@@ -4,6 +4,28 @@
 
 ## Unreleased
 
+### 2026-12-30 · [#120](https://github.com/rawinan-soma/heat-health-dashboard/pull/120)
+
+**ภาษาไทย**
+
+Added
+
+- สั่ง deploy จาก GitHub ได้โดยไม่ต้องเข้า server: workflow Deploy ชี้ tag `production` ไปที่เวอร์ชันที่เลือก แล้ว server ดึงไปรันเองภายใน 5 นาที สำรองข้อมูลก่อน และกลับไปใช้เวอร์ชันเดิมเมื่อเวอร์ชันใหม่ไม่ผ่านการตรวจ ต้องติดตั้งบน server หนึ่งครั้งตาม runbook ส่วนที่ 4
+
+Changed
+
+- ไฟล์สำรองข้อมูลเก็บไว้ 30 วัน เดิมเก็บ 7 ชุดล่าสุด
+
+**English**
+
+Added
+
+- A deploy can be ordered on GitHub, with no login to the server: the Deploy workflow points the `production` tag at the chosen version, and the server pulls it within 5 minutes, makes a backup first, and goes back to the version before when the new one fails its check. Section 4 of the runbook has the one-time install on the server.
+
+Changed
+
+- Backups are kept for 30 days. Before, the newest 7 were kept.
+
 ### 2026-12-30 · [#119](https://github.com/rawinan-soma/heat-health-dashboard/pull/119)
 
 **ภาษาไทย**

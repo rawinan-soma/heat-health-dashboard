@@ -1,0 +1,11 @@
+# Starts heat-health-deploy.service every 5 minutes. The first run of each hour is at minute 4, when a
+# healthy fetch job, which takes about 3 minutes, has ended.
+[Unit]
+Description=heat-health-dashboard look for a new version every 5 minutes
+
+[Timer]
+OnCalendar=*:4/5
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

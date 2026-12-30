@@ -1,0 +1,87 @@
+# Orders a version for the production server: it moves the `production` tag of the app image to a
+# version that CI has published. It does not reach the server. heat-health-deploy.timer there reads
+# the tag every 5 minutes and does the rest (docs/runbook.md, section 4; ADR 0009).
+# Start it by hand only: `gh workflow run deploy.yml -f version=sha-1a2b3c4`, or on the Actions page.
+name: Deploy
+run-name: Deploy ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version to run: sha- and the first 7 characters of a commit on main'
+        required: true
+        type: string
+      server_files_copied:
+        description: 'compose.yaml, .env.example and ops/ of this version are already on the server'
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: deploy
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  JOB_IMAGE: ghcr.io/${{ github.repository }}/dashboard-image
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  order:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the version
+        id: check
+        run: |
+          stop() { echo "::error::$*"; exit 1; }
+          commit_of() {
+            docker buildx imagetools inspect "$1" --format '{{index .Image.Config.Labels "org.opencontainers.image.revision"}}'
+          }
+          [[ $VERSION =~ ^sha-[0-9a-f]{7}$ ]] || stop "the version must look like sha-1a2b3c4"
+          commit=$(commit_of "$IMAGE:$VERSION") || stop "$IMAGE:$VERSION is not published"
+          job_commit=$(commit_of "$JOB_IMAGE:$VERSION") || stop "$JOB_IMAGE:$VERSION is not published"
+          [ "$commit" = "$job_commit" ] || stop "the two images of $VERSION come from two commits"
+          [ "sha-${commit::7}" = "$VERSION" ] || stop "$VERSION was built from $commit"
+          git merge-base --is-ancestor "$commit" HEAD || stop "$commit is not on main"
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
+      # The server's copies of these files change only by hand, so an image that needs new ones must
+      # not go out before them.
+      - name: Compare the files the operator copies
+        if: '!inputs.server_files_copied'
+        run: |
+          stop() { echo "::error::$*"; exit 1; }
+          if ! live=$(docker buildx imagetools inspect "$IMAGE:production" --format '{{index .Image.Config.Labels "org.opencontainers.image.revision"}}' 2>&1); then
+            grep -q 'not found' <<<"$live" || stop "could not read $IMAGE:production: $live"
+            stop "no version was ordered before, so there is nothing to compare with; copy the files to the server and set server_files_copied"
+          fi
+          changed=$(git diff --name-only "$live" "$COMMIT" -- compose.yaml .env.example ops)
+          [ -z "$changed" ] || stop "copy these files of $VERSION to the server, then set server_files_copied: ${changed//$'\n'/, }"
+        env:
+          COMMIT: ${{ steps.check.outputs.commit }}
+      - name: Move the production tag
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker buildx imagetools create --tag "$IMAGE:production" "$IMAGE:$VERSION"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The page serves its build's version.json, so anyone can see from outside which version runs.
+      - name: Say how to see the result
+        run: |
+          built=$(docker run --rm "$IMAGE:$VERSION" cat build/client/_app/version.json)
+          {
+            echo "Ordered \`$VERSION\`. The server looks for it within 5 minutes."
+            echo
+            echo "It runs once \`/_app/version.json\` on the site answers \`$built\`."
+            echo "If that has not happened after 15 minutes, the server refused it: runbook, section 4."
+          } | tee -a "$GITHUB_STEP_SUMMARY"

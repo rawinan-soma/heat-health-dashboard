@@ -5,8 +5,9 @@
 # while web reads and a fetch writes. The copy goes to the `backups` volume as
 # /backups/heat-health-<UTC time>.db, one file in rollback-journal mode. It is written under a
 # .partial name, checked with `PRAGMA integrity_check`, and renamed only then, so a file ending in
-# .db is always a whole, sound copy. Only the newest BACKUP_KEEP copies (default 7) stay in the
-# volume; the snapshots keep older nights.
+# .db is always a whole, sound copy. It then deletes the copies older than BACKUP_KEEP_DAYS days
+# (default 30). ops/deploy.sh makes a copy before each deploy too, and an age limit, unlike a number
+# of copies, keeps many deploys in one day from pushing out the nightly ones.
 # WeatherAPI's terms allow its forecast to be kept for 24 hours, so the copy holds none of it: its two
 # tables are emptied in the .partial file. The live database keeps them.
 # It also copies a database from before the switch to TMD, which has no hourly_fetch_run table.
@@ -14,8 +15,8 @@
 # Run it from anywhere: it uses the Compose project in the folder above this script.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
-keep=${BACKUP_KEEP:-7}
-[[ $keep =~ ^[1-9][0-9]*$ ]] || { echo "BACKUP_KEEP must be a whole number from 1, not '$keep'" >&2; exit 2; }
+keep=${BACKUP_KEEP_DAYS:-30}
+[[ $keep =~ ^[1-9][0-9]*$ ]] || { echo "BACKUP_KEEP_DAYS must be a whole number from 1, not '$keep'" >&2; exit 2; }
 name=heat-health-$(date -u +%Y%m%dT%H%M%SZ).db
 echo "$(date -Is) backup $name: start"
 # Without /dev/null, docker would swallow the commands pasted after this script in the operator's
@@ -43,7 +44,7 @@ docker compose run --rm --no-deps -T backup sh -eu -c '
 		holds="$(sqlite3 -readonly "$file.partial" "SELECT count(*) FROM hourly_fetch_run") fetch runs"
 	fi
 	mv "$file.partial" "$file"
-	ls -1t /backups/heat-health-*.db | tail -n +$((keep + 1)) | xargs -r rm -f --
+	find /backups -name "heat-health-*.db" -mmin +$((keep * 1440)) -delete
 	echo "$(stat -c %s "$file") bytes, $holds; kept: $(ls /backups/heat-health-*.db | wc -l) backups"
 ' sh "$name" "$keep" </dev/null
 echo "$(date -Is) backup $name: done"

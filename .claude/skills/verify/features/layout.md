@@ -37,6 +37,6 @@ Preconditions:
 ## Gotchas
 
 - The rules and expectations live in `tests/e2e/page-layout.ts` and the breakpoints in `src/lib/breakpoints.ts`, which both `tests/e2e/layout.test.ts` and this recipe import. The recipe repeats the e2e journeys on purpose, to capture screenshots on a live run. Change a rule there once, never in the recipe alone.
-- The expected advice text and footer lines are in the same file. The advice is the Department of Health's, word for word: the owner's mockup, and #112 for one เตือนภัย text. The advice to drink water at the start of the public's เตือนภัย, อันตราย and อันตรายมาก texts is the owner's own wording. A failing comparison means the page changed the text. Fix the page, not the expectation, unless the owner changed the text.
+- The expected advice text and footer lines are in the same file. The advice is the text of the Department of Health's infographic that the owner chose, word for word, one string per bullet. A failing comparison means the page changed the text. Fix the page, not the expectation, unless the owner changed the text.
 - The edge Provinces are `57` (Chiang Rai), `58` (Mae Hong Son), `34` (Ubon Ratchathani) and `96` (Narathiwat, no data in `e2e`). The recipe clicks each with a mouse, which pins the tooltip, then presses Escape.
 - The colours and their contrast are not checked here. `src/lib/design.test.ts` checks them against `DESIGN.md`.

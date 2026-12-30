@@ -3,6 +3,7 @@ import { EXPIRED_URL, FETCHED_URL, REGIONS_URL, SHORT_DAYS_URL } from './databas
 import {
 	ADVICE_AT_RISK,
 	ADVICE_PUBLIC,
+	adviceCards,
 	adviceCardText,
 	boxOf,
 	divisionLogo,
@@ -148,7 +149,7 @@ test.describe('on a 360 px phone', () => {
 		await page.goto('/');
 		const region = pageSections(page).advice;
 		await expect(region.getByRole('table')).toHaveCount(0);
-		await expect(region.getByRole('listitem')).toHaveText(expectedAdvice.map(adviceCardText), {
+		await expect(adviceCards(page)).toHaveText(expectedAdvice.map(adviceCardText), {
 			useInnerText: true
 		});
 		await expect(region.getByRole('heading', { level: 3 })).toHaveText(
@@ -173,9 +174,12 @@ test.describe('on a wide screen', () => {
 		await expect(rows).toHaveCount(expectedAdvice.length);
 		for (const [index, row] of expectedAdvice.entries()) {
 			await expect(rows.nth(index).getByRole('rowheader')).toHaveText(row.level);
-			await expect(rows.nth(index).getByRole('cell')).toHaveText([row.public, row.atRisk]);
+			const cells = rows.nth(index).getByRole('cell');
+			await expect(cells).toHaveCount(2);
+			await expect(cells.nth(0).getByRole('listitem')).toHaveText(row.public);
+			await expect(cells.nth(1).getByRole('listitem')).toHaveText(row.atRisk);
 		}
-		await expect(region.getByRole('listitem')).toHaveCount(0);
+		await expect(adviceCards(page)).toHaveCount(0);
 	});
 });
 

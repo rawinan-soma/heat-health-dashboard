@@ -38,6 +38,7 @@ import { runFetchTmdEntry } from '../../../../src/lib/server/testing/fetch-tmd-e
 import type { ProcessResult } from '../../../../src/lib/server/testing/spawn.ts';
 import { FETCH_AT, FETCHED_NOW, TREND_FETCHES_AT } from '../../../../tests/e2e/database.ts';
 import {
+	adviceCards,
 	adviceCardText,
 	barsOf,
 	boxOf,
@@ -1044,17 +1045,17 @@ const recipes: Record<string, (context: RecipeContext) => Promise<RecipeResult>>
 		const adviceForm = phone ? 'cards' : 'table';
 		const advice = collapse(
 			phone
-				? await sections.advice.getByRole('listitem').allInnerTexts()
+				? await adviceCards(page).allInnerTexts()
 				: await sections.advice.locator('tbody tr').allInnerTexts()
 		);
 		const expectedRows = expectedAdvice.map((row) =>
-			phone ? adviceCardText(row) : `${row.level} ${row.public} ${row.atRisk}`
+			phone ? adviceCardText(row) : `${row.level} ${[...row.public, ...row.atRisk].join(' ')}`
 		);
 		if (JSON.stringify(advice) !== JSON.stringify(expectedRows))
 			problems.push(`the advice ${adviceForm} differs from the expected text`);
 		const otherForm = phone
 			? await sections.advice.getByRole('table').count()
-			: await sections.advice.getByRole('listitem').count();
+			: await adviceCards(page).count();
 		if (otherForm) problems.push(`the advice shows both forms`);
 
 		const canvas = mapCanvas(page);

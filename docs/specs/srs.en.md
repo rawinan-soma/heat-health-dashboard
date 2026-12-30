@@ -180,7 +180,7 @@ The other data owners impose these constraints.
 | # | Constraint | Consequence |
 |---|---|---|
 | C10 | **Province boundaries are CC BY-IGO and require attribution** (#4) | The footer credits กรมแผนที่ทหาร/OCHA (CC BY-IGO) (FR-23). |
-| C11 | **The Department of Health criteria and advice are used as the mockup shows them, without change** (#1, #3) | Thresholds are fixed in the glossary; the advice wording is the mockup's, word for word, in `src/lib/advice.ts` (OQ-07), except one Department of Health text that replaced the mockup's (#112). |
+| C11 | **The Department of Health criteria and advice are used as the mockup shows them, without change** (#1, #3) | Thresholds are fixed in the glossary; the advice wording is the mockup's, word for word, in `src/lib/advice.ts` (OQ-07), except one Department of Health text that replaced the mockup's (#112) and the owner's advice to drink water (FR-19). |
 | C12 | **WeatherAPI's Free plan gives 3 days, today included, 100,000 requests a month and 10 requests a second for one account** (#87; [research](../research/weatherapi-free-plan.md)) | After midnight the new day after tomorrow has no value until the 00:00 fetch stores one (FR-16). The number of requests is limited (NFR-04). Each deployment needs its own account (runbook). |
 | C13 | **WeatherAPI's terms require a credit by name and allow a forecast to be kept for at most 24 hours** (#87; same source) | A note under the trend chart and the footer name WeatherAPI.com (FR-16, FR-23). Values are hidden after 24 hours, deleted by the next fetch job, never kept as History and left out of the nightly backup (FR-05, NFR-10). The vzdump snapshot still holds them, which the owner must decide on (ADR 0008). |
 
@@ -270,7 +270,7 @@ The diagram shows the modules and types that meet the requirements of §4, and t
 
 > **`DESIGN.md` holds the actual colour values**, so this document does not repeat them (#11, #22; OQ-12).
 
-All copy is Thai (S1). The footer wording of #12 is normative, with the weather line as #87 changed it. The advice wording is the mockup's, word for word, except one text that #112 replaced (OQ-07). The register has the page title (OQ-11), the warning-bar text (OQ-17) and the date format (OQ-18). The table below lists the texts that carry a requirement.
+All copy is Thai (S1). The footer wording of #12 is normative, with the weather line as #87 changed it. The advice wording is the mockup's, word for word, except one text that #112 replaced and the owner's advice to drink water (FR-19, OQ-07). The register has the page title (OQ-11), the warning-bar text (OQ-17) and the date format (OQ-18). The table below lists the texts that carry a requirement.
 
 | Text on the page | What it carries |
 |---|---|
@@ -1064,11 +1064,11 @@ The purpose is to tell readers how to protect themselves at each Risk Level.
 #### Acceptance criteria
 
 - The page shows the range and the advice of all four Risk Levels for both audiences.
-- The wording of the advice equals the wording of the mockup, except the เตือนภัย text for "ประชาชนทั่วไป", which equals the text in #112.
+- The wording of the advice equals the wording of the mockup, except the เตือนภัย text for "ประชาชนทั่วไป", which equals the text in #112, and the advice to drink water, "ดื่มน้ำสะอาดบ่อยๆ(ไม่ดื่มเฉพาะตอนกระหายน้ำ ให้จิบน้ำบ่อยๆ)", which starts the texts for "ประชาชนทั่วไป" at เตือนภัย, อันตราย and อันตรายมาก.
 
 #### Expected condition
 
-- The page shows each Risk Level with its range and the Department of Health advice. The wording is the mockup's, without change (#1, #3), except the เตือนภัย text for "ประชาชนทั่วไป". The owner replaced that one with a newer Department of Health text, and chose to leave out its hours 10.00 – 16.00 (#112).
+- The page shows each Risk Level with its range and the Department of Health advice. The wording is the mockup's, without change (#1, #3), except the เตือนภัย text for "ประชาชนทั่วไป". The owner replaced that one with a newer Department of Health text, and chose to leave out its hours 10.00 – 16.00 (#112). The owner also worded the advice to drink water, and added it for "ประชาชนทั่วไป" at อันตราย and อันตรายมาก.
 
 #### Exception condition
 
@@ -1141,7 +1141,7 @@ The purpose is to keep readers from acting on outdated information.
 
 - A line under the name of the page gives the Data Time, which is the latest slot that fetched at least 67 of the 77 Points, over all its attempts (#7, #60, #65). It reads "ข้อมูล ณ วันที่ 13 ธ.ค. 2569 เวลา 11.00 น." (#114).
 - The line has the same form when the Data Time is on another day than today, which happens every night after midnight (#114).
-- The Dashboard Image has the same line, and gives the Data Time again at its top right corner, as "ข้อมูล ณ 13 ธ.ค. 2569 11.00 น.", over the address of the site.
+- The Dashboard Image has the same line once, at its top right corner, over the address of the site.
 
 #### Exception condition
 
@@ -1925,7 +1925,7 @@ The matters awaiting a decision are OQ-01 to OQ-06, OQ-23 and OQ-24 in full, and
 | **OQ-04** | What milestones and target dates apply (first release; when infographic export X1 is picked up)? | PRD §6.3, §7 | unnamed (product owner) | **Awaiting a decision.** Plans releases; no FR changes. | #1 (X1 "after the first version") |
 | **OQ-05** | Who is the document owner and approver of the PRD (and of this document set)? | PRD header, §8 | unnamed | **Awaiting a decision.** Needed before any document can move from Draft to Approved. | none |
 | **OQ-06** | Who is the system operator who deploys the system and receives the `/health` alerts, and how many are there? | PRD §4; SRS §2.3 | unnamed | **Awaiting a decision.** Fills §2.3; sets the UptimeRobot contact (NFR-09). | #1, #13 |
-| **OQ-07** | Where is the mockup image (source of the 7 sections, the criteria and the advice wording)? What is the exact advice wording, and is advice given for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", as the prototype shows? | PRD §4, US-08, US-09, S4; SRS FR-19, C11 | unnamed (product owner) | Blocks the advice content of FR-19; decides whether US-09 is real. **Answered in the code, checked 2026-12-17: the page has the wording of the owner's mockup, word for word, for both audiences (`src/lib/advice.ts`).** #112 replaced one text (FR-19). The image itself is not in the repository. | #1, #3; prototype; #22 |
+| **OQ-07** | Where is the mockup image (source of the 7 sections, the criteria and the advice wording)? What is the exact advice wording, and is advice given for two audiences, "ประชาชนทั่วไป" and "กลุ่มเสี่ยงและผู้ปฏิบัติงานกลางแจ้ง", as the prototype shows? | PRD §4, US-08, US-09, S4; SRS FR-19, C11 | unnamed (product owner) | Blocks the advice content of FR-19; decides whether US-09 is real. **Answered in the code, checked 2026-12-17: the page has the wording of the owner's mockup, word for word, for both audiences (`src/lib/advice.ts`).** #112 replaced one text, and the owner later worded the advice to drink water (FR-19). The image itself is not in the repository. | #1, #3; prototype; #22 |
 | **OQ-08** | How is the country's maximum temperature on the card defined? The glossary has no term; the prototype uses the mean of the Province maximum temperatures. | PRD US-03, S2; SRS FR-15 | unnamed | Defines a value of FR-15; may need a glossary term. **Answered in the code, checked 2026-12-17: the mean of the Provinces' maximum temperatures, over the Provinces with data, rounded to one decimal after the mean. The value is labelled "อุณหภูมิสูงสุดเฉลี่ย" (#93).** | #1, #7; prototype; #19 |
 | **OQ-09** | Is today one of the 5 days of the trend? The prototype ends the 5 days with today, but #9 says the trend uses history only, and today has no history. | PRD US-05, S7; SRS FR-17 | unnamed | Decides whether the trend has 5 history days or 4 plus a forecast point. **Answered 2026-12-13 by #20 ("5 วันที่ผ่านมา", history only): the past 5 days, today not included. The owner closes it.** | #1, #9, #20; prototype |
 | **OQ-10** | Which days does the forecast section show? #5 says "2 วันข้างหน้า (พรุ่งนี้และอีก 2 วัน)", which can read as 2 or 3 days; #1 Notes still say "คาดการณ์ 3 วัน"; #1 Decisions, #7 and the prototype show tomorrow and the day after. | PRD US-04, S6; SRS FR-16 | unnamed | Sets the default of FR-25 and the content of FR-16; **Answered 2026-12-16 by #60: today and the next two days. A setting above 2 is refused (#65).** | #1, #5, #7, #60 |
@@ -2007,7 +2007,7 @@ The three items below belong to the deployment.
 ### 6.6 Things this SRS deliberately does not do
 
 - **It does not define colour values, fonts or layout.** Colour rules that are requirements are in §3.1, the values are in `DESIGN.md`, and the layout is in App Flow.
-- **It does not define the Department of Health advice text.** It comes from the mockup unchanged (S4; OQ-07).
+- **It does not define the Department of Health advice text.** It comes from the mockup, with the owner's changes that FR-19 names (S4; OQ-07).
 - **It does not choose between conflicting sources.** Each conflict is an OQ (OQ-20).
 - **It does not restate scope, architecture, the data model or screen flows.** The PRD, the TRD, the Backend Schema and the App Flow each own one of them.
 

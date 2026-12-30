@@ -4,6 +4,22 @@
 
 ## Unreleased
 
+### 2026-12-30 · [#117](https://github.com/rawinan-soma/heat-health-dashboard/pull/117)
+
+**ภาษาไทย**
+
+Changed
+
+- ภาพที่บันทึกบอกเวลาของข้อมูลที่เดียว ที่มุมขวาบนข้างชื่อหน้า เหนือที่อยู่ของเว็บไซต์ เดิมบอกสองที่
+- คำแนะนำให้ดื่มน้ำสำหรับประชาชนทั่วไปเขียนใหม่ว่า "ดื่มน้ำสะอาดบ่อยๆ(ไม่ดื่มเฉพาะตอนกระหายน้ำ ให้จิบน้ำบ่อยๆ)" และเพิ่มในระดับอันตรายและอันตรายมาก ทั้งบนหน้าเว็บและในภาพ
+
+**English**
+
+Changed
+
+- The saved image gives the time of the data once, at the top right beside the page's name, over the site's address. Before, it gave the time twice.
+- The advice to drink water for the public now reads "ดื่มน้ำสะอาดบ่อยๆ(ไม่ดื่มเฉพาะตอนกระหายน้ำ ให้จิบน้ำบ่อยๆ)", and the levels อันตราย and อันตรายมาก have it too, on the page and in the image.
+
 ### 2026-12-29 · [#116](https://github.com/rawinan-soma/heat-health-dashboard/pull/116) · ปิด / closes #114
 
 **ภาษาไทย**

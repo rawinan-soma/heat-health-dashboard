@@ -4,6 +4,20 @@
 
 ## Unreleased
 
+### 2026-12-30 · [#119](https://github.com/rawinan-soma/heat-health-dashboard/pull/119)
+
+**ภาษาไทย**
+
+Changed
+
+- คำแนะนำระดับอันตรายและอันตรายมากมีข้อ "ดื่มน้ำสะอาดบ่อยๆ" เป็นข้อแรก ทั้งสำหรับประชาชนทั่วไป และสำหรับผู้ปฏิบัติงานกลางแจ้งและกลุ่มเสี่ยง ทั้งบนหน้าเว็บและในภาพที่บันทึก
+
+**English**
+
+Changed
+
+- The advice at the levels อันตราย and อันตรายมาก now starts with "ดื่มน้ำสะอาดบ่อยๆ", for the public and for outdoor workers and at-risk groups, on the page and in the saved image.
+
 ### 2026-12-30 · [#118](https://github.com/rawinan-soma/heat-health-dashboard/pull/118)
 
 **ภาษาไทย**

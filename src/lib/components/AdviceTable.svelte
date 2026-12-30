@@ -96,6 +96,7 @@
 		font-weight: 400;
 	}
 	td:last-child {
+		width: 36%;
 		border-left: 1px solid rgb(0 0 0 / 0.08);
 	}
 	.level {

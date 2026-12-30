@@ -44,7 +44,7 @@ test('heads the page and its document with the new name', async ({ page }) => {
 	await expect(page).toHaveTitle(`ภาพแดชบอร์ด ${name}`);
 });
 
-/** What the page said before #114. The Dashboard Image keeps a "ข้อมูล ณ 13 ธ.ค." in its corner. */
+/** What the page said before #114. */
 const OLD_TEXTS = [
 	'ดัชนีความร้อนรายจังหวัด',
 	'ดัชนีความร้อนเฉลี่ย',
@@ -67,7 +67,7 @@ test('has none of the old name, headings and data-time wording, on the page and 
 			const html = await page.content();
 			const left = OLD_TEXTS.filter((text) => html.includes(text));
 			expect(left, url + path).toEqual([]);
-			if (path === '/') expect(html, url).not.toMatch(/ข้อมูล ณ \d/);
+			expect(html, url + path).not.toMatch(/ข้อมูล ณ \d/);
 		}
 	}
 });

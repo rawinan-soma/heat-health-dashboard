@@ -150,6 +150,11 @@
 		gap: 0.5rem;
 		padding: 1rem 0;
 	}
+	/* The Dashboard Image has the data time at the top right, over the site's address. */
+	.image header {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+	}
 	.brand {
 		display: flex;
 		gap: 0.625rem;
@@ -173,10 +178,19 @@
 		color: var(--color-muted);
 		font-size: 0.65em;
 	}
+	/* Small enough to stay on one line beside the longest date. */
+	.image h1 {
+		font-size: 1.875rem;
+	}
 	.status {
 		display: flex;
 		gap: 0.75rem;
 		align-items: center;
+	}
+	.image .status {
+		flex-direction: column;
+		gap: 0.375rem;
+		align-items: flex-end;
 	}
 	.stamp {
 		display: flex;

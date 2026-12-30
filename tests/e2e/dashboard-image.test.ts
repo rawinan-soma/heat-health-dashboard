@@ -17,8 +17,15 @@ import {
 	STALE_URL
 } from './database.ts';
 import { copyImage, runDashboardImage } from './image-job.ts';
-import { layoutBoxes, layoutProblems, regionSelect, zoomProblems } from './page-layout.ts';
-import { WEATHERAPI_NOTE } from './scenario.ts';
+import {
+	dataTimeStamp,
+	layoutBoxes,
+	layoutProblems,
+	pageSections,
+	regionSelect,
+	zoomProblems
+} from './page-layout.ts';
+import { expectedNational, WEATHERAPI_NOTE } from './scenario.ts';
 
 test.use({ baseURL: FETCHED_URL });
 
@@ -72,7 +79,6 @@ test('renders the image page in the wide-screen layout with its Data Time, addre
 	await page.setViewportSize(PHONE);
 	await page.goto('/dashboard-image');
 	expect(layoutProblems(await layoutBoxes(page), 1280)).toEqual([]);
-	await expect(page.getByText('ข้อมูล ณ 13 ธ.ค. 2569 06.00 น.')).toBeVisible();
 	await expect(page.getByText(SITE_URL)).toBeVisible();
 	await expect(page.getByText('ข้อมูลพยากรณ์อากาศ: กรมอุตุนิยมวิทยา และ WeatherAPI.com')).toBeVisible();
 	await expect(page.getByText(WEATHERAPI_NOTE)).toBeVisible();
@@ -85,6 +91,21 @@ test('renders the image page in the wide-screen layout with its Data Time, addre
 	await expect(regionSelect(page)).toHaveCount(0);
 	expect(await zoomProblems(page, null), 'the whole country').toEqual([]);
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+});
+
+test('gives the Data Time once, at the top right beside the name and over the address', async ({
+	page
+}) => {
+	await page.goto('/dashboard-image');
+	await expect(page.getByText('ข้อมูล ณ')).toHaveCount(1);
+	await expect(dataTimeStamp(page)).toHaveText(expectedNational.stamp);
+	const heading = (await pageSections(page).heading.boundingBox())!;
+	const stamp = (await dataTimeStamp(page).boundingBox())!;
+	const address = (await page.getByText(SITE_URL).boundingBox())!;
+	expect(stamp.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+	expect(stamp.y).toBeLessThan(heading.y + heading.height);
+	expect(address.y).toBeGreaterThanOrEqual(stamp.y + stamp.height);
+	expect(address.x + address.width, 'the right edge of the page').toBeCloseTo(1280 - 16, 0);
 });
 
 test('shows how to pin a Province on the page, which the image leaves out', async ({ page }) => {
